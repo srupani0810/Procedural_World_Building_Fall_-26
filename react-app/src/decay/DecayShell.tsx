@@ -47,6 +47,7 @@ import type {
   RoadNetworkParams,
 } from './params.ts'
 import { DECAY_STAGE } from './params.ts'
+import { minBuildableSpacing, regularStreetVariation } from './streetVariation.ts'
 
 type FoldProps = {
   title: string
@@ -842,9 +843,13 @@ export function DecayShell({
                 min={8}
                 max={36}
                 step={1}
-                display={roads.spacing.toFixed(0)}
+                display={`${roads.spacing.toFixed(0)} (min ${minBuildableSpacing(roads)})`}
                 onChange={(spacing) => onRoads({ spacing })}
               />
+              <p className="decay-hint">
+                Base spacing. Districts multiply it (clamped to min {minBuildableSpacing(roads)} so
+                plots stay buildable).
+              </p>
               <Slider
                 label="Angle"
                 value={roads.angleDeg}
@@ -908,6 +913,72 @@ export function DecayShell({
               </div>
               <button type="button" className="decay-btn" onClick={onResetGraph}>
                 Reset graph
+              </button>
+            </Fold>
+            <Fold title="Variation" defaultOpen>
+              <p className="decay-hint">
+                Seeded, deterministic. Strength 0 = regular lattice from Spacing / Angle. Warp
+                bends streets along terrain; Breaks adds dead ends and merged blocks by rule.
+              </p>
+              <label className="decay-field">
+                <span>Seed</span>
+                <input
+                  type="number"
+                  className="decay-input"
+                  value={roads.variationSeed}
+                  step={1}
+                  onChange={(e) =>
+                    onRoads({ variationSeed: Math.round(Number(e.target.value)) || 0 })
+                  }
+                />
+              </label>
+              <Slider
+                label="Districts"
+                value={roads.districtsStrength}
+                min={0}
+                max={1}
+                step={0.01}
+                display={roads.districtsStrength.toFixed(2)}
+                onChange={(districtsStrength) => onRoads({ districtsStrength })}
+              />
+              <Slider
+                label="Warp"
+                value={roads.warp}
+                min={0}
+                max={1}
+                step={0.01}
+                display={roads.warp.toFixed(2)}
+                onChange={(warp) => onRoads({ warp })}
+              />
+              <Slider
+                label="Breaks"
+                value={roads.breaks}
+                min={0}
+                max={1}
+                step={0.01}
+                display={roads.breaks.toFixed(2)}
+                onChange={(breaks) => onRoads({ breaks })}
+              />
+              <Slider
+                label="Center density"
+                value={roads.centerDensity}
+                min={0}
+                max={1}
+                step={0.01}
+                display={roads.centerDensity.toFixed(2)}
+                onChange={(centerDensity) => onRoads({ centerDensity })}
+              />
+              <p className="decay-hint">
+                0 = even blocks. Higher = smaller blocks near the center, larger toward the
+                edge, with a few long blocks beside industry / rail corridors. Still relative
+                to Spacing; never below the buildable minimum.
+              </p>
+              <button
+                type="button"
+                className="decay-btn"
+                onClick={() => onRoads(regularStreetVariation())}
+              >
+                Reset variation
               </button>
             </Fold>
             <Fold title="Tiers" defaultOpen>
@@ -1006,6 +1077,26 @@ export function DecayShell({
               />
             </Fold>
             <Fold title="Blocks / plots" defaultOpen>
+              <p className="decay-hint">Plot cutter</p>
+              <div className="decay-tools decay-tools-2" role="tablist" aria-label="Plot cutter">
+                <button
+                  type="button"
+                  className={roads.plotCutter === 'old' ? 'is-active' : undefined}
+                  onClick={() => onRoads({ plotCutter: 'old' })}
+                >
+                  Old
+                </button>
+                <button
+                  type="button"
+                  className={roads.plotCutter === 'new' ? 'is-active' : undefined}
+                  onClick={() => onRoads({ plotCutter: 'new' })}
+                >
+                  New
+                </button>
+              </div>
+              <p className="decay-hint">
+                Default New. Exact clips; falls back per block / city if unsafe. Old keeps the pinwheel packer.
+              </p>
               <Slider
                 label="Block size"
                 value={roads.blockSize}
@@ -1050,6 +1141,87 @@ export function DecayShell({
                 display={roads.plotDepth.toFixed(1)}
                 onChange={(plotDepth) => onRoads({ plotDepth })}
               />
+              <Slider
+                label="Plot variation"
+                value={roads.plotVariation}
+                min={0}
+                max={1}
+                step={0.01}
+                display={roads.plotVariation.toFixed(2)}
+                onChange={(plotVariation) => onRoads({ plotVariation })}
+              />
+              <p className="decay-hint">
+                0 = even packs. Higher = land-use size muls, merges for factory / warehouse /
+                civic, corner cuts, irregular lots at odd street angles (capped ~10–15%). Seeded.
+              </p>
+              <Slider
+                label="Placement variation"
+                value={buildings.placementVariation}
+                min={0}
+                max={1}
+                step={0.01}
+                display={buildings.placementVariation.toFixed(2)}
+                onChange={(placementVariation) => onBuildings({ placementVariation })}
+              />
+              <p className="decay-hint">
+                0 = prior fill look. Higher = street-front coverage by land use, side gaps /
+                party walls, secondary sheds, no identical neighbors. Rebuilds buildings only.
+              </p>
+              <p className="decay-hint" style={{ marginTop: 8 }}>
+                Size multipliers (× Plot frontage / depth)
+              </p>
+              <div className="decay-row" style={{ fontSize: 11, opacity: 0.85 }}>
+                <span>Use</span>
+                <span>Front × / Depth ×</span>
+              </div>
+              {(
+                [
+                  ['Housing', 'housing'],
+                  ['Commerce', 'commerce'],
+                  ['Industry', 'industry'],
+                  ['Civic', 'civic'],
+                ] as const
+              ).map(([label, key]) => (
+                <div className="decay-row" key={key}>
+                  <span>{label}</span>
+                  <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    <input
+                      type="number"
+                      className="decay-input"
+                      style={{ width: 56 }}
+                      step={0.05}
+                      min={0.5}
+                      max={2}
+                      value={roads.plotFrontMul[key]}
+                      onChange={(e) =>
+                        onRoads({
+                          plotFrontMul: {
+                            ...roads.plotFrontMul,
+                            [key]: Math.max(0.5, Math.min(2, Number(e.target.value) || 1)),
+                          },
+                        })
+                      }
+                    />
+                    <input
+                      type="number"
+                      className="decay-input"
+                      style={{ width: 56 }}
+                      step={0.05}
+                      min={0.5}
+                      max={2}
+                      value={roads.plotDepthMul[key]}
+                      onChange={(e) =>
+                        onRoads({
+                          plotDepthMul: {
+                            ...roads.plotDepthMul,
+                            [key]: Math.max(0.5, Math.min(2, Number(e.target.value) || 1)),
+                          },
+                        })
+                      }
+                    />
+                  </span>
+                </div>
+              ))}
               <label className="decay-check">
                 <span>Back lanes</span>
                 <input
@@ -1502,7 +1674,72 @@ export function DecayShell({
           </aside>
 
           <aside className="decay-right" aria-label="Road stats and log">
+            {census.cutterBanner ? (
+              <p className="decay-hint" role="status" style={{ color: '#b45309', marginBottom: 8 }}>
+                {census.cutterBanner}
+              </p>
+            ) : null}
             <Fold title="Stats" defaultOpen>
+              <div className="decay-row">
+                <span>Plot cutter</span>
+                <span>{census.plotCutter}</span>
+              </div>
+              <div className="decay-row">
+                <span>Failed plots</span>
+                <span>{census.failedPlots}</span>
+              </div>
+              <div className="decay-row">
+                <span>Overlapping plots</span>
+                <span>{census.overlappingPlots}</span>
+              </div>
+              <div className="decay-row">
+                <span>Usable cover</span>
+                <span>{census.usableCoverPct.toFixed(1)}%</span>
+              </div>
+              <div className="decay-row">
+                <span>Block fallbacks</span>
+                <span>{census.blockFallbacks}</span>
+              </div>
+              {census.blockFallbacks > 0 ? (
+                <div className="decay-row">
+                  <span>Fb not4 / thin / seam / warp</span>
+                  <span>
+                    {census.fallbackNot4} / {census.fallbackThin} / {census.fallbackSeam} /{' '}
+                    {census.fallbackWarp}
+                  </span>
+                </div>
+              ) : null}
+              {roads.plotCutter === 'new' ? (
+                <>
+                  <p className="decay-hint" style={{ marginTop: 8 }}>
+                    Parity Old → New
+                  </p>
+                  <div className="decay-row">
+                    <span>Plots</span>
+                    <span>
+                      {census.parityOldPlots} → {census.parityNewPlots}
+                    </span>
+                  </div>
+                  <div className="decay-row">
+                    <span>Buildings</span>
+                    <span>
+                      {census.parityOldBuildings} → {census.parityNewBuildings}
+                    </span>
+                  </div>
+                  <div className="decay-row">
+                    <span>Corners</span>
+                    <span>
+                      {census.parityOldCorners} → {census.parityNewCorners}
+                    </span>
+                  </div>
+                  <div className="decay-row">
+                    <span>Open</span>
+                    <span>
+                      {census.parityOldOpen} → {census.parityNewOpen}
+                    </span>
+                  </div>
+                </>
+              ) : null}
               <div className="decay-row">
                 <span>Nodes</span>
                 <span>{census.nodes}</span>
@@ -1524,8 +1761,23 @@ export function DecayShell({
                 <span>{census.blocks}</span>
               </div>
               <div className="decay-row">
+                <span>Block size</span>
+                <span>
+                  {(census.blockAreaMin ?? 0).toFixed(0)} / {(census.blockAreaAvg ?? 0).toFixed(0)} /{' '}
+                  {(census.blockAreaMax ?? 0).toFixed(0)}
+                </span>
+              </div>
+              <div className="decay-row">
+                <span>Plots / block</span>
+                <span>{(census.plotsPerBlock ?? 0).toFixed(1)}</span>
+              </div>
+              <div className="decay-row">
                 <span>Plots</span>
                 <span>{census.plots}</span>
+              </div>
+              <div className="decay-row">
+                <span>Built</span>
+                <span>{census.builtBuildings ?? 0}</span>
               </div>
               <div className="decay-row">
                 <span>Corner plots</span>
@@ -1552,28 +1804,31 @@ export function DecayShell({
                 <span>{(census.plotShare * 100).toFixed(1)}%</span>
               </div>
               <p className="decay-hint" style={{ marginTop: 10 }}>
-                Land use · count · share
+                Land use · count · count% · area% (targets = area)
               </p>
               {(
                 [
-                  ['Housing', LAND_USE_COLORS.housing, census.landHousing],
-                  ['Industry', LAND_USE_COLORS.industry, census.landIndustry],
-                  ['Commerce', LAND_USE_COLORS.commerce, census.landCommerce],
-                  ['Park', LAND_USE_COLORS.park, census.landPark],
-                  ['Civic', LAND_USE_COLORS.civic, census.landCivic],
-                  ['Yard', LAND_USE_COLORS.yard, census.landYard],
-                  ['Farm', LAND_USE_COLORS.farm, census.landFarm],
+                  ['Housing', LAND_USE_COLORS.housing, census.landHousing, census.landAreaHousing],
+                  ['Industry', LAND_USE_COLORS.industry, census.landIndustry, census.landAreaIndustry],
+                  ['Commerce', LAND_USE_COLORS.commerce, census.landCommerce, census.landAreaCommerce],
+                  ['Park', LAND_USE_COLORS.park, census.landPark, census.landAreaPark],
+                  ['Farm', LAND_USE_COLORS.farm, census.landFarm, census.landAreaFarm],
+                  ['Civic', LAND_USE_COLORS.civic, census.landCivic, census.landAreaCivic],
+                  ['Yard', LAND_USE_COLORS.yard, census.landYard, census.landAreaYard],
+                  ['Back yards', LAND_USE_COLORS.backYard, census.landBackYard, census.landAreaBackYard],
                 ] as const
-              ).map(([label, color, count]) => {
+              ).map(([label, color, count, area]) => {
                 const n = Math.max(1, census.plots)
-                const share = ((100 * count) / n).toFixed(1)
+                const areaTot = Math.max(1e-6, census.landAreaTotal)
+                const countShare = ((100 * count) / n).toFixed(1)
+                const areaShare = ((100 * area) / areaTot).toFixed(1)
                 return (
                   <div className="decay-row" key={label}>
                     <span>
                       <i className="decay-swatch" style={{ background: color }} /> {label}
                     </span>
                     <span>
-                      {count} · {share}%
+                      {count} · {countShare}% · {areaShare}%a
                     </span>
                   </div>
                 )

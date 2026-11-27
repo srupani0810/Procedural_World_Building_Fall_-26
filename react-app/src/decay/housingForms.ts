@@ -47,6 +47,8 @@ export type HousingContext = {
   industryPts: { x: number; z: number }[]
   /** Plot id → corner flag from morphology. */
   cornerById?: ReadonlyMap<number, boolean>
+  /** Step 4 placement strength — row gaps close when > 0. */
+  placementStrength?: number
 }
 
 function clamp(v: number, a: number, b: number) {
@@ -176,16 +178,21 @@ function massRow(
   rule: string,
   cornerPlot: boolean,
   halfExtent: number,
+  placementStrength = 0,
 ): BuildingInstance[] {
   const t = getBuildingType('row')
   const unitMin = t.size.unitMin ?? 2.15
   const unitMax = t.size.unitMax ?? 3.4
-  const gap = t.size.unitGap ?? 0.38
+  // Step 4: row houses have no side gaps (party walls) when placement is on.
+  const gap = placementStrength > 1e-6 ? 0 : (t.size.unitGap ?? 0.38)
   const yardFrac = t.size.yardFrac ?? 0.38
   const shiftFrac = t.size.frontShiftFrac ?? 0.5
   const frontW = Math.max(unitMin * 2, inst.width)
   const unitW = clamp(frontW / 4.2, unitMin, unitMax)
-  const n = Math.max(2, Math.min(6, Math.floor((frontW + gap) / (unitW + gap))))
+  const n = Math.max(
+    2,
+    Math.min(6, Math.floor((frontW + gap) / (unitW + Math.max(gap, 0.01)))),
+  )
   const span = n * unitW + (n - 1) * gap
   const depth = Math.max(t.size.minDepth, inst.depth * (1 - yardFrac))
   const frontShift = (inst.depth - depth) * shiftFrac
@@ -226,6 +233,7 @@ function massWalkup(
   rule: string,
   halfExtent: number,
   cornerPlot: boolean,
+  placementStrength = 0,
 ): BuildingInstance[] {
   void halfExtent
   const t = getBuildingType('walkup')
@@ -233,9 +241,16 @@ function massWalkup(
     { min: t.size.storyMin, max: t.size.storyMax },
     inst.heightField,
   )
-  const width = Math.max(t.size.minWidth, inst.width * t.size.widthMult)
+  // Party-wall share: keep full width when placement is on.
+  const width =
+    placementStrength > 1e-6
+      ? Math.max(t.size.minWidth, inst.width)
+      : Math.max(t.size.minWidth, inst.width * t.size.widthMult)
   const depth = Math.max(t.size.minDepth, inst.depth * t.size.depthMult)
-  const frontShift = (inst.depth - depth) * (t.size.frontShiftFrac ?? 0.5)
+  const frontShift =
+    placementStrength > 1e-6
+      ? 0
+      : (inst.depth - depth) * (t.size.frontShiftFrac ?? 0.5)
   const p = localToWorld(inst.x, inst.z, inst.yaw, 0, -frontShift)
   return [
     cloneShell(inst, {
@@ -258,6 +273,7 @@ function massTenement(
   inst: BuildingInstance,
   rule: string,
   halfExtent: number,
+  placementStrength = 0,
 ): BuildingInstance[] {
   void halfExtent
   const t = getBuildingType('tenement')
@@ -265,9 +281,15 @@ function massTenement(
     { min: t.size.storyMin, max: t.size.storyMax },
     inst.heightField,
   )
-  const width = Math.max(t.size.minWidth, inst.width * t.size.widthMult)
+  const width =
+    placementStrength > 1e-6
+      ? Math.max(t.size.minWidth, inst.width)
+      : Math.max(t.size.minWidth, inst.width * t.size.widthMult)
   const depth = Math.max(t.size.minDepth, inst.depth * t.size.depthMult)
-  const frontShift = (inst.depth - depth) * (t.size.frontShiftFrac ?? 0.25)
+  const frontShift =
+    placementStrength > 1e-6
+      ? 0
+      : (inst.depth - depth) * (t.size.frontShiftFrac ?? 0.25)
   const p = localToWorld(inst.x, inst.z, inst.yaw, 0, -frontShift)
   return [
     cloneShell(inst, {
@@ -291,7 +313,8 @@ export function massHousing(
   kind: HousingKind,
 ): BuildingInstance[] {
   const corner = ctx.cornerById?.get(inst.plotId) ?? false
-  if (kind === 'tenement') return massTenement(inst, lu.rule, ctx.halfExtent)
-  if (kind === 'walkup') return massWalkup(inst, lu.rule, ctx.halfExtent, corner)
-  return massRow(inst, lu.rule, corner, ctx.halfExtent)
+  const place = ctx.placementStrength ?? 0
+  if (kind === 'tenement') return massTenement(inst, lu.rule, ctx.halfExtent, place)
+  if (kind === 'walkup') return massWalkup(inst, lu.rule, ctx.halfExtent, corner, place)
+  return massRow(inst, lu.rule, corner, ctx.halfExtent, place)
 }

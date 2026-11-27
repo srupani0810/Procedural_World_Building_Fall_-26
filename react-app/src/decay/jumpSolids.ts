@@ -66,19 +66,47 @@ function rimOf(x: number, z: number, half: number) {
   return Math.min(1, Math.hypot(x, z) / Math.max(1, half))
 }
 
+/**
+ * Pull unit-space detail boxes so collision stays on/near the clipped footprint.
+ * Visual parts may sit in the plot setback; Jump In must not block the sidewalk.
+ */
+function clampUnitSolidToFootprint(u: UnitSolid): UnitSolid {
+  const frontLimit = -0.5 - 0.08
+  const backLimit = 0.5 + 0.1
+  const sideLimit = 0.5 + 0.04
+  let { lx, lz, sx, sz } = u
+  const minZ = lz - sz * 0.5
+  const maxZ = lz + sz * 0.5
+  const minX = lx - sx * 0.5
+  const maxX = lx + sx * 0.5
+  const nMinZ = Math.max(minZ, frontLimit)
+  const nMaxZ = Math.min(maxZ, backLimit)
+  const nMinX = Math.max(minX, -sideLimit)
+  const nMaxX = Math.min(maxX, sideLimit)
+  if (nMaxZ - nMinZ < 0.02 || nMaxX - nMinX < 0.02) {
+    return { lx: 0, lz: 0, sx: 0.02, sz: 0.02 }
+  }
+  lz = (nMinZ + nMaxZ) * 0.5
+  sz = nMaxZ - nMinZ
+  lx = (nMinX + nMaxX) * 0.5
+  sx = nMaxX - nMinX
+  return { lx, lz, sx, sz }
+}
+
 /** World OBB from unit-space solid on an instanced building. */
 export function unitSolidToWorld(inst: BuildingInstance, u: UnitSolid): SolidRect {
+  const clamped = clampUnitSolidToFootprint(u)
   const cos = Math.cos(inst.yaw)
   const sin = Math.sin(inst.yaw)
-  const sx = u.lx * inst.width
-  const sz = u.lz * inst.depth
+  const sx = clamped.lx * inst.width
+  const sz = clamped.lz * inst.depth
   const x = inst.x + sx * cos + sz * sin
   const z = inst.z - sx * sin + sz * cos
   return {
     x,
     z,
-    hx: (u.sx * inst.width) * 0.5,
-    hz: (u.sz * inst.depth) * 0.5,
+    hx: (clamped.sx * inst.width) * 0.5,
+    hz: (clamped.sz * inst.depth) * 0.5,
     yaw: inst.yaw,
     cos,
     sin,

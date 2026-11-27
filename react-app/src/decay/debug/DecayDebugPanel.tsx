@@ -180,6 +180,33 @@ export function DecayDebugPanel({
 
       {!collapsed ? (
         <div className="decay-debug-body">
+          <Section title="Plot cutter">
+            <Row k="Active" v={live.plotCutter?.cutter ?? '—'} />
+            <Row k="Plots" v={live.plotCutter?.plots ?? '—'} />
+            <Row k="Buildings" v={live.plotCutter?.buildings ?? '—'} />
+            <Row k="Corners" v={live.plotCutter?.corners ?? '—'} />
+            <Row k="Failed plots" v={live.plotCutter?.failedPlots ?? '—'} />
+          </Section>
+
+          <Section title="Street districts">
+            <Row
+              k="Seed / D·W·B"
+              v={
+                live.streetVariation
+                  ? `${live.streetVariation.seed} · ${live.streetVariation.districtsStrength.toFixed(2)}/${live.streetVariation.warp.toFixed(2)}/${live.streetVariation.breaks.toFixed(2)}`
+                  : '—'
+              }
+            />
+            {(live.streetVariation?.districts ?? []).map((d) => (
+              <Row
+                key={d.id}
+                k={`d${d.id}`}
+                v={`×${d.spacingFactor.toFixed(2)} · Δ${d.angleOffsetDeg >= 0 ? '+' : ''}${d.angleOffsetDeg.toFixed(1)}°`}
+              />
+            ))}
+            {!live.streetVariation?.districts.length ? <Row k="Districts" v="—" /> : null}
+          </Section>
+
           <Section title="Performance">
             <Row k="FPS" v={perf ? perf.fps.toFixed(0) : '—'} />
             <Row

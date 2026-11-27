@@ -52,6 +52,7 @@ import {
   defaultRoadNetwork,
   emptyRoadCensus,
 } from './decay/params.ts'
+import { readPlotCutter, writePlotCutter } from './decay/plotCutterPrefs.ts'
 import type {
   BuildingParams,
   DecayScreen,
@@ -156,7 +157,31 @@ function App() {
   /** DECAY tab — greenfield; terrain + fields + buildings (not shared with Weathering / v2 / v3). */
   const [decayTerrain, setDecayTerrain] = useState<TerrainParams>(() => createDefaultDecayTerrain())
   const [decayView, setDecayView] = useState<DecayViewParams>(defaultDecayView)
-  const [decayRoads, setDecayRoads] = useState<RoadNetworkParams>(defaultRoadNetwork)
+  const [decayRoads, setDecayRoads] = useState<RoadNetworkParams>(() => ({
+    ...defaultRoadNetwork,
+    plotCutter: readPlotCutter(),
+  }))
+  /** Tooling hook — patch DECAY roads without UI (deterministic audits). */
+  useEffect(() => {
+    ;(
+      window as unknown as {
+        __decayPatchRoads?: (patch: Partial<RoadNetworkParams>) => void
+        __decayGetRoads?: () => RoadNetworkParams
+      }
+    ).__decayPatchRoads = (patch) =>
+      setDecayRoads((c) => {
+        const next = { ...c, ...patch }
+        if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
+        return next
+      })
+    ;(
+      window as unknown as { __decayGetRoads?: () => RoadNetworkParams }
+    ).__decayGetRoads = () => decayRoads
+    return () => {
+      delete (window as unknown as { __decayPatchRoads?: unknown }).__decayPatchRoads
+      delete (window as unknown as { __decayGetRoads?: unknown }).__decayGetRoads
+    }
+  }, [decayRoads])
   const [decayBuildings, setDecayBuildings] = useState<BuildingParams>(defaultBuildingParams)
   const [decayMateriality, setDecayMateriality] = useState<MaterialityParams>(() =>
     createDefaultMateriality(),
@@ -580,7 +605,13 @@ function App() {
           stageSeries={decayStageSeries}
           tintMode={decayTintMode}
           onTintMode={setDecayTintMode}
-          onRoads={(patch) => setDecayRoads((c) => ({ ...c, ...patch }))}
+          onRoads={(patch) =>
+            setDecayRoads((c) => {
+              const next = { ...c, ...patch }
+              if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
+              return next
+            })
+          }
           onView={(patch) => setDecayView((c) => ({ ...c, ...patch }))}
           onBuildings={(patch) => setDecayBuildings((c) => ({ ...c, ...patch }))}
           onAppendLog={appendDecayLog}
@@ -740,7 +771,13 @@ function App() {
         decayView={decayView}
         onDecayView={(patch) => setDecayView((c) => ({ ...c, ...patch }))}
         decayRoads={decayRoads}
-        onDecayRoads={(patch) => setDecayRoads((c) => ({ ...c, ...patch }))}
+        onDecayRoads={(patch) =>
+          setDecayRoads((c) => {
+            const next = { ...c, ...patch }
+            if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
+            return next
+          })
+        }
         onResetDecayGraph={() => setDecayGraphReset((n) => n + 1)}
         decayRoadLog={decayRoadLog}
         decayCensus={decayCensus}

@@ -100,7 +100,8 @@ export function walkFaces(graph: RoadGraph, nodes: Map<number, RoadNode>): numbe
       let b = sb
       let guard = 0
       let ok = true
-      while (guard++ < 64) {
+      // Large rim / merged faces can exceed a few dozen verts.
+      while (guard++ < 512) {
         if (used.has(key(a, b))) {
           ok = false
           break
@@ -266,6 +267,58 @@ export function pointInRing(ring: Vec2[], x: number, z: number) {
     if (hit) inside = !inside
   }
   return inside
+}
+
+/** Keep half-plane n·p ≤ c (inclusive). Exact edge hits — no centroid pull. */
+export function clipHalfPlane(ring: Vec2[], nx: number, nz: number, c: number): Vec2[] {
+  if (ring.length < 3) return []
+  const inside = (p: Vec2) => nx * p.x + nz * p.z <= c + 1e-9
+  const hit = (s: Vec2, e: Vec2): Vec2 => {
+    const ds = nx * s.x + nz * s.z
+    const de = nx * e.x + nz * e.z
+    const t = (c - ds) / (de - ds || 1e-12)
+    return { x: s.x + (e.x - s.x) * t, z: s.z + (e.z - s.z) * t }
+  }
+  const out: Vec2[] = []
+  const n = ring.length
+  for (let i = 0; i < n; i++) {
+    const s = ring[i]!
+    const e = ring[(i + 1) % n]!
+    const sin = inside(s)
+    const ein = inside(e)
+    if (sin && ein) out.push({ x: e.x, z: e.z })
+    else if (sin && !ein) out.push(hit(s, e))
+    else if (!sin && ein) {
+      out.push(hit(s, e))
+      out.push({ x: e.x, z: e.z })
+    }
+  }
+  return out
+}
+
+/**
+ * Clip subject to a convex ring. Keeps the **interior** of `convex`
+ * (outward normals + n·p ≤ n·a).
+ */
+export function clipToConvex(subject: Vec2[], convex: Vec2[]): Vec2[] {
+  if (subject.length < 3 || convex.length < 3) return []
+  const area = signedArea(convex)
+  const sign = area >= 0 ? 1 : -1
+  let out = subject.map((p) => ({ x: p.x, z: p.z }))
+  const n = convex.length
+  for (let i = 0; i < n; i++) {
+    const a = convex[i]!
+    const b = convex[(i + 1) % n]!
+    const dx = b.x - a.x
+    const dz = b.z - a.z
+    // Outward normal: right of edge for CCW. Keep n·p ≤ n·a ⇒ interior.
+    const nx = dz * sign
+    const nz = -dx * sign
+    const c = nx * a.x + nz * a.z
+    out = clipHalfPlane(out, nx, nz, c)
+    if (out.length < 3) return []
+  }
+  return out
 }
 
 /** Draped quads inside the ring so the plot sits on the terrain without spanning tris. */

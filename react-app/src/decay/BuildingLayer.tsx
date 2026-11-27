@@ -42,6 +42,7 @@ import {
   timedRebuild,
 } from './debug/debugRuntime.ts'
 import type { RoadGraph } from './roadGraph.ts'
+import { auditStreetMess } from './streetAudit.ts'
 import {
   landUseIndex,
   type LandUseViewMode,
@@ -207,6 +208,8 @@ export function BuildingLayer({
   graph,
   onFormCensus,
   rowMeshRevision = 0,
+  variationSeed = 42,
+  plotFrontage = 8,
 }: {
   plots: MorphPlot[]
   heightAt: HeightFn
@@ -234,6 +237,10 @@ export function BuildingLayer({
   onFormCensus?: (census: BuildingFormCensus) => void
   /** Lab Apply — rebuild row house meshes only. */
   rowMeshRevision?: number
+  /** Street variation seed — placement hashes (buildings-only). */
+  variationSeed?: number
+  /** Plot frontage — short dead-end threshold. */
+  plotFrontage?: number
 }) {
   const buildingMesh = useRef<InstancedMesh>(null)
   const foundationMesh = useRef<InstancedMesh>(null)
@@ -273,8 +280,8 @@ export function BuildingLayer({
 
   const seedBuild = useMemo(
     () =>
-      timedRebuild('buildings', 'plots/fields/massing', () =>
-        buildBuildings(
+      timedRebuild('buildings', 'plots/fields/massing', () => {
+        const built = buildBuildings(
           plots,
           fields,
           heightAt,
@@ -282,8 +289,26 @@ export function BuildingLayer({
           landUseById,
           halfExtent,
           graph,
-        ),
-      ),
+          variationSeed,
+        )
+        ;(
+          window as unknown as { __decayPlacementAudit?: unknown }
+        ).__decayPlacementAudit = built.placementAudit
+        ;(
+          window as unknown as { __decayBuildingFitAudit?: unknown }
+        ).__decayBuildingFitAudit = built.placementAudit.fit
+        if (graph) {
+          ;(
+            window as unknown as { __decayStreetAudit?: unknown }
+          ).__decayStreetAudit = auditStreetMess(
+            graph,
+            built.instances,
+            plotFrontage,
+            plots,
+          )
+        }
+        return built
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       plots,
@@ -293,6 +318,8 @@ export function BuildingLayer({
       halfExtent,
       landUseById,
       graph,
+      variationSeed,
+      plotFrontage,
       buildings.storyHeight,
       buildings.minStories,
       buildings.maxStories,
@@ -302,6 +329,7 @@ export function BuildingLayer({
       buildings.terrace,
       buildings.terraceStep,
       buildings.steepShrink,
+      buildings.placementVariation,
     ],
   )
   const seedInstances = seedBuild.instances

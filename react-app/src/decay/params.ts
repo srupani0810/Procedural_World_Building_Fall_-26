@@ -49,6 +49,8 @@ export type RoadEditTool = 'edit' | 'connect' | 'delete'
 export type DecayLogFilter = 'all' | 'stage' | 'rule' | 'glass' | 'lamp'
 export type RoadTier = 'main' | 'collector' | 'local'
 export type BlockShape = 'square' | 'long'
+/** Plot subdivision: Old = edge-pack pinwheel path; New = exact-clip cutter. Default Old. */
+export type PlotCutter = 'old' | 'new'
 
 export type DecayViewParams = {
   fogDensity: number
@@ -102,6 +104,12 @@ export type BuildingParams = {
   terraceStep: number
   /** How hard steepness shrinks footprint and stories (0 = none). */
   steepShrink: number
+  /**
+   * Placement inside plots: 0 = prior swirl/fill look; 1 = full street-front
+   * coverage, gaps, secondary sheds, no identical neighbors.
+   * Buildings-only — does not rebuild streets/plots.
+   */
+  placementVariation: number
   /** Active field for paint / heatmap. */
   activeField: 'height' | 'size' | 'slope'
   /** Paint brush world radius. */
@@ -125,6 +133,7 @@ export const defaultBuildingParams: BuildingParams = {
   terrace: false,
   terraceStep: 1.2,
   steepShrink: 0.55,
+  placementVariation: 0.55,
   activeField: 'height',
   brushRadius: 18,
   brushStrength: 0.55,
@@ -179,13 +188,52 @@ export type RoadNetworkParams = {
   mainEvery: number
   /** Lattice stride for collectors (every Nth line; mains win). */
   collectorEvery: number
+  /** Plot cutter — New by default. Persisted in localStorage; Old remains available. */
+  plotCutter: PlotCutter
+  /** Seeded street variation (deterministic; change to reshuffle districts / warp / breaks). */
+  variationSeed: number
+  /** 0 = uniform slider lattice; 1 = full district spacing/angle offsets. */
+  districtsStrength: number
+  /** 0 = straight lattice; 1 = strong contour-biased bend. */
+  warp: number
+  /** 0 = full grid; 1 = more dead ends + merged blocks (rule-picked). */
+  breaks: number
+  /**
+   * Block size by position: 0 = uniform district spacing; 1 = strong
+   * center-dense / edge-large lattice (still relative to Spacing).
+   */
+  centerDensity: number
+  /**
+   * Plot variation: 0 = current even packs; 1 = full land-use size muls,
+   * merges, corner cuts, irregular lots at odd angles.
+   */
+  plotVariation: number
+  /** Frontage multipliers on Plot frontage slider, by land use. */
+  plotFrontMul: {
+    housing: number
+    commerce: number
+    industry: number
+    civic: number
+  }
+  /** Depth multipliers on Plot depth slider, by land use. */
+  plotDepthMul: {
+    housing: number
+    commerce: number
+    industry: number
+    civic: number
+  }
 }
 
 export const defaultRoadNetwork: RoadNetworkParams = {
-  spacing: 16,
+  /**
+   * Raised from 16 so default frontage 8 / depth 10 fit ~2 lots along each side.
+   * After curb+setback (~1.9/side) usable ≈ 20. Spacing 26 reaches usable ~22 but
+   * pushes mid-edge count above the 4–7 plots/block target.
+   */
+  spacing: 24,
   angleDeg: 12,
   diagonals: false,
-  diagonalSpacing: 22,
+  diagonalSpacing: 32,
   slopeLimit: 0.42,
   roadWidth: 0.45,
   mainWidth: 1.05,
@@ -206,6 +254,25 @@ export const defaultRoadNetwork: RoadNetworkParams = {
   openPlotShare: 0.07,
   mainEvery: 4,
   collectorEvery: 2,
+  plotCutter: 'new',
+  variationSeed: 42,
+  districtsStrength: 0.3,
+  warp: 0.08,
+  breaks: 0.15,
+  centerDensity: 0.3,
+  plotVariation: 0.55,
+  plotFrontMul: {
+    housing: 0.82,
+    commerce: 1.0,
+    industry: 1.4,
+    civic: 1.28,
+  },
+  plotDepthMul: {
+    housing: 0.88,
+    commerce: 1.0,
+    industry: 1.35,
+    civic: 1.22,
+  },
 }
 
 export type RoadCensus = {
@@ -221,6 +288,38 @@ export type RoadCensus = {
   roadShare: number
   sidewalkShare: number
   plotShare: number
+  /** Active plot cutter after safety fallbacks. */
+  plotCutter: PlotCutter
+  /** Plots that failed New validation (pre-fallback). */
+  failedPlots: number
+  /** Blocks that fell back to Old under New. */
+  blockFallbacks: number
+  cityCutterFallback: boolean
+  cutterBanner: string
+  /** Parity vs Old when New is active (buildings = unique plot ids with a shell). */
+  parityOldPlots: number
+  parityNewPlots: number
+  parityOldCorners: number
+  parityNewCorners: number
+  parityOldOpen: number
+  parityNewOpen: number
+  parityOldBuildings: number
+  parityNewBuildings: number
+  overlappingPlots: number
+  usableCoverPct: number
+  /** Usable block area (min / avg / max). */
+  blockAreaMin: number
+  blockAreaAvg: number
+  blockAreaMax: number
+  /** Mean plots per block. */
+  plotsPerBlock: number
+  /** New→Old block fallbacks by reason. */
+  fallbackNot4: number
+  fallbackThin: number
+  fallbackSeam: number
+  fallbackWarp: number
+  /** Unique plots that received a building shell. */
+  builtBuildings: number
   landIndustry: number
   landCommerce: number
   landHousing: number
@@ -228,6 +327,19 @@ export type RoadCensus = {
   landPark: number
   landFarm: number
   landYard: number
+  /** Private block interiors over park quota (not parks). */
+  landBackYard: number
+  /** Land-use area shares (plot ring area). Targets apply to these. */
+  landAreaIndustry: number
+  landAreaCommerce: number
+  landAreaHousing: number
+  landAreaCivic: number
+  landAreaPark: number
+  landAreaFarm: number
+  landAreaYard: number
+  landAreaBackYard: number
+  /** Sum of plot areas used for land-use area %. */
+  landAreaTotal: number
   /** Housing form shells (plot-level, not row units). */
   housingRow: number
   housingWalkup: number
@@ -252,6 +364,30 @@ export const emptyRoadCensus: RoadCensus = {
   roadShare: 0,
   sidewalkShare: 0,
   plotShare: 0,
+  plotCutter: 'new',
+  failedPlots: 0,
+  blockFallbacks: 0,
+  cityCutterFallback: false,
+  cutterBanner: '',
+  parityOldPlots: 0,
+  parityNewPlots: 0,
+  parityOldCorners: 0,
+  parityNewCorners: 0,
+  parityOldOpen: 0,
+  parityNewOpen: 0,
+  parityOldBuildings: 0,
+  parityNewBuildings: 0,
+  overlappingPlots: 0,
+  usableCoverPct: 0,
+  blockAreaMin: 0,
+  blockAreaAvg: 0,
+  blockAreaMax: 0,
+  plotsPerBlock: 0,
+  fallbackNot4: 0,
+  fallbackThin: 0,
+  fallbackSeam: 0,
+  fallbackWarp: 0,
+  builtBuildings: 0,
   landIndustry: 0,
   landCommerce: 0,
   landHousing: 0,
@@ -259,6 +395,16 @@ export const emptyRoadCensus: RoadCensus = {
   landPark: 0,
   landFarm: 0,
   landYard: 0,
+  landBackYard: 0,
+  landAreaIndustry: 0,
+  landAreaCommerce: 0,
+  landAreaHousing: 0,
+  landAreaCivic: 0,
+  landAreaPark: 0,
+  landAreaFarm: 0,
+  landAreaYard: 0,
+  landAreaBackYard: 0,
+  landAreaTotal: 0,
   housingRow: 0,
   housingWalkup: 0,
   housingTenement: 0,

@@ -15,6 +15,8 @@ export type LandUse =
   | 'park'
   | 'farm'
   | 'yard'
+  /** Private unbuilt ground inside a block — not a public park. */
+  | 'backYard'
 
 export type PlotLandUse = {
   plotId: number
@@ -40,6 +42,7 @@ export const LAND_USE_ORDER: LandUse[] = [
   'park',
   'farm',
   'yard',
+  'backYard',
 ]
 
 /** Distinct colors per type (buildings + legend). */
@@ -51,16 +54,18 @@ export const LAND_USE_COLORS: Record<LandUse, string> = {
   park: '#3d6b45',
   farm: '#8a9a4a',
   yard: '#6a5a52',
+  /** Muted private courtyard — not park green. */
+  backYard: '#5c564c',
 }
 
-/** Shader / instance index 0..6 matching LAND_USE_ORDER for built types + ground. */
+/** Shader / instance index matching LAND_USE_ORDER for built types + ground. */
 export function landUseIndex(use: LandUse): number {
   const i = LAND_USE_ORDER.indexOf(use)
   return i < 0 ? 2 : i
 }
 
 export function isGroundOnly(use: LandUse): boolean {
-  return use === 'park' || use === 'farm'
+  return use === 'park' || use === 'farm' || use === 'backYard'
 }
 
 export const emptyLandUseCounts = (): LandUseCounts => ({
@@ -71,6 +76,7 @@ export const emptyLandUseCounts = (): LandUseCounts => ({
   park: 0,
   farm: 0,
   yard: 0,
+  backYard: 0,
 })
 
 /**
@@ -92,10 +98,11 @@ export const LAND_USE_DEFAULTS = {
 } as const
 
 /**
- * Target plot shares (Housing = remainder). Parks stay = open plots (~6–8% via
- * morphology open share). Quotas are filled in rule order — no Math.random.
+ * Target plot shares (Housing = remainder). Park quota ~7% (openPlotShare);
+ * excess open leftovers become backYard, not park. No Math.random.
  */
 export const LAND_USE_TARGETS = {
+  park: 0.07,
   farm: 0.07,
   industry: 0.12,
   commerce: 0.1,
@@ -318,7 +325,7 @@ function buildFeatures(
 export function assignLandUse(
   plots: MorphPlot[],
   graph: RoadGraph,
-  roads: Pick<RoadNetworkParams, 'halfExtent'>,
+  roads: Pick<RoadNetworkParams, 'halfExtent' | 'openPlotShare'>,
   params: LandUseParams = LAND_USE_DEFAULTS,
 ): {
   assignments: PlotLandUse[]
@@ -346,9 +353,25 @@ export function assignLandUse(
     for (let i = 0; i < n; i++) set(candidates[i]!.plot.id, use, rule)
   }
 
-  // 1. Open → Park (share follows morphology openPlotShare, target band 6–8%)
-  for (const f of feats) {
-    if (f.plot.open) set(f.plot.id, 'park', 'open→park')
+  // 1. Open leftovers → Park up to ~7% quota (steepest / largest), rest → backYard.
+  {
+    const parkShare = Math.max(
+      0.05,
+      Math.min(0.08, roads.openPlotShare || LAND_USE_TARGETS.park),
+    )
+    const parkCap = quotaCount(total, parkShare)
+    const openFeats = feats
+      .filter((f) => f.plot.open)
+      .sort((a, b) => {
+        if (b.plot.steep !== a.plot.steep) return b.plot.steep - a.plot.steep
+        if (b.plot.area !== a.plot.area) return b.plot.area - a.plot.area
+        return a.plot.id - b.plot.id
+      })
+    takeRanked(openFeats, parkCap, 'park', 'open+steep/large→park·quota')
+    for (const f of openFeats) {
+      if (taken.has(f.plot.id)) continue
+      set(f.plot.id, 'backYard', 'open→backYard·over-park-quota')
+    }
   }
 
   // Reserve Yard corridor before Industry eats main-road lots (assigned in slot 5).
@@ -523,6 +546,7 @@ export function assignLandUse(
   const pct = (c: number) => `${((100 * c) / total).toFixed(1)}%`
   const summary = [
     `[land] park ${counts.park} (${pct(counts.park)})`,
+    `backYard ${counts.backYard} (${pct(counts.backYard)})`,
     `farm ${counts.farm} (${pct(counts.farm)})`,
     `industry ${counts.industry} (${pct(counts.industry)})`,
     `commerce ${counts.commerce} (${pct(counts.commerce)})`,
@@ -536,7 +560,8 @@ export function assignLandUse(
 }
 
 export const LAND_USE_RULE_TEXT: Record<LandUse, string> = {
-  park: 'Open plots (existing open rule) → Park',
+  park: 'Open steepest/largest → Park (capped ~7%)',
+  backYard: 'Open leftovers over park quota → private back yard',
   farm: 'Flat outer edge → Farm (capped ~5–8%)',
   industry: 'Main roads outside core → Industry (capped ~10–12%)',
   commerce: 'Main + junction near center → Commerce (capped ~8–10%)',

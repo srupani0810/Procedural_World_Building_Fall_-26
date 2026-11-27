@@ -46,6 +46,7 @@ export type WearUniformBag = {
   uLandPark: IUniform
   uLandFarm: IUniform
   uLandYard: IUniform
+  uLandBackYard: IUniform
 }
 
 const ATTR_BLOCK = /* glsl */ `
@@ -114,6 +115,7 @@ uniform vec3 uLandCivic;
 uniform vec3 uLandPark;
 uniform vec3 uLandFarm;
 uniform vec3 uLandYard;
+uniform vec3 uLandBackYard;
 
 float decayHash21(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -276,7 +278,8 @@ else if (vLandUse < 2.5) landCol = uLandHousing;
 else if (vLandUse < 3.5) landCol = uLandCivic;
 else if (vLandUse < 4.5) landCol = uLandPark;
 else if (vLandUse < 5.5) landCol = uLandFarm;
-else landCol = uLandYard;
+else if (vLandUse < 6.5) landCol = uLandYard;
+else landCol = uLandBackYard;
 
 vec3 stageCol = uStageNew;
 if (vStage > 0.5 && vStage < 1.5) stageCol = uStageSettled;
@@ -339,6 +342,7 @@ export function createWearUniforms(mat: MaterialityParams): WearUniformBag {
     uLandPark: { value: new Color(LAND_USE_COLORS.park) },
     uLandFarm: { value: new Color(LAND_USE_COLORS.farm) },
     uLandYard: { value: new Color(LAND_USE_COLORS.yard) },
+    uLandBackYard: { value: new Color(LAND_USE_COLORS.backYard) },
   }
 }
 
@@ -391,6 +395,7 @@ export function syncWearUniforms(
   ;(u.uLandPark.value as Color).set(LAND_USE_COLORS.park)
   ;(u.uLandFarm.value as Color).set(LAND_USE_COLORS.farm)
   ;(u.uLandYard.value as Color).set(LAND_USE_COLORS.yard)
+  ;(u.uLandBackYard.value as Color).set(LAND_USE_COLORS.backYard)
 }
 
 export function createBuildingWearMaterial(mat: MaterialityParams): {
@@ -426,6 +431,7 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
     shader.uniforms.uLandPark = uniforms.uLandPark
     shader.uniforms.uLandFarm = uniforms.uLandFarm
     shader.uniforms.uLandYard = uniforms.uLandYard
+    shader.uniforms.uLandBackYard = uniforms.uLandBackYard
 
     shader.vertexShader = ATTR_BLOCK + shader.vertexShader
     shader.vertexShader = shader.vertexShader.replace(

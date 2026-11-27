@@ -63,6 +63,30 @@ export type WalkMapDebug = {
   at: number
 }
 
+export type PlotCutterDebug = {
+  cutter: string
+  plots: number
+  buildings: number
+  corners: number
+  failedPlots: number
+}
+
+export type StreetDistrictDebug = {
+  id: number
+  spacingFactor: number
+  angleOffsetDeg: number
+  spacing: number
+  angleDeg: number
+}
+
+export type StreetVariationDebugInfo = {
+  seed: number
+  districtsStrength: number
+  warp: number
+  breaks: number
+  districts: StreetDistrictDebug[]
+}
+
 export type DebugLive = {
   perf: PerfSample | null
   keysDown: string[]
@@ -70,6 +94,8 @@ export type DebugLive = {
   walkMap: WalkMapDebug | null
   forms: FormInstanceCounts
   rebuilds: RebuildEntry[]
+  plotCutter: PlotCutterDebug | null
+  streetVariation: StreetVariationDebugInfo | null
 }
 
 const emptyForms = (): FormInstanceCounts => ({
@@ -92,6 +118,8 @@ let walkMap: WalkMapDebug | null = null
 let forms: FormInstanceCounts = emptyForms()
 let perf: PerfSample | null = null
 let keysDown: string[] = []
+let plotCutter: PlotCutterDebug | null = null
+let streetVariation: StreetVariationDebugInfo | null = null
 /** Ring of last 60 frame times (ms). */
 const frameMs: number[] = []
 const FRAME_CAP = 60
@@ -105,8 +133,20 @@ export function setDebugRuntimeEnabled(on: boolean): void {
     forms = emptyForms()
     perf = null
     keysDown = []
+    plotCutter = null
+    streetVariation = null
     frameMs.length = 0
   }
+}
+
+export function recordPlotCutterDebug(next: PlotCutterDebug): void {
+  if (!enabled) return
+  plotCutter = next
+}
+
+export function recordStreetVariationDebug(next: StreetVariationDebugInfo): void {
+  if (!enabled) return
+  streetVariation = next
 }
 
 export function isDebugRuntimeEnabled(): boolean {
@@ -196,5 +236,12 @@ export function readDebugLive(): DebugLive {
     walkMap,
     forms: { ...forms },
     rebuilds: rebuilds.slice(),
+    plotCutter: plotCutter ? { ...plotCutter } : null,
+    streetVariation: streetVariation
+      ? {
+          ...streetVariation,
+          districts: streetVariation.districts.map((d) => ({ ...d })),
+        }
+      : null,
   }
 }

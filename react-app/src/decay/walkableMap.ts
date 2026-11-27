@@ -357,7 +357,8 @@ export function buildWalkableMap(
   // 4) Parks, farms, open plots / plazas
   for (const plot of plots) {
     const lu = landById.get(plot.id)
-    const isPark = lu?.use === 'park' || lu?.use === 'farm'
+    const isPark =
+      lu?.use === 'park' || lu?.use === 'farm' || lu?.use === 'backYard'
     const isOpen = plot.open
     if (!isPark && !isOpen) continue
     if (plot.ring.length < 3) continue

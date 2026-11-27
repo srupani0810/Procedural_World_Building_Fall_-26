@@ -364,6 +364,7 @@
 }
 
 .decay-field input[type='text'],
+.decay-field input[type='number'],
 .decay-field select {
   width: 100%;
   font: inherit;

@@ -2,11 +2,27 @@
  * Planar road graph: nodes on the ground, roads as straight XZ segments.
  * Lattice is generated oversized, then clipped to the terrain square so a
  * tilted grid still fills the field with a straight edge.
- * No randomness.
+ * Street variation (districts / warp / breaks) is seeded and deterministic.
+ * No Math.random.
  */
 
 import { segmentSteepness, smoothHeightAt, type HeightFn } from './directionField.ts'
 import type { RoadNetworkParams, RoadTier } from './params.ts'
+import {
+  applyLimitedBreaks,
+  baseBlockArea,
+  faceSummaryForLog,
+  repairBlocks,
+} from './blockRepair.ts'
+import { cleanupStreetGraph } from './streetCleanup.ts'
+import {
+  buildStreetDistricts,
+  districtWeight,
+  hash2,
+  minBuildableSpacing,
+  warpPoint,
+  type StreetDistrictInfo,
+} from './streetVariation.ts'
 
 export type RoadNode = {
   id: number
@@ -187,30 +203,44 @@ function qKey(x: number, z: number) {
 export function buildGridGraph(roads: RoadNetworkParams, heightAt: HeightFn): {
   graph: RoadGraph
   log: string[]
+  districts: StreetDistrictInfo[]
+  /** Largest interior block ring after repair (outline). */
+  largestMergedRing: { x: number; z: number }[] | null
 } {
   const graph = emptyGraph()
   const h = roads.halfExtent
+  const minS = minBuildableSpacing(roads)
+  const baseS = Math.max(minS, Math.max(1, roads.spacing))
+  const districts = buildStreetDistricts({ ...roads, spacing: baseS })
+  const dStr = clamp(roads.districtsStrength, 0, 1)
+  const wStr = clamp(roads.warp, 0, 1)
+  const bStr = clamp(roads.breaks, 0, 1)
+  const seed = roads.variationSeed | 0
   const log: string[] = [
-    `[graph] lattice · field ±${h.toFixed(0)} · spacing ${roads.spacing.toFixed(0)} · angle ${roads.angleDeg.toFixed(0)}° · diagonals ${roads.diagonals ? 'on' : 'off'} · slope≤${roads.slopeLimit.toFixed(2)}`,
+    `[graph] lattice · field ±${h.toFixed(0)} · spacing ${baseS.toFixed(0)} (min ${minS}) · angle ${roads.angleDeg.toFixed(0)}° · diagonals ${roads.diagonals ? 'on' : 'off'} · slope≤${roads.slopeLimit.toFixed(2)}`,
+    `[variation] seed ${seed} · districts ${dStr.toFixed(2)} (${districts.length}) · warp ${wStr.toFixed(2)} · breaks ${bStr.toFixed(2)} · centerDensity ${clamp(roads.centerDensity, 0, 1).toFixed(2)}`,
   ]
   const slopeH = smoothHeightAt(heightAt)
-  const ang = (roads.angleDeg * Math.PI) / 180
-  const s = Math.max(1, roads.spacing)
-  const pad = h * (Math.abs(Math.cos(ang)) + Math.abs(Math.sin(ang)))
-  const n = Math.ceil(pad / s) + 2
   const snap = new Map<string, number>()
   const skipCounts = { steep: 0 }
+  const nodeDistrict = new Map<number, number>()
 
-  const ensure = (x: number, z: number, label: string) => {
+  const ensure = (x: number, z: number, label: string, districtId?: number) => {
     const p = snapToField(x, z, h)
     if (!onField(p.x, p.z, h)) return null
     const k = qKey(p.x, p.z)
     const hit = snap.get(k)
-    if (hit != null) return hit
+    if (hit != null) {
+      if (districtId != null && !nodeDistrict.has(hit)) nodeDistrict.set(hit, districtId)
+      return hit
+    }
     const id = addNode(graph, p.x, p.z, null, label)
     snap.set(k, id)
+    if (districtId != null) nodeDistrict.set(id, districtId)
     return id
   }
+
+  const place = (x: number, z: number) => warpPoint(x, z, roads, heightAt, baseS)
 
   const clipLink = (
     ax: number,
@@ -220,51 +250,89 @@ export function buildGridGraph(roads: RoadNetworkParams, heightAt: HeightFn): {
     label: string,
     checkSlope: boolean,
     tier: RoadTier,
+    districtId?: number,
   ) => {
     const c = clipToSquare(ax, az, bx, bz, h)
     if (!c) return
-    const a = ensure(c.ax, c.az, label)
-    const b = ensure(c.bx, c.bz, label)
+    const a = ensure(c.ax, c.az, label, districtId)
+    const b = ensure(c.bx, c.bz, label, districtId)
     if (a == null || b == null) return
     addEdge(graph, a, b, checkSlope ? slopeH : null, roads.slopeLimit, null, label, skipCounts, tier)
   }
 
-  const pts = new Map<string, { x: number; z: number }>()
-  for (let i = -n; i <= n; i++) {
-    for (let j = -n; j <= n; j++) {
-      const p = rotate(i * s, j * s, ang)
-      pts.set(keyOf(i, j), p)
-      if (onField(p.x, p.z, h)) ensure(p.x, p.z, 'grid')
-    }
-  }
-
-  const linkLattice = (
-    i0: number,
-    j0: number,
-    i1: number,
-    j1: number,
-    label: string,
-    tier: RoadTier,
-  ) => {
-    const a = pts.get(keyOf(i0, j0))
-    const b = pts.get(keyOf(i1, j1))
-    if (!a || !b) return
-    clipLink(a.x, a.z, b.x, b.z, label, true, tier)
-  }
-
   const mainEvery = roads.mainEvery
   const collectorEvery = roads.collectorEvery
-  for (let i = -n; i <= n; i++) {
-    for (let j = -n; j <= n; j++) {
-      // Horizontal link along +i: tier from constant j line.
-      linkLattice(i, j, i + 1, j, 'grid', latticeTier(j, mainEvery, collectorEvery))
-      // Vertical link along +j: tier from constant i line.
-      linkLattice(i, j, i, j + 1, 'grid', latticeTier(i, mainEvery, collectorEvery))
+  // Soft ownership across several blocks — no abrupt district switch.
+  const blendWidth = baseS * (2.5 + dStr * 2.5)
+
+  const emitDistrictLattice = (d: StreetDistrictInfo) => {
+    const sU = Math.max(minS, d.spacingU ?? d.spacing)
+    const sV = Math.max(minS, d.spacingV ?? d.spacing)
+    const s = Math.max(sU, sV)
+    const ang = (d.angleDeg * Math.PI) / 180
+    // Oversized pad so tilted + warped lattices still reach every field corner.
+    const maxAngPad =
+      h * (Math.abs(Math.cos(ang)) + Math.abs(Math.sin(ang))) + s * (2 + wStr * 2)
+    const n = Math.ceil(maxAngPad / Math.min(sU, sV)) + 3
+    const pts = new Map<string, { x: number; z: number }>()
+    for (let i = -n; i <= n; i++) {
+      for (let j = -n; j <= n; j++) {
+        const raw = rotate(i * sU, j * sV, ang)
+        const p = place(raw.x, raw.z)
+        pts.set(keyOf(i, j), p)
+      }
+    }
+
+    const link = (
+      i0: number,
+      j0: number,
+      i1: number,
+      j1: number,
+      label: string,
+      tier: RoadTier,
+    ) => {
+      const a = pts.get(keyOf(i0, j0))
+      const b = pts.get(keyOf(i1, j1))
+      if (!a || !b) return
+      const mx = (a.x + b.x) * 0.5
+      const mz = (a.z + b.z) * 0.5
+      // Soft ownership: keep edges while this district still has weight in the blend zone.
+      const w = districtWeight(mx, mz, d.id, districts, blendWidth)
+      if (w < 0.35) return
+      // Straight clip — no bend stubs at seams (those made sharp junctions).
+      clipLink(a.x, a.z, b.x, b.z, label, true, tier, d.id)
+    }
+
+    for (let i = -n; i <= n; i++) {
+      for (let j = -n; j <= n; j++) {
+        link(i, j, i + 1, j, 'grid', latticeTier(j, mainEvery, collectorEvery))
+        link(i, j, i, j + 1, 'grid', latticeTier(i, mainEvery, collectorEvery))
+      }
     }
   }
 
+  for (const d of districts) emitDistrictLattice(d)
+
+  // Global diagonal lattice (spacing / angle from masters — not per-district).
   if (roads.diagonals) {
+    const s = baseS
+    const ang = (roads.angleDeg * Math.PI) / 180
+    const pad = h * (Math.abs(Math.cos(ang)) + Math.abs(Math.sin(ang))) + s * (2 + wStr * 2)
+    const n = Math.ceil(pad / s) + 3
+    const pts = new Map<string, { x: number; z: number }>()
+    for (let i = -n; i <= n; i++) {
+      for (let j = -n; j <= n; j++) {
+        const raw = rotate(i * s, j * s, ang)
+        pts.set(keyOf(i, j), place(raw.x, raw.z))
+      }
+    }
     const stride = Math.max(1, Math.round(roads.diagonalSpacing / s))
+    const linkDiag = (i0: number, j0: number, i1: number, j1: number) => {
+      const a = pts.get(keyOf(i0, j0))
+      const b = pts.get(keyOf(i1, j1))
+      if (!a || !b) return
+      clipLink(a.x, a.z, b.x, b.z, 'diagonal', true, 'local')
+    }
     if (stride === 1) {
       for (let i = -n; i < n; i++) {
         for (let j = -n; j < n; j++) {
@@ -288,10 +356,166 @@ export function buildGridGraph(roads: RoadNetworkParams, heightAt: HeightFn): {
     } else {
       for (let i = -n; i <= n; i++) {
         for (let j = -n; j <= n; j++) {
-          if (mod(i - j, stride) === 0) linkLattice(i, j, i + 1, j + 1, 'diagonal', 'local')
-          if (mod(i + j, stride) === 0) linkLattice(i, j, i + 1, j - 1, 'diagonal', 'local')
+          if (mod(i - j, stride) === 0) linkDiag(i, j, i + 1, j + 1)
+          if (mod(i + j, stride) === 0) linkDiag(i, j, i + 1, j - 1)
         }
       }
+    }
+  }
+
+  // Radial / diagonal arterials toward center — longer, straighter mains.
+  {
+    const rays = 4 + Math.round(dStr * 2)
+    const phase = hash2(seed, 7, seed + 707) * Math.PI
+    const step = baseS * 1.35
+    for (let r = 0; r < rays; r++) {
+      const ang = phase + (r * Math.PI) / rays
+      const dirX = Math.cos(ang)
+      const dirZ = Math.sin(ang)
+      const reach = h * 1.42
+      let prevId: number | null = null
+      for (let t = 0; t <= reach + 1e-6; t += step) {
+        const rawX = dirX * t
+        const rawZ = dirZ * t
+        // Light warp so arterials stay legibly straighter than locals.
+        const warped =
+          wStr > 0
+            ? warpPoint(rawX, rawZ, { ...roads, warp: wStr * 0.28 }, heightAt, baseS)
+            : { x: rawX, z: rawZ }
+        if (!onField(warped.x, warped.z, h + 0.5)) {
+          const c = clipToSquare(
+            prevId != null ? (nodeAt(graph, prevId)?.x ?? 0) : 0,
+            prevId != null ? (nodeAt(graph, prevId)?.z ?? 0) : 0,
+            warped.x,
+            warped.z,
+            h,
+          )
+          if (c && prevId != null) {
+            const end = ensure(c.bx, c.bz, 'arterial')
+            if (end != null) addEdge(graph, prevId, end, slopeH, roads.slopeLimit, null, 'arterial', skipCounts, 'main')
+          }
+          break
+        }
+        const id = ensure(warped.x, warped.z, 'arterial')
+        if (id == null) {
+          prevId = null
+          continue
+        }
+        if (prevId != null) {
+          addEdge(graph, prevId, id, slopeH, roads.slopeLimit, null, 'arterial', skipCounts, 'main')
+        }
+        prevId = id
+      }
+    }
+  }
+
+  // Snap near-miss nodes across district seams into clean shared junctions.
+  if (dStr > 1e-6 && districts.length > 1) {
+    const snapDist = Math.max(2, baseS * 0.28)
+    const byCell = new Map<string, number[]>()
+    const cell = (x: number, z: number) =>
+      `${Math.floor(x / snapDist)},${Math.floor(z / snapDist)}`
+    for (const n of graph.nodes) {
+      const k = cell(n.x, n.z)
+      let list = byCell.get(k)
+      if (!list) {
+        list = []
+        byCell.set(k, list)
+      }
+      list.push(n.id)
+    }
+    // Union-find merge of near nodes (prefer lower id as keep).
+    const parent = new Map<number, number>()
+    const find = (id: number): number => {
+      let p = parent.get(id) ?? id
+      while ((parent.get(p) ?? p) !== p) p = parent.get(p)!
+      parent.set(id, p)
+      return p
+    }
+    const unite = (a: number, b: number) => {
+      const ra = find(a)
+      const rb = find(b)
+      if (ra === rb) return
+      if (ra < rb) parent.set(rb, ra)
+      else parent.set(ra, rb)
+    }
+    for (const n of graph.nodes) parent.set(n.id, n.id)
+
+    let snapPairs = 0
+    for (const n of graph.nodes) {
+      const da = nodeDistrict.get(n.id)
+      const ix = Math.floor(n.x / snapDist)
+      const iz = Math.floor(n.z / snapDist)
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oz = -1; oz <= 1; oz++) {
+          const list = byCell.get(`${ix + ox},${iz + oz}`)
+          if (!list) continue
+          for (const oid of list) {
+            if (oid <= n.id) continue
+            const other = nodeAt(graph, oid)
+            if (!other) continue
+            const dist = Math.hypot(other.x - n.x, other.z - n.z)
+            if (dist > snapDist || dist < 1e-6) continue
+            const db = nodeDistrict.get(oid)
+            // Prefer cross-district snaps; also merge same-district near-duplicates.
+            if (da != null && db != null && da === db && dist > snapDist * 0.45) continue
+            unite(n.id, oid)
+            snapPairs += 1
+          }
+        }
+      }
+    }
+
+    if (snapPairs > 0) {
+      // Move kept node to centroid of its group; remap edges.
+      const groups = new Map<number, number[]>()
+      for (const n of graph.nodes) {
+        const r = find(n.id)
+        let g = groups.get(r)
+        if (!g) {
+          g = []
+          groups.set(r, g)
+        }
+        g.push(n.id)
+      }
+      const remap = new Map<number, number>()
+      const dropNodes = new Set<number>()
+      for (const [root, ids] of groups) {
+        if (ids.length < 2) {
+          remap.set(root, root)
+          continue
+        }
+        let sx = 0
+        let sz = 0
+        for (const id of ids) {
+          const n = nodeAt(graph, id)!
+          sx += n.x
+          sz += n.z
+        }
+        const keep = nodeAt(graph, root)!
+        keep.x = sx / ids.length
+        keep.z = sz / ids.length
+        // Refresh snap key for keep.
+        snap.set(qKey(keep.x, keep.z), root)
+        for (const id of ids) {
+          remap.set(id, root)
+          if (id !== root) dropNodes.add(id)
+        }
+      }
+      const seen = new Set<string>()
+      const nextEdges: typeof graph.edges = []
+      for (const e of graph.edges) {
+        const a = remap.get(e.nodeA) ?? e.nodeA
+        const b = remap.get(e.nodeB) ?? e.nodeB
+        if (a === b) continue
+        const k = a < b ? `${a}:${b}` : `${b}:${a}`
+        if (seen.has(k)) continue
+        seen.add(k)
+        nextEdges.push({ ...e, nodeA: a, nodeB: b })
+      }
+      graph.edges = nextEdges
+      graph.nodes = graph.nodes.filter((n) => !dropNodes.has(n.id))
+      log.push(`[district] seam-snap merged ${dropNodes.size} nodes · ${snapPairs} near pairs`)
     }
   }
 
@@ -313,6 +537,17 @@ export function buildGridGraph(roads: RoadNetworkParams, heightAt: HeightFn): {
     }
   }
 
+  // Breaks after the rim is closed, with merge caps (≤3 cells / ≤2.5× base area).
+  if (bStr > 1e-6) {
+    applyLimitedBreaks(graph, roads, heightAt, log)
+  }
+
+  const repaired = repairBlocks(graph, roads, log)
+  log.push(...faceSummaryForLog(repaired.faces, baseBlockArea(roads)))
+
+  // Clean-up: short dead ends, near-node merges (~2 m), straighten sharp junctions.
+  cleanupStreetGraph(graph, roads, log)
+
   if (skipCounts.steep > 0) {
     log.push(`[road] skipped ${skipCounts.steep} steep`)
   }
@@ -320,8 +555,18 @@ export function buildGridGraph(roads: RoadNetworkParams, heightAt: HeightFn): {
   const colls = graph.edges.filter((e) => e.tier === 'collector').length
   const locals = graph.edges.filter((e) => e.tier === 'local').length
   log.push(`[tier] main ${mains} · collector ${colls} · local ${locals}`)
+  for (const d of districts) {
+    log.push(
+      `[district] d${d.id} · factor ${d.spacingFactor.toFixed(2)} · Δ∠ ${d.angleOffsetDeg.toFixed(1)}° · spacing ${d.spacingU.toFixed(1)}×${d.spacingV.toFixed(1)} · ∠ ${d.angleDeg.toFixed(1)}°`,
+    )
+  }
   log.unshift(`[graph] ${graph.nodes.length} nodes · ${graph.edges.length} roads`)
-  return { graph, log }
+  return {
+    graph,
+    log,
+    districts,
+    largestMergedRing: repaired.largestMergedRing,
+  }
 }
 
 export function moveNode(

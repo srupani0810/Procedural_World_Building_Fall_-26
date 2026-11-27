@@ -39,6 +39,18 @@ import {
 } from './landUse.ts'
 import type { MorphPlot } from './morphology.ts'
 import type { BuildingParams, FloorMode } from './params.ts'
+import {
+  auditBuildingFit,
+  resolveBuildingFit,
+  type BuildingFitAudit,
+} from './buildingFit.ts'
+import {
+  assignPlacementPlans,
+  findIdenticalAdjacentLayouts,
+  makeSecondary,
+  streetFrontFootprint,
+  type PlacementPlan,
+} from './placement.ts'
 import type { RoadGraph } from './roadGraph.ts'
 
 export type BuildingInstance = {
@@ -88,6 +100,8 @@ export type BuildingInstance = {
   unitCount?: number
   /** Corner end-unit or corner plot — side door / windows. */
   housingCorner?: boolean
+  /** Placement layout fingerprint (Step 4 identical-neighbor checks). */
+  layoutKey?: string
 }
 
 export type BuildingFormCensus = {
@@ -252,6 +266,7 @@ export function instanceFromPlot(
   heightAt: HeightFn,
   params: BuildingParams,
   storyOverride?: number,
+  placement?: PlacementPlan | null,
 ): BuildingInstance | null {
   const bl = plot.buildingLine
   if (!bl || bl.length < 3) return null
@@ -259,6 +274,7 @@ export function instanceFromPlot(
   const storyH = Math.max(1.5, params.storyHeight)
   const minS = Math.max(1, Math.round(params.minStories))
   const maxS = Math.max(minS, Math.round(params.maxStories))
+  const placeStr = clamp(params.placementVariation ?? 0, 0, 1)
 
   const c = ringCentroid(bl)
   const hField = sampleField(fields.height, fields.res, c.x, c.z)
@@ -270,7 +286,10 @@ export function instanceFromPlot(
   // First pass footprint at size fill (before shrink) to measure slope.
   const fill0 =
     params.minSizeFill + (params.maxSizeFill - params.minSizeFill) * sField
-  const foot0 = orientedFootprint(bl, fill0)
+  const foot0 =
+    placeStr > 1e-6 && placement
+      ? streetFrontFootprint(bl, placement.cover, placement.sideGap)
+      : orientedFootprint(bl, fill0)
   const samplePts: Vec2[] = [
     ...foot0.corners,
     { x: foot0.cx, z: foot0.cz },
@@ -290,7 +309,15 @@ export function instanceFromPlot(
   const shrink = 1 / (1 + Math.max(0, params.steepShrink) * steepness * 10)
 
   const fill = clamp(fill0 * shrink, params.minSizeFill * 0.5, params.maxSizeFill)
-  const foot = orientedFootprint(bl, fill)
+  // Step 4: street-front placement (no shared swirl). strength 0 keeps scaleRing fill.
+  const foot =
+    placeStr > 1e-6 && placement
+      ? streetFrontFootprint(
+          bl,
+          clamp(placement.cover * (0.85 + 0.15 * shrink), 0.3, 0.95),
+          placement.sideGap,
+        )
+      : orientedFootprint(bl, fill)
   const corners = foot.corners
   const cornerHs = corners.map((p) => heightAt(p.x, p.z))
   const centerH = heightAt(foot.cx, foot.cz)
@@ -336,6 +363,7 @@ export function instanceFromPlot(
     slopeField: slField,
     shrink,
     foundations,
+    layoutKey: placement?.layoutKey,
   }
 }
 
@@ -403,6 +431,13 @@ export const emptyBuildingFormCensus = (): BuildingFormCensus => ({
   commerceSummary: '[commerce] —',
 })
 
+export type PlacementAudit = {
+  strength: number
+  secondaries: number
+  identicalPairs: { a: number; b: number; use: LandUse; key: string }[]
+  fit: BuildingFitAudit
+}
+
 /** Seed shells — non-open plots with land-use forms. Parks/Farms skipped. */
 export function buildBuildings(
   plots: MorphPlot[],
@@ -412,9 +447,14 @@ export function buildBuildings(
   landUseById?: ReadonlyMap<number, PlotLandUse>,
   halfExtent = 260,
   graph?: RoadGraph,
-): { instances: BuildingInstance[]; formCensus: BuildingFormCensus } {
+  variationSeed = 42,
+): {
+  instances: BuildingInstance[]
+  formCensus: BuildingFormCensus
+  placementAudit: PlacementAudit
+} {
   type Raw = { inst: BuildingInstance; lu: PlotLandUse | undefined; plot: MorphPlot }
-  const raw: Raw[] = []
+  const placeStr = clamp(params.placementVariation ?? 0, 0, 1)
   const industryPts: { x: number; z: number }[] = []
   const housingPts: { x: number; z: number }[] = []
   const cornerById = new Map<number, boolean>()
@@ -422,82 +462,147 @@ export function buildBuildings(
     ? plotMainProximity(plots, graph)
     : new Map()
 
+  // Kind assignment needs approximate centers first — use ring centroids.
   for (const plot of plots) {
     cornerById.set(plot.id, plot.corner)
     if (plot.open) continue
     const lu = landUseById?.get(plot.id)
     if (lu && isGroundOnly(lu.use)) continue
-    const inst = instanceFromPlot(plot, fields, heightAt, params)
-    if (!inst) continue
-    if (lu?.use === 'industry') industryPts.push({ x: inst.x, z: inst.z })
-    if (lu?.use === 'housing') housingPts.push({ x: inst.x, z: inst.z })
-    raw.push({ inst, lu, plot })
+    const c = ringCentroid(plot.buildingLine.length >= 3 ? plot.buildingLine : plot.ring)
+    if (lu?.use === 'industry') industryPts.push(c)
+    if (lu?.use === 'housing') housingPts.push(c)
   }
 
-  const ctx: HousingContext = { halfExtent, industryPts, cornerById }
+  const ctx: HousingContext = {
+    halfExtent,
+    industryPts,
+    cornerById,
+    placementStrength: placeStr,
+  }
 
   const housingSites: HousingSite[] = []
   const industrySites: IndustrySite[] = []
-  for (const r of raw) {
-    if (!r.lu) continue
-    const prox = proximity.get(r.plot.id)
+  for (const plot of plots) {
+    if (plot.open) continue
+    const lu = landUseById?.get(plot.id)
+    if (!lu || isGroundOnly(lu.use)) continue
+    const c = ringCentroid(plot.buildingLine.length >= 3 ? plot.buildingLine : plot.ring)
+    const prox = proximity.get(plot.id)
     const distMain = prox?.distMain ?? 999
     const nearMain = prox?.nearMain ?? false
-    if (r.lu.use === 'housing') {
+    if (lu.use === 'housing') {
       housingSites.push({
-        plotId: r.plot.id,
-        x: r.inst.x,
-        z: r.inst.z,
-        area: r.inst.area,
-        width: r.inst.width,
-        heightField: r.inst.heightField,
+        plotId: plot.id,
+        x: c.x,
+        z: c.z,
+        area: plot.area,
+        width: 8,
+        heightField: sampleField(fields.height, fields.res, c.x, c.z),
         distMain,
         nearMain,
       })
     }
-    if (r.lu.use === 'industry' || r.lu.use === 'yard') {
+    if (lu.use === 'industry' || lu.use === 'yard') {
       industrySites.push({
-        plotId: r.plot.id,
-        x: r.inst.x,
-        z: r.inst.z,
-        area: r.plot.area,
-        steep: r.plot.steep,
+        plotId: plot.id,
+        x: c.x,
+        z: c.z,
+        area: plot.area,
+        steep: plot.steep,
         distMain,
         nearMain,
-        isYard: r.lu.use === 'yard',
+        isYard: lu.use === 'yard',
       })
     }
   }
 
   const housingAssign = assignHousingKinds(housingSites, ctx)
   const industryAssign = assignIndustryKinds(industrySites, { housingPts })
-  const commerceSites = raw
-    .filter((r) => r.lu?.use === 'commerce')
-    .map((r) => ({
-      plotId: r.plot.id,
-      corner: cornerById.get(r.plot.id) ?? false,
+  const commerceSites = plots
+    .filter((p) => landUseById?.get(p.id)?.use === 'commerce')
+    .map((p) => ({
+      plotId: p.id,
+      corner: cornerById.get(p.id) ?? false,
     }))
   const commerceAssign = assignCommerceKinds(commerceSites)
 
+  const kindById = new Map<number, string>()
+  for (const [id, k] of housingAssign.byId) kindById.set(id, k)
+  for (const [id, k] of industryAssign.byId) kindById.set(id, k)
+  for (const [id, k] of commerceAssign.byId) kindById.set(id, k)
+
+  const plans = assignPlacementPlans(
+    plots,
+    landUseById ?? new Map(),
+    kindById,
+    halfExtent,
+    variationSeed,
+    placeStr,
+  )
+
+  const raw: Raw[] = []
+  for (const plot of plots) {
+    if (plot.open) continue
+    const lu = landUseById?.get(plot.id)
+    if (lu && isGroundOnly(lu.use)) continue
+    const plan = plans.get(plot.id) ?? null
+    const inst = instanceFromPlot(plot, fields, heightAt, params, undefined, plan)
+    if (!inst) continue
+    raw.push({ inst, lu, plot })
+  }
+
   const out: BuildingInstance[] = []
+  let secondaries = 0
   for (const r of raw) {
     if (landUseById && r.lu) {
-      out.push(
-        ...applyLandUseMassing(
-          r.inst,
-          r.lu,
-          ctx,
-          housingAssign.byId.get(r.plot.id),
-          industryAssign.byId.get(r.plot.id),
-        ),
+      const massed = applyLandUseMassing(
+        r.inst,
+        r.lu,
+        ctx,
+        housingAssign.byId.get(r.plot.id),
+        industryAssign.byId.get(r.plot.id),
       )
+      const plan = plans.get(r.plot.id)
+      for (const m of massed) {
+        if (plan) m.layoutKey = plan.layoutKey
+        out.push(m)
+      }
+      if (plan?.secondary && massed[0]) {
+        out.push(makeSecondary(massed[0], r.lu.use, variationSeed))
+        secondaries += 1
+      }
     } else {
       out.push(r.inst)
     }
   }
 
+  const layoutByPlot = new Map<number, string>()
+  for (const [id, plan] of plans) layoutByPlot.set(id, plan.layoutKey)
+  const identicalPairs =
+    placeStr > 1e-6 && landUseById
+      ? findIdenticalAdjacentLayouts(plots, landUseById, layoutByPlot)
+      : []
+
+  const fitted = resolveBuildingFit(out, plots, graph)
+  const measured = auditBuildingFit(fitted.instances, plots, graph)
+  const fit: BuildingFitAudit = {
+    ...fitted.audit,
+    ...measured,
+    shrunk: fitted.audit.shrunk,
+    dropped: fitted.audit.dropped,
+    shrinkReasons: fitted.audit.shrinkReasons,
+    dropReasons: fitted.audit.dropReasons,
+  }
+  if (typeof console !== 'undefined' && console.info) {
+    console.info(
+      `[building-fit] shrunk ${fit.shrunk} · dropped ${fit.dropped} · outside ${fit.outsidePlot} · road ${fit.overlappingRoads} · overlap ${fit.overlappingBuildings} · built ${fit.builtCount}`,
+      fit.shrinkReasons,
+      fit.dropReasons,
+    )
+  }
+
   return {
-    instances: out,
+    instances: fitted.instances,
     formCensus: {
       housing: housingAssign.counts,
       industry: industryAssign.counts,
@@ -505,6 +610,12 @@ export function buildBuildings(
       housingSummary: housingAssign.summary,
       industrySummary: industryAssign.summary,
       commerceSummary: commerceAssign.summary,
+    },
+    placementAudit: {
+      strength: placeStr,
+      secondaries,
+      identicalPairs,
+      fit,
     },
   }
 }
