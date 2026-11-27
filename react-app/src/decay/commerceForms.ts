@@ -90,13 +90,13 @@ export function commerceVariantFromSeed(
   }
 }
 
+/** Compact key — fewer LOD draw calls. */
 export function commerceArchetypeKey(v: CommerceVariant): string {
   return [
     'com',
     v.kind,
     `f${v.floors}`,
-    `b${v.brickToneIndex}`,
-    `a${v.awningToneIndex}`,
+    `b${v.brickToneIndex % 2}`,
   ].join('|')
 }
 
@@ -143,6 +143,16 @@ function buildCornerShop(v: CommerceVariant): BufferGeometry {
   return mergeComParts(parts)
 }
 
+function columnXs(n: number): number[] {
+  const cols = Math.max(2, Math.min(6, Math.floor(n)))
+  const margin = 0.12
+  const span = 1 - margin * 2
+  const step = span / Math.max(1, cols - 1)
+  const out: number[] = []
+  for (let i = 0; i < cols; i++) out.push(-0.5 + margin + i * step)
+  return out
+}
+
 function buildMainBlock(v: CommerceVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
   const t = getBuildingType('mainBlock')
@@ -167,16 +177,50 @@ function buildMainBlock(v: CommerceVariant): BufferGeometry {
 
   // Upper brick mass
   parts.push(comWallMass(groundTop + 0.08, top, brick, 0))
-  // Even grid of tall windows with lintels
-  const upperFloors = v.floors - 1
-  const cols = [-0.32, -0.1, 0.1, 0.32]
+  // Tall commerce (3–4 floors): table-driven columns + floor lines.
+  const upperFloors = Math.max(0, v.floors - 1)
+  const cols = columnXs(t.windows.columns || 4)
   for (let f = 0; f < upperFloors; f++) {
     const y = groundTop + 0.55 + f * 1.0
     for (const x of cols) parts.push(...comUpperWindow(x, y))
+    // Floor line every other upper story on tall blocks.
+    if (v.floors >= 3 && f > 0 && f % 2 === 0) {
+      parts.push(comStoneBand(groundTop + f * 1.0))
+    }
   }
 
   if (t.roof.kind === 'flatCornice') parts.push(...comCorniceRoof(top))
   return mergeComParts(parts)
+}
+
+/** Mid LOD for tall main blocks — strip upper windows + cornice. */
+function buildMainBlockMid(v: CommerceVariant): BufferGeometry {
+  const t = getBuildingType('mainBlock')
+  const brick = t.colors.wallTones[v.brickToneIndex] ?? t.colors.wall
+  const groundTop = 1.3
+  const top = v.heightH
+  const parts: BufferGeometry[] = [
+    comWallMass(0, top, brick),
+    comBaseBand(COMMERCE_BEFORE.base),
+    comStoneBand(groundTop + 0.04),
+  ]
+  const upperFloors = Math.max(0, v.floors - 1)
+  for (let f = 0; f < upperFloors; f++) {
+    const y = groundTop + 0.55 + f * 1.0
+    parts.push(
+      // strip window band (reuse upper window glass box scaled wide via one center)
+      ...comUpperWindow(0, y),
+    )
+  }
+  if (t.roof.kind === 'flatCornice') parts.push(...comCorniceRoof(top))
+  return mergeComParts(parts)
+}
+
+function buildMainBlockFar(v: CommerceVariant): BufferGeometry {
+  const brick =
+    getBuildingType('mainBlock').colors.wallTones[v.brickToneIndex] ??
+    COMMERCE_BEFORE.bricks[0]!
+  return mergeComParts([comWallMass(0, v.heightH, brick)])
 }
 
 export function buildCommerceGeometry(v: CommerceVariant): BufferGeometry {
@@ -184,14 +228,43 @@ export function buildCommerceGeometry(v: CommerceVariant): BufferGeometry {
   return buildMainBlock(v)
 }
 
-const geoCache = new Map<string, BufferGeometry>()
+const nearCache = new Map<string, BufferGeometry>()
+const midCache = new Map<string, BufferGeometry>()
+const farCache = new Map<string, BufferGeometry>()
 
-export function commerceGeometryCached(v: CommerceVariant): BufferGeometry {
+export function commerceGeometryCached(
+  v: CommerceVariant,
+  band: 'near' | 'mid' | 'far' = 'near',
+): BufferGeometry {
   const key = commerceArchetypeKey(v)
-  let g = geoCache.get(key)
+  // Corner shops stay near-detail only (already light); mid/far = wall mass.
+  if (v.kind === 'cornerShop') {
+    let g = nearCache.get(key)
+    if (!g) {
+      g = buildCornerShop(v)
+      nearCache.set(key, g)
+    }
+    if (band === 'near') return g
+    const cache = band === 'mid' ? midCache : farCache
+    let simple = cache.get(key)
+    if (!simple) {
+      const brick = getBuildingType('cornerShop').colors.wallTones[v.brickToneIndex] ??
+        COMMERCE_BEFORE.bricks[0]!
+      simple = mergeComParts([comWallMass(0, v.heightH, brick)])
+      cache.set(key, simple)
+    }
+    return simple
+  }
+  const cache = band === 'near' ? nearCache : band === 'mid' ? midCache : farCache
+  let g = cache.get(key)
   if (!g) {
-    g = buildCommerceGeometry(v)
-    geoCache.set(key, g)
+    g =
+      band === 'near'
+        ? buildMainBlock(v)
+        : band === 'mid'
+          ? buildMainBlockMid(v)
+          : buildMainBlockFar(v)
+    cache.set(key, g)
   }
   return g
 }

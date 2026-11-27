@@ -140,10 +140,12 @@ export const FENCE_COLLISION = {
   sz: 0.04,
 } as const
 
+/** Iron tone for fire escapes (Before). */
+export const FIRE_ESCAPE_IRON = '#5a5854'
+
 /**
- * Fire-escape collision placeholders.
- * Exterior fire-escape silhouette is paused in the brief — no parts yet.
- * When parts return, list unit-space boxes here so Jump In stays in sync.
+ * Fire-escape collision — platforms + ladder on the street face.
+ * Keep in sync with partFireEscape. Min thickness 0.03H.
  */
 export function fireEscapeUnitSolids(): {
   lx: number
@@ -151,7 +153,116 @@ export function fireEscapeUnitSolids(): {
   sx: number
   sz: number
 }[] {
-  return []
+  // Coarse OBB covering the stack on the left front corner.
+  return [{ lx: -0.42, lz: -0.42, sx: 0.28, sz: 0.22 }]
+}
+
+/**
+ * Fire escape on the street façade (−Z), flush to the wall.
+ * Platforms from floor 2 up, stepped treads between floors, rails, drop ladder.
+ * Nothing thinner than 0.03H. side −1 = left of front, +1 = right.
+ */
+export function partFireEscape(
+  stories: number,
+  side: -1 | 1 = -1,
+): BufferGeometry[] {
+  const MIN = 0.03
+  const iron = FIRE_ESCAPE_IRON
+  const x = side * 0.38
+  const zWall = -0.5 + MIN * 0.5
+  const out: BufferGeometry[] = []
+  const top = Math.max(2, Math.floor(stories))
+  for (let s = 2; s <= top; s++) {
+    const y = s - 0.05
+    // Platform slab touching the wall.
+    out.push(partBox(0.22, MIN, 0.16, iron, x, y, zWall - 0.08))
+    // Front rail + side rails.
+    out.push(partBox(0.22, 0.1, MIN, iron, x, y + 0.08, zWall - 0.16))
+    out.push(partBox(MIN, 0.1, 0.14, iron, x - 0.1, y + 0.08, zWall - 0.08))
+    out.push(partBox(MIN, 0.1, 0.14, iron, x + 0.1, y + 0.08, zWall - 0.08))
+    // Zigzag stepped treads up to the next platform (not on the top floor).
+    if (s < top) {
+      const steps = 5
+      for (let i = 0; i < steps; i++) {
+        const t = (i + 0.5) / steps
+        const sx = x + side * (0.04 * (i % 2 === 0 ? 1 : -1))
+        out.push(
+          partBox(
+            0.1,
+            MIN,
+            0.05,
+            iron,
+            sx,
+            s + t,
+            zWall - 0.06 - t * 0.04,
+          ),
+        )
+      }
+    }
+  }
+  // Drop ladder from 2nd floor toward the sidewalk.
+  out.push(partBox(MIN, 1.15, MIN, iron, x, 1.05, zWall - 0.12))
+  out.push(partBox(0.08, MIN, MIN, iron, x, 0.48, zWall - 0.12))
+  return out
+}
+
+/** Stone / belt course at a given story height. */
+export function partStoneBandAt(
+  y: number,
+  hex: string = HOUSE_BEFORE.stone,
+): BufferGeometry {
+  return partBox(1.05, 0.1, 1.05, hex, 0, y, 0)
+}
+
+/** Floor-line bands every `every` stories (skip ground and roof). */
+export function partFloorBands(
+  stories: number,
+  every = 2,
+  hex: string = HOUSE_BEFORE.stone,
+): BufferGeometry[] {
+  const out: BufferGeometry[] = []
+  const step = Math.max(2, Math.floor(every))
+  for (let s = step; s < stories; s += step) {
+    out.push(partBox(1.04, 0.035, 1.04, hex, 0, s, 0))
+  }
+  return out
+}
+
+/** Side light notch on deep tenements — inset vertical slot. */
+export function partSideLightNotch(
+  stories: number,
+  side: -1 | 1,
+  hex: string = HOUSE_BEFORE.trim,
+): BufferGeometry {
+  return partBox(0.06, stories * 0.88, 0.22, hex, side * 0.47, stories * 0.48, 0.05)
+}
+
+/** Corner chamfer mass (reads as cut corner). */
+export function partCornerChamfer(
+  stories: number,
+  side: -1 | 1,
+  hex: string,
+): BufferGeometry {
+  return partBox(0.14, stories, 0.14, hex, side * 0.46, stories * 0.5, -0.46)
+}
+
+/** Rooftop mechanical box. */
+export function partMechBox(stories: number, seed: number): BufferGeometry {
+  const side = pickIndex(seed, 2) === 0 ? -1 : 1
+  return partBox(
+    0.22,
+    0.2,
+    0.18,
+    HOUSE_BEFORE.concrete,
+    side * 0.22,
+    stories + 0.22,
+    0.18,
+  )
+}
+
+/** Mid-LOD strip window — single glass band, no frame/sill. */
+export function partStripWindow(y: number, w = 0.88, h = 0.12): BufferGeometry {
+  return partBox(w, h, 0.04, HOUSE_BEFORE.glassAmber, 0, y, -0.51)
 }
 
 /** Stoop with N steps toward street (−Z). Default 3 matches city collision. */

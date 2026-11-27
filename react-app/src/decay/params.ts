@@ -52,6 +52,9 @@ export type BlockShape = 'square' | 'long'
 /** Plot subdivision: Old = edge-pack pinwheel path; New = exact-clip cutter. Default Old. */
 export type PlotCutter = 'old' | 'new'
 
+/** Building facade LOD detail. Changes band distances only — no city rebuild. */
+export type DetailLevel = 'low' | 'medium' | 'high'
+
 export type DecayViewParams = {
   fogDensity: number
   editTool: RoadEditTool
@@ -65,6 +68,8 @@ export type DecayViewParams = {
   showCornerPlots: boolean
   showOpenPlots: boolean
   showBuildings: boolean
+  /** Facade LOD: Low shortens near/mid; High extends. Default Medium = 45 / 130 m. */
+  detailLevel: DetailLevel
 }
 
 export const defaultDecayView: DecayViewParams = {
@@ -79,6 +84,7 @@ export const defaultDecayView: DecayViewParams = {
   showCornerPlots: true,
   showOpenPlots: true,
   showBuildings: true,
+  detailLevel: 'medium',
 }
 
 /** Floor level from footprint corner samples. */

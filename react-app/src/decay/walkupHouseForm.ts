@@ -1,6 +1,6 @@
 /**
  * DECAY walk-up apartment — parts kit merged into one mesh per archetype.
- * 4–5 stories, flat roof, centered entrance. Variation by plot id + rim.
+ * 4–6 stories, flat roof, centered entrance, fire escape, LOD bands.
  * Does not touch row-house forms. No Math.random.
  */
 
@@ -14,11 +14,15 @@ import {
   partChimney,
   partDoorWithTransom,
   partEntranceCanopy,
+  partFireEscape,
   partFlatRoofCornice,
+  partFloorBands,
   partSideDoor,
   partSideWindow,
   partStairBulkhead,
   partStoop,
+  partStoneBandAt,
+  partStripWindow,
   partWallMass,
   partWindow,
   pickIndex,
@@ -35,6 +39,7 @@ export type WalkupVariant = {
   corner: boolean
   /** Side for corner openings. */
   cornerSide: -1 | 1
+  fireEscapeSide: -1 | 1
 }
 
 /**
@@ -50,7 +55,6 @@ export function walkupVariantFromSeed(
 ): WalkupVariant {
   const t = getBuildingType('walkup')
   const seed = plotId * 19 + Math.floor(rim * 100)
-  // Prefer massing stories from Height field, clamped to table.
   const stories = (
     baseStories >= t.size.storyMax
       ? t.size.storyMax
@@ -66,7 +70,6 @@ export function walkupVariantFromSeed(
     seed + 7,
     Math.max(1, t.colors.doorTones.length),
   )
-  // Bays by plot position + more common near center (distanceToCenter + block).
   const bayChance = rim < 0.35 ? 2 : rim < 0.5 ? 3 : 5
   const hasBay =
     t.windows.bayAllowed &&
@@ -74,6 +77,7 @@ export function walkupVariantFromSeed(
   const hasChimney =
     t.entrance.chimneyCount > 0 && pickIndex(seed + 13, 3) !== 0
   const cornerSide: -1 | 1 = pickIndex(seed + 17, 2) === 0 ? -1 : 1
+  const fireEscapeSide: -1 | 1 = pickIndex(seed + 29, 2) === 0 ? -1 : 1
   return {
     stories,
     bodyToneIndex,
@@ -82,47 +86,67 @@ export function walkupVariantFromSeed(
     hasChimney,
     corner,
     cornerSide,
+    fireEscapeSide,
   }
 }
 
+/** Compact key — fewer draw calls (door/chimney/FE side still vary inside the geo pick). */
 export function walkupArchetypeKey(v: WalkupVariant): string {
   return [
     'walkup',
     `s${v.stories}`,
-    `b${v.bodyToneIndex}`,
-    `d${v.doorColorIndex}`,
+    `b${v.bodyToneIndex % 2}`,
     v.hasBay ? 'bay' : 'flat',
-    v.hasChimney ? 'ch' : 'noch',
-    v.corner ? `corner${v.cornerSide < 0 ? 'L' : 'R'}` : 'mid',
+    v.corner ? 'c' : 'm',
   ].join('|')
 }
 
+function columnXs(n: number): number[] {
+  const cols = Math.max(2, Math.min(5, Math.floor(n)))
+  if (cols === 1) return [0]
+  const margin = 0.14
+  const span = 1 - margin * 2
+  const step = span / (cols - 1)
+  const out: number[] = []
+  for (let i = 0; i < cols; i++) out.push(-0.5 + margin + i * step)
+  return out
+}
+
 function evenWindowGrid(stories: number, hasBay: boolean): BufferGeometry[] {
+  const t = getBuildingType('walkup')
   const out: BufferGeometry[] = []
-  const cols = [-0.32, 0, 0.32]
+  const cols = columnXs(t.windows.columns || 3)
+  const w = t.windows.sizeW || 0.14
+  const h = t.windows.sizeH || 0.22
+  const opts = {
+    frameDepth: t.windows.frameDepth || 0.02,
+    sillDepth: t.windows.sillDepth || 0.05,
+    lintel: t.windows.lintel !== false,
+  }
   const bayCol = cols[0]!
   for (let s = 1; s <= stories; s++) {
     const y = s - 0.42
-    // Ground floor: skip center for door.
     if (s === 1) {
-      out.push(...partWindow(cols[0]!, y))
-      out.push(...partWindow(cols[2]!, y))
+      for (const x of cols) {
+        if (Math.abs(x) < 0.1) continue
+        out.push(...partWindow(x, y, w, h, opts))
+      }
       if (hasBay) out.push(...partBayWindow(bayCol, y + 0.05))
       continue
     }
-    // Stacked bay column on upper floors when selected.
     if (hasBay) {
       out.push(...partBayWindow(bayCol, y))
-      out.push(...partWindow(cols[1]!, y))
-      out.push(...partWindow(cols[2]!, y))
+      for (let i = 1; i < cols.length; i++) {
+        out.push(...partWindow(cols[i]!, y, w, h, opts))
+      }
       continue
     }
-    for (const x of cols) out.push(...partWindow(x, y))
+    for (const x of cols) out.push(...partWindow(x, y, w, h, opts))
   }
   return out
 }
 
-/** Build merged walk-up geometry in unit space. */
+/** Build merged walk-up geometry in unit space (near LOD). */
 export function buildWalkupHouseGeometry(v: WalkupVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
   const t = getBuildingType('walkup')
@@ -132,11 +156,12 @@ export function buildWalkupHouseGeometry(v: WalkupVariant): BufferGeometry {
 
   parts.push(partWallMass(stories, body))
   parts.push(partBaseBand(HOUSE_BEFORE.stone))
+  parts.push(partStoneBandAt(1.05, HOUSE_BEFORE.stone))
+  parts.push(...partFloorBands(stories, 2, HOUSE_BEFORE.cornice))
   if (t.roof.kind === 'flatCornice') parts.push(...partFlatRoofCornice(stories))
   parts.push(...partStairBulkhead(stories))
   if (v.hasChimney) parts.push(partChimney(stories, 1))
 
-  // Centered entrance on the street (−Z).
   if (t.entrance.stoopSteps > 0) parts.push(...partStoop(t.entrance.doorOffset))
   parts.push(...partDoorWithTransom(t.entrance.doorOffset, doorHex))
   parts.push(partEntranceCanopy())
@@ -152,17 +177,51 @@ export function buildWalkupHouseGeometry(v: WalkupVariant): BufferGeometry {
     }
   }
 
+  if (t.entrance.fireEscape) {
+    parts.push(...partFireEscape(stories, v.fireEscapeSide))
+  }
+
   return mergeParts(parts)
 }
 
-const geoCache = new Map<string, BufferGeometry>()
+export function buildWalkupMidGeometry(v: WalkupVariant): BufferGeometry {
+  const t = getBuildingType('walkup')
+  const body = t.colors.wallTones[v.bodyToneIndex] ?? t.colors.wall
+  const parts: BufferGeometry[] = [
+    partWallMass(v.stories, body),
+    partBaseBand(HOUSE_BEFORE.stone),
+  ]
+  if (t.roof.kind === 'flatCornice') parts.push(...partFlatRoofCornice(v.stories))
+  for (let s = 1; s <= v.stories; s++) parts.push(partStripWindow(s - 0.4))
+  return mergeParts(parts)
+}
 
-export function walkupHouseGeometryCached(v: WalkupVariant): BufferGeometry {
+export function buildWalkupFarGeometry(v: WalkupVariant): BufferGeometry {
+  const body =
+    getBuildingType('walkup').colors.wallTones[v.bodyToneIndex] ??
+    HOUSE_BEFORE.brick
+  return mergeParts([partWallMass(v.stories, body)])
+}
+
+const nearCache = new Map<string, BufferGeometry>()
+const midCache = new Map<string, BufferGeometry>()
+const farCache = new Map<string, BufferGeometry>()
+
+export function walkupHouseGeometryCached(
+  v: WalkupVariant,
+  band: 'near' | 'mid' | 'far' = 'near',
+): BufferGeometry {
   const key = walkupArchetypeKey(v)
-  let g = geoCache.get(key)
+  const cache = band === 'near' ? nearCache : band === 'mid' ? midCache : farCache
+  let g = cache.get(key)
   if (!g) {
-    g = buildWalkupHouseGeometry(v)
-    geoCache.set(key, g)
+    g =
+      band === 'near'
+        ? buildWalkupHouseGeometry(v)
+        : band === 'mid'
+          ? buildWalkupMidGeometry(v)
+          : buildWalkupFarGeometry(v)
+    cache.set(key, g)
   }
   return g
 }

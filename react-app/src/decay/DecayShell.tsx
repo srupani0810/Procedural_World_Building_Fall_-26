@@ -1657,6 +1657,32 @@ export function DecayShell({
               </label>
               <p className="decay-hint" style={{ marginTop: 4 }}>
                 Backtick (`) toggles Debug. Off = no debug cost. Setting is remembered.
+                Triangles and draw calls are in the Performance section.
+              </p>
+              <p className="decay-hint" style={{ marginTop: 8 }}>
+                Detail level
+              </p>
+              <div className="decay-tools decay-tools-3" role="group" aria-label="Detail level">
+                {(
+                  [
+                    ['low', 'Low'],
+                    ['medium', 'Medium'],
+                    ['high', 'High'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={(view.detailLevel ?? 'medium') === id ? 'is-active' : undefined}
+                    onClick={() => onView({ detailLevel: id })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="decay-hint" style={{ marginTop: 4 }}>
+                Facade LOD only — near / mid / far by camera distance. Does not rebuild the city.
+                Medium = full under 45 m, strip windows to 130 m, boxes beyond.
               </p>
               <Slider
                 label="Fog density"

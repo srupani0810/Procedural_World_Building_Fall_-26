@@ -155,12 +155,60 @@ export function indTracks(n = 4): BufferGeometry[] {
   return out
 }
 
-/** Water tower for rail yard. */
-export function indWaterTower(): BufferGeometry[] {
-  const leg = indBox(0.08, 0.7, 0.08, INDUSTRY_BEFORE.metalDark, 0.32, 0.4, 0.28)
-  const tank = indBox(0.36, 0.32, 0.36, INDUSTRY_BEFORE.waterTower, 0.32, 0.9, 0.28)
-  const cap = indBox(0.4, 0.05, 0.4, INDUSTRY_BEFORE.roof, 0.32, 1.08, 0.28)
+/**
+ * Water tower for rail yard — on the equipment shed roof only.
+ * Never free-standing at ground level.
+ */
+export function indWaterTower(stories = 1): BufferGeometry[] {
+  const roofY = Math.max(1, stories)
+  const x = 0.12
+  const z = 0.05
+  const legH = 0.22
+  const tankH = 0.24
+  const leg = indBox(
+    0.06,
+    legH,
+    0.06,
+    INDUSTRY_BEFORE.metalDark,
+    x,
+    roofY + legH * 0.5,
+    z,
+  )
+  const tank = indBox(
+    0.26,
+    tankH,
+    0.26,
+    INDUSTRY_BEFORE.waterTower,
+    x,
+    roofY + legH + tankH * 0.5,
+    z,
+  )
+  const cap = indBox(
+    0.3,
+    0.04,
+    0.3,
+    INDUSTRY_BEFORE.roof,
+    x,
+    roofY + legH + tankH + 0.02,
+    z,
+  )
   return [leg, tank, cap]
+}
+
+/**
+ * Rail equipment building — dominant brick mass so the yard reads as a shell,
+ * not an empty lot with orphan props. Tank mounts on this roof.
+ */
+export function indRailShed(
+  stories = 1,
+  bodyHex: string = INDUSTRY_BEFORE.brick,
+): BufferGeometry[] {
+  const h = Math.max(1, stories)
+  // Nearly full footprint so the plot is clearly occupied.
+  const wall = indBox(0.85, h, 0.7, bodyHex, 0, h * 0.5, 0)
+  const roof = indBox(0.9, 0.07, 0.74, INDUSTRY_BEFORE.roof, 0, h + 0.035, 0)
+  const door = indBox(0.18, 0.42, 0.04, INDUSTRY_BEFORE.trim, 0, 0.25, -0.36)
+  return [wall, roof, door]
 }
 
 /** Sparse end-wall windows only (warehouse — no long-side windows). */

@@ -441,6 +441,10 @@ export function BuildingLayer({
   useEffect(() => {
     onFormCensusRef.current?.(formCensus)
     if (isDebugRuntimeEnabled()) {
+      let civic = 0
+      for (const b of instances) {
+        if (b.landUse === 'civic' && (!b.part || b.part === 'shell')) civic += 1
+      }
       recordFormInstances({
         row: formCensus.housing.row,
         walkup: formCensus.housing.walkup,
@@ -451,7 +455,7 @@ export function BuildingLayer({
         rail: formCensus.industry.rail,
         cornerShop: formCensus.commerce.cornerShop,
         mainBlock: formCensus.commerce.mainBlock,
-        civic: 0,
+        civic,
       })
     }
     const key = `${formCensus.housingSummary}|${formCensus.industrySummary}|${formCensus.commerceSummary}`
@@ -462,7 +466,7 @@ export function BuildingLayer({
       formCensus.industrySummary,
       formCensus.commerceSummary,
     ])
-  }, [formCensus])
+  }, [formCensus, instances])
   const lastHoverAt = useRef(0)
   const lastPointer = useRef({ x: 0, y: 0, moved: false })
   const paintingRef = useRef(false)
@@ -479,6 +483,7 @@ export function BuildingLayer({
             (b) =>
               b.housingKind !== 'row' &&
               b.housingKind !== 'walkup' &&
+              b.housingKind !== 'tenement' &&
               !b.industryKind &&
               !b.commerceKind,
           )
@@ -794,6 +799,7 @@ export function BuildingLayer({
         instances={instances}
         halfExtent={halfExtent}
         visible={view.showBuildings && showPartsKit}
+        detailLevel={view.detailLevel ?? 'medium'}
         rowMeshRevision={rowMeshRevision}
       />
       <IndustryDetailLayer
@@ -804,6 +810,7 @@ export function BuildingLayer({
         instances={instances}
         halfExtent={halfExtent}
         visible={view.showBuildings && showPartsKit}
+        detailLevel={view.detailLevel ?? 'medium'}
       />
       <instancedMesh
         key={`b-${buildingCap}`}

@@ -20,12 +20,11 @@ import {
   indLoadingDocks,
   indLoadingYard,
   indPipes,
-  indRailPad,
+  indRailShed,
   indSawtoothRoof,
   indShedRoof,
   indStack,
   indTank,
-  indTracks,
   indWallMass,
   indWaterTower,
   mergeIndParts,
@@ -292,7 +291,8 @@ export function industryVariantFromSeed(
 }
 
 export function industryArchetypeKey(v: IndustryVariant): string {
-  return `ind|${v.kind}|b${v.bodyToneIndex}|st${v.stacks}|h${v.stories}`
+  // g4: rail = real brick shed + roof tank (not ballast-gray invisible mass).
+  return `ind|${v.kind}|b${v.bodyToneIndex}|st${v.stacks}|h${v.stories}|g4`
 }
 
 export function buildIndustryGeometry(v: IndustryVariant): BufferGeometry {
@@ -302,9 +302,11 @@ export function buildIndustryGeometry(v: IndustryVariant): BufferGeometry {
   const stories = v.stories
 
   if (v.kind === 'rail') {
-    parts.push(indRailPad())
-    parts.push(...indTracks(4))
-    if (t.entrance.waterTank) parts.push(...indWaterTower())
+    // Brick equipment shell owns the roof tank. Force brick (table wall is
+    // ballast gray and read as empty lot). No pad/track ground props.
+    const shedBody = INDUSTRY_BEFORE.brick
+    parts.push(...indRailShed(stories, shedBody))
+    if (t.entrance.waterTank) parts.push(...indWaterTower(stories))
     return mergeIndParts(parts)
   }
 

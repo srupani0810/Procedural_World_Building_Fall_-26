@@ -26,15 +26,20 @@ import {
 } from './params.ts'
 import type { AbsenceClockParams, StageCounts } from './timeline.ts'
 
-/** Expose camera/controls for tooling / screenshots (window.__decayView). */
+/** Expose camera/controls/scene for tooling / screenshots (window.__decayView). */
 function DecayViewApi() {
-  const { camera, controls } = useThree()
+  const { camera, controls, scene, gl } = useThree()
   useEffect(() => {
-    ;(window as unknown as { __decayView?: unknown }).__decayView = { camera, controls }
+    ;(window as unknown as { __decayView?: unknown }).__decayView = {
+      camera,
+      controls,
+      scene,
+      gl,
+    }
     return () => {
       delete (window as unknown as { __decayView?: unknown }).__decayView
     }
-  }, [camera, controls])
+  }, [camera, controls, scene, gl])
   return null
 }
 

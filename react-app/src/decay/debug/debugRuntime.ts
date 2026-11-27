@@ -18,6 +18,7 @@ export type RebuildKind =
   | 'jump solids'
   | 'row house mesh'
   | 'walk-up mesh'
+  | 'tenement mesh'
   | 'industry mesh'
   | 'commerce mesh'
   | 'claimed buildings'
