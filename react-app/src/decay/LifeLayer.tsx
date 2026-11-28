@@ -145,7 +145,7 @@ export function LifeLayer({
           transparent
           depthWrite={false}
           opacity={0.4}
-          color="#c8c8c8"
+          color="#9A88C8"
           toneMapped={false}
         />
       </instancedMesh>

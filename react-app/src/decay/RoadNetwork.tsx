@@ -826,7 +826,7 @@ export function RoadNetwork({
   selectedRef.current = selected
   const nodeMeshRef = useRef<InstancedMesh>(null)
   const dummy = useMemo(() => new Object3D(), [])
-  const nodeColor = useMemo(() => new Color('#3a322c'), [])
+  const nodeColor = useMemo(() => new Color('#3E2B3A'), [])
   const { camera, gl } = useThree()
   const controls = useThree((s) => s.controls) as
     | { enabled?: boolean; enableRotate?: boolean; enablePan?: boolean; enableZoom?: boolean }
@@ -1948,7 +1948,7 @@ export function RoadNetwork({
             side={DoubleSide}
             roughness={jumpIn ? 0.82 : 0.88}
             metalness={0}
-            emissive={jumpIn ? '#6a6358' : '#2c241e'}
+            emissive={jumpIn ? '#7A4F25' : '#3E2B3A'}
             emissiveIntensity={jumpIn ? 0.5 : 0.28}
             polygonOffset
             polygonOffsetFactor={-3}

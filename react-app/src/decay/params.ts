@@ -3,6 +3,17 @@
  */
 
 import { defaultTerrainParams, type TerrainParams } from '../terrainParams.ts'
+import {
+  FOG_COLOR,
+  ROAD_DEEP,
+  ROAD_LIGHT,
+  ROAD_MID,
+  RAMP_CREAM,
+  RAMP_GROUND,
+  RAMP_OCHRE,
+  SKY_HORIZON,
+  SKY_ZENITH,
+} from './decayPalette.ts'
 
 /** Independent terrain defaults — edits here do not touch Weathering / Noise tabs. */
 export function createDefaultDecayTerrain(): TerrainParams {
@@ -12,12 +23,12 @@ export function createDefaultDecayTerrain(): TerrainParams {
   }
 }
 
-export const DECAY_SKY = '#000000'
-export const DECAY_FOG = '#0a0a0a'
-/** Jump In look — lighter Before sky / soft haze (orbit keeps the black field). */
-export const JUMP_SKY = '#d8e2ec'
-export const JUMP_SKY_ZENITH = '#aebccc'
-export const JUMP_FOG = '#c4ced8'
+export const DECAY_SKY = SKY_HORIZON
+export const DECAY_FOG = FOG_COLOR
+/** Jump In look — same hue family as orbit sky (no gray haze). */
+export const JUMP_SKY = SKY_HORIZON
+export const JUMP_SKY_ZENITH = SKY_ZENITH
+export const JUMP_FOG = FOG_COLOR
 
 /** Axis-aligned noise plane in DECAY: size × size, centered at origin. Not endless. */
 export const DECAY_FIELD_SIZE = 520
@@ -25,22 +36,22 @@ export const DECAY_FIELD_HALF = DECAY_FIELD_SIZE / 2
 
 /** Stage colors used across DECAY chrome. */
 export const DECAY_STAGE = {
-  new: '#e8e2d6',
-  settled: '#d4a017',
-  abandoned: '#a84828',
-  reclaimed: '#6b7260',
+  new: RAMP_CREAM.base,
+  settled: RAMP_OCHRE.base,
+  abandoned: '#A84828',
+  reclaimed: '#8A4A78',
 } as const
 
 /** Morphology display colors (layout only — not settlement stages). */
 export const DECAY_MORPH = {
-  sidewalk: '#7a7368',
-  buildingLine: '#c8bba8',
-  cornerPlot: '#9a7a3a',
-  openPlot: '#5a6b52',
-  plot: '#5c564c',
-  main: '#5a4e44',
-  collector: '#4a4038',
-  local: '#3e3630',
+  sidewalk: ROAD_LIGHT,
+  buildingLine: RAMP_CREAM.shadow,
+  cornerPlot: RAMP_OCHRE.base,
+  openPlot: RAMP_GROUND.shadow,
+  plot: RAMP_GROUND.deep,
+  main: ROAD_DEEP,
+  collector: ROAD_MID,
+  local: ROAD_MID,
 } as const
 
 export type DecayScreen = 'entry' | 'phase1' | 'phase2' | 'roads'

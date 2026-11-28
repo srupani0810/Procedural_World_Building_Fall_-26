@@ -116,11 +116,19 @@ export function comShopfrontPanes(
   const gap = 0.04
   const total = cols * paneW + (cols - 1) * gap
   const start = -total * 0.5 + paneW * 0.5
+  const tintPanes = [
+    COMMERCE_BEFORE.glassBright,
+    COMMERCE_BEFORE.glassBlue,
+    COMMERCE_BEFORE.glassGreen,
+    COMMERCE_BEFORE.glassRed,
+  ] as const
   for (let i = 0; i < cols; i++) {
     const o = start + i * (paneW + gap)
+    // Occasional colored pane by column index (deterministic, no Math.random).
+    const glassHex = i === 0 ? tintPanes[1] : i === cols - 1 && cols > 2 ? tintPanes[2] : tintPanes[0]
     if (face === 'front') {
       out.push(
-        comBox(paneW, h, COM_MIN, COMMERCE_BEFORE.glassBright, o, yCenter, -0.51 - COM_FLUSH),
+        comBox(paneW, h, COM_MIN, glassHex, o, yCenter, -0.51 - COM_FLUSH),
       )
       if (i < cols - 1) {
         out.push(
@@ -129,7 +137,7 @@ export function comShopfrontPanes(
       }
     } else {
       out.push(
-        comBox(COM_MIN, h, paneW, COMMERCE_BEFORE.glassBright, -0.51 - COM_FLUSH, yCenter, o),
+        comBox(COM_MIN, h, paneW, glassHex, -0.51 - COM_FLUSH, yCenter, o),
       )
       if (i < cols - 1) {
         out.push(

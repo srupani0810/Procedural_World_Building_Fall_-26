@@ -11,6 +11,17 @@ import {
   Vector4,
   type IUniform,
 } from 'three'
+import {
+  GLASS_LIT,
+  RAMP_BRICK,
+  RAMP_CORRUGATED,
+  RAMP_CREAM,
+  RAMP_GLASS,
+  RAMP_MAUVE,
+  RAMP_RUST,
+  RAMP_SLATE,
+  assertPaletteOk,
+} from './decayPalette.ts'
 import { LAND_USE_COLORS, type LandUseViewMode } from './landUse.ts'
 import {
   assignMixedMaterial,
@@ -20,6 +31,8 @@ import {
   type ShellMaterial,
 } from './materiality.ts'
 
+assertPaletteOk()
+
 export type WearUniformBag = {
   uWearLayers: IUniform // xyzw: grime, rain, rust, chalk (strength * on)
   uWearLayers2: IUniform // xy: salt, moss; z: missingPanel strength*on; w: brokenPanes
@@ -28,6 +41,22 @@ export type WearUniformBag = {
   uTonePlaster: IUniform
   uToneMetal: IUniform
   uToneClapboard: IUniform
+  /** Per-material light / deep for chalk & grime (same hue family). */
+  uLightBrick: IUniform
+  uDeepBrick: IUniform
+  uLightConcrete: IUniform
+  uDeepConcrete: IUniform
+  uLightPlaster: IUniform
+  uDeepPlaster: IUniform
+  uLightMetal: IUniform
+  uDeepMetal: IUniform
+  uLightClapboard: IUniform
+  uDeepClapboard: IUniform
+  uGlassDeep: IUniform
+  uGlassLit: IUniform
+  uRustBase: IUniform
+  uRustDeep: IUniform
+  uVoidDeep: IUniform
   uGeoGate: IUniform // xy: panel startWear, panel cap; zw: gutter on*strength, gutter start
   /** 1 = Lab parts kit: start from vertex colors (wear 0 = Architecture look). */
   uUseVertexBase: IUniform
@@ -115,6 +144,21 @@ uniform vec3 uToneConcrete;
 uniform vec3 uTonePlaster;
 uniform vec3 uToneMetal;
 uniform vec3 uToneClapboard;
+uniform vec3 uLightBrick;
+uniform vec3 uDeepBrick;
+uniform vec3 uLightConcrete;
+uniform vec3 uDeepConcrete;
+uniform vec3 uLightPlaster;
+uniform vec3 uDeepPlaster;
+uniform vec3 uLightMetal;
+uniform vec3 uDeepMetal;
+uniform vec3 uLightClapboard;
+uniform vec3 uDeepClapboard;
+uniform vec3 uGlassDeep;
+uniform vec3 uGlassLit;
+uniform vec3 uRustBase;
+uniform vec3 uRustDeep;
+uniform vec3 uVoidDeep;
 uniform vec4 uGeoGate;
 uniform float uUseVertexBase;
 uniform float uEra;
@@ -184,10 +228,17 @@ float side = ax > az
 float onFail = step(0.5, 1.0 - abs(side - vFailSide));
 
 vec3 baseTone = uToneBrick;
-if (vMatId > 0.5 && vMatId < 1.5) baseTone = uToneConcrete;
-else if (vMatId > 1.5 && vMatId < 2.5) baseTone = uTonePlaster;
-else if (vMatId > 2.5 && vMatId < 3.5) baseTone = uToneMetal;
-else if (vMatId > 3.5) baseTone = uToneClapboard;
+vec3 lightTone = uLightBrick;
+vec3 deepTone = uDeepBrick;
+if (vMatId > 0.5 && vMatId < 1.5) {
+  baseTone = uToneConcrete; lightTone = uLightConcrete; deepTone = uDeepConcrete;
+} else if (vMatId > 1.5 && vMatId < 2.5) {
+  baseTone = uTonePlaster; lightTone = uLightPlaster; deepTone = uDeepPlaster;
+} else if (vMatId > 2.5 && vMatId < 3.5) {
+  baseTone = uToneMetal; lightTone = uLightMetal; deepTone = uDeepMetal;
+} else if (vMatId > 3.5) {
+  baseTone = uToneClapboard; lightTone = uLightClapboard; deepTone = uDeepClapboard;
+}
 
 float isBrick = 1.0 - step(0.5, abs(vMatId - 0.0));
 float isMetal = 1.0 - step(0.5, abs(vMatId - 3.0));
@@ -201,13 +252,13 @@ float isClap = step(3.5, vMatId);
 vec3 col = mix(baseTone, diffuseColor.rgb, step(0.5, uUseVertexBase));
 col *= 1.0 + 0.0 * uEra;
 
-// Corrugation cue on metal — color only, no vertex move.
+// Corrugation cue on metal — deepen in-hue, never gray.
 float plate = abs(fract(vLocal.y * 14.0 + vSeed * 0.1) - 0.5);
-col = mix(col, col * 0.78, isMetal * smoothstep(0.3, 0.48, plate) * 0.4);
+col = mix(col, deepTone, isMetal * smoothstep(0.3, 0.48, plate) * 0.35);
 
 // Painted clapboard: flat body + very subtle horizontal lines (not wood grain).
 float clapLine = abs(fract(vLocal.y * 22.0) - 0.5);
-col = mix(col, col * 0.92, isClap * smoothstep(0.42, 0.48, clapLine) * 0.22);
+col = mix(col, deepTone, isClap * smoothstep(0.42, 0.48, clapLine) * 0.18);
 
 // World-space mottling (no UVs).
 float blotch = decayValueNoise(vWorld.xz * 0.35 + vSeed * 3.1);
@@ -221,45 +272,39 @@ float bandTint = relY < 0.34 ? vClaimG : (relY < 0.67 ? vClaimM : vClaimT);
 float bandClaimed = step(0.5, bandTint);
 float anyClaimed = step(0.5, max(vClaimG, max(vClaimM, vClaimT)));
 
-// —— Paint loss / chalking (settled+) ——
-vec3 chalkCol = mix(col, vec3(0.78, 0.72, 0.66), 0.82);
+// —— Dust / chalking (settled+): lighten toward material light shade ——
+vec3 chalkCol = mix(col, lightTone, 0.78);
 float chalkMask = face * (0.3 + 0.6 * blotch) * (1.0 - isMetal * 0.45);
 col = mix(col, chalkCol, clamp(settled * chalkS * chalkMask * (1.25 + labBoost) * texGain, 0.0, 0.96));
 
-// —— Grime at base + under roof edges (strong at city scale) ——
+// —— Grime at base + under cornices / around windows — toward material deep ——
 float baseGrime = (1.0 - smoothstep(0.0, 0.42, relY));
 float roofGrime = smoothstep(0.7, 0.98, relY);
-float grimeMask = max(baseGrime, roofGrime * 0.95) * (0.5 + 0.5 * blotch2);
-vec3 grimeCol = col * vec3(0.28, 0.26, 0.22);
+float winOccl = face * smoothstep(0.12, 0.28, relY) * (1.0 - smoothstep(0.72, 0.92, relY)) * 0.35;
+float grimeMask = max(max(baseGrime, roofGrime * 0.95), winOccl) * (0.5 + 0.5 * blotch2);
+vec3 grimeCol = mix(col, deepTone, 0.88);
 col = mix(col, grimeCol, clamp(settled * grimeS * grimeMask * (1.45 + labBoost) * texGain, 0.0, 0.97));
 
-// —— Vertical rain streaks (process, not speckles) ——
+// —— Rain disabled (no black streaks) ——
 float streakId = floor((vWorld.x * cos(vSeed) + vWorld.z * sin(vSeed)) * 1.8 + vSeed * 11.0);
-float streakChance = decayHash21(vec2(streakId, vSeed));
-float streak = step(0.55, streakChance)
-  * (1.0 - smoothstep(0.0, 0.12, abs(fract((vWorld.x + vWorld.z) * 1.8) - 0.5)))
-  * smoothstep(1.0, 0.1, relY);
-vec3 streakCol = col * vec3(0.44, 0.40, 0.36);
-col = mix(col, streakCol, clamp(abandoned * rainS * streak * (1.0 + labBoost) * texGain, 0.0, 0.92));
+col = mix(col, col, abandoned * rainS * 0.0);
 
-// —— Before → After desaturation / cooling (reads from high camera) ——
+// —— Wear deepens in-hue (no desaturation / gray) ——
 float afterAmt = smoothstep(0.15, 2.35, wear);
-col = mix(col, col * vec3(0.52, 0.46, 0.40), afterAmt * 0.82);
-float grey = dot(col, vec3(0.299, 0.587, 0.114));
-col = mix(col, vec3(grey * 0.92), afterAmt * 0.48);
-col = mix(col, col * vec3(0.78, 0.74, 0.68), afterAmt * face * 0.35);
+col = mix(col, deepTone, afterAmt * 0.55);
+col = mix(col, mix(col, deepTone, 0.4), afterAmt * face * 0.28);
 
-// —— Darker windows on unclaimed bands (large cells = high-camera dots) ——
+// —— Abandoned windows → deep violet (never black) ——
 float winAlong = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
 float winCell = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong * 1.55 + vSeed) - 0.5));
 float winBand = smoothstep(0.12, 0.28, relY) * (1.0 - smoothstep(0.72, 0.92, relY));
 float winMask = face * winBand * winCell;
-vec3 winDark = col * vec3(0.1, 0.11, 0.13);
+vec3 winDark = uGlassDeep;
 float winDarkAmt = smoothstep(0.7, 1.9, wear) * (1.0 - bandClaimed);
 col = mix(col, winDark, clamp(winDarkAmt * winMask * 0.95, 0.0, 0.95));
 
-// —— Rust (industry + metal heavy) ——
-vec3 rustCol = vec3(0.52, 0.22, 0.08);
+// —— Rust (industry + metal) — orange-brown → deep rust ——
+vec3 rustCol = mix(uRustBase, uRustDeep, 0.35 + 0.45 * blotch);
 float rustFace = step(0.5, uUseVertexBase) * face * (0.2 + 0.35 * blotch);
 float rustMask = max(edge, max(isMetal * (0.45 + 0.5 * blotch), rustFace));
 rustMask = max(rustMask, isIndustry * face * (0.4 + 0.45 * blotch));
@@ -268,40 +313,40 @@ float drip = step(0.78, decayHash21(vec2(streakId, vSeed + 2.3)))
   * max(edge, max(isMetal * 0.55, rustFace * 0.7));
 float rustGain = (0.75 + 0.5 * isIndustry) * texGain;
 col = mix(col, rustCol, clamp(abandoned * rustS * rustMask * (0.7 + 0.4 * blotch) * rustGain, 0.0, 0.97));
-col = mix(col, rustCol * 0.88, clamp(abandoned * rustS * drip * 0.8 * rustGain, 0.0, 0.88));
+col = mix(col, uRustDeep, clamp(abandoned * rustS * drip * 0.8 * rustGain, 0.0, 0.88));
 
-// —— Salt stains (brick; Lab also on faces) ——
+// —— Salt stains (brick) — chalky light of cream, still colored ——
 float saltPatch = smoothstep(0.42, 0.85, blotch2) * face;
-vec3 saltCol = mix(col, vec3(0.74, 0.72, 0.68), 0.78);
+vec3 saltCol = mix(col, lightTone, 0.72);
 float saltBrick = max(isBrick, step(0.5, uUseVertexBase) * face);
 col = mix(col, saltCol, clamp(abandoned * saltS * saltBrick * saltPatch * (0.95 + labBoost) * texGain, 0.0, 0.92));
 
-// Soft darkening into reclaim — mass stays readable (no moss). Unclaimed bands only.
-col = mix(col, col * vec3(0.5, 0.48, 0.44), reclaim * face * 0.7 * (1.0 - bandClaimed));
+// Soft deepen into reclaim — mass stays readable (no moss). Unclaimed bands only.
+col = mix(col, deepTone, reclaim * face * 0.45 * (1.0 - bandClaimed));
 col = mix(col, col, mossS * 0.0);
 
 // —— Sparse reoccupied lit (non-player) ——
 float litGate = step(0.5, vReclaimLit) * reclaim * (1.0 - anyClaimed);
-vec3 warmWin = vec3(1.0, 0.72, 0.28);
+vec3 warmWin = uGlassLit;
 float litWinMask = face * winBand * winCell;
 col = mix(col, mix(col, warmWin, 0.9), litGate * litWinMask);
 
 // —— Claim-and-adopt (shader only): clean band + tinted warm windows ——
-vec3 cleanCol = mix(col, vec3(0.82, 0.78, 0.7), 0.78);
+vec3 cleanCol = mix(col, lightTone, 0.55);
 col = mix(col, cleanCol, bandClaimed * (0.62 + 0.28 * face));
-// Per-use window tint: 1 amber housing · 2 cool workshop · 3 orange market.
-vec3 adoptWin = vec3(1.0, 0.78, 0.35);
-adoptWin = mix(adoptWin, vec3(0.82, 0.9, 1.0), step(1.5, bandTint) * (1.0 - step(2.5, bandTint)));
+// Per-use window tint: 1 amber housing · 2 violet workshop · 3 orange market.
+vec3 adoptWin = uGlassLit;
+adoptWin = mix(adoptWin, uGlassDeep * 1.35 + vec3(0.15, 0.12, 0.28), step(1.5, bandTint) * (1.0 - step(2.5, bandTint)));
 adoptWin = mix(adoptWin, vec3(1.0, 0.55, 0.18), step(2.5, bandTint));
 col = mix(col, mix(col, adoptWin, 0.95), bandClaimed * litWinMask);
 
 // —— Lit open door on ground when ground band claimed ——
 float doorMask = face * (1.0 - step(0.5, abs(winAlong - (vSeed - 0.5) * 0.3)))
   * smoothstep(0.0, 0.05, relY) * (1.0 - smoothstep(0.28, 0.36, relY))
-  * step(0.42, 1.0 - abs(side - 0.0)); // street-ish front cue via fail-independent face
+  * step(0.42, 1.0 - abs(side - 0.0));
 doorMask = face * smoothstep(0.0, 0.06, relY) * (1.0 - smoothstep(0.3, 0.4, relY))
   * (1.0 - smoothstep(0.08, 0.22, abs(winAlong - (vSeed - 0.5) * 0.25)));
-vec3 doorLit = vec3(1.0, 0.82, 0.45);
+vec3 doorLit = uGlassLit;
 col = mix(col, mix(col, doorLit, 0.9), step(0.5, vClaimG) * doorMask);
 
 // —— Missing wall panel — suppressed on claimed bands (boards → open). ——
@@ -311,7 +356,7 @@ float storyBand = smoothstep(0.12, 0.22, relY) * (1.0 - smoothstep(0.38, 0.5, re
 float panelMask = onFail * bay * storyBand;
 float holeGate = smoothstep(panelStart, panelStart + 0.25, wear);
 float hole = panelAmt * min(panelCap, holeGate) * panelMask * (1.0 - bandClaimed);
-vec3 voidCol = vec3(0.05, 0.055, 0.06);
+vec3 voidCol = uVoidDeep;
 col = mix(col, voidCol, hole * 0.9);
 col = mix(col, rustCol, hole * edge * 0.4);
 
@@ -322,10 +367,10 @@ float paneGate = smoothstep(panelStart, panelStart + 0.3, wear);
 float paneHole = panesAmt * paneGate * onFail * paneBand * paneCell * face * (1.0 - bandClaimed);
 col = mix(col, voidCol, paneHole * 0.85);
 
-// —— Gutter damage (roof-edge dark streak, shader only). ——
+// —— Gutter damage (roof-edge deepen in-hue, shader only). ——
 float gutterBand = smoothstep(0.88, 0.98, relY) * edge;
 float gutterGate = smoothstep(gutterStart, gutterStart + 0.3, wear);
-col = mix(col, col * vec3(0.45, 0.42, 0.38), gutterAmt * gutterGate * gutterBand);
+col = mix(col, deepTone, gutterAmt * gutterGate * gutterBand * 0.85);
 
 // —— Land use / stage tint (color only — no vertex move). ——
 vec3 landCol = uLandHousing;
@@ -377,6 +422,21 @@ export function createWearUniforms(mat: MaterialityParams): WearUniformBag {
     uTonePlaster: { value: new Color(toneHex(mat, 'plaster')) },
     uToneMetal: { value: new Color(toneHex(mat, 'metal')) },
     uToneClapboard: { value: new Color(toneHex(mat, 'clapboard')) },
+    uLightBrick: { value: new Color(RAMP_BRICK.light) },
+    uDeepBrick: { value: new Color(RAMP_BRICK.deep) },
+    uLightConcrete: { value: new Color(RAMP_CREAM.light) },
+    uDeepConcrete: { value: new Color(RAMP_CREAM.deep) },
+    uLightPlaster: { value: new Color(RAMP_CREAM.light) },
+    uDeepPlaster: { value: new Color(RAMP_CREAM.deep) },
+    uLightMetal: { value: new Color(RAMP_CORRUGATED.light) },
+    uDeepMetal: { value: new Color(RAMP_CORRUGATED.deep) },
+    uLightClapboard: { value: new Color(RAMP_CREAM.light) },
+    uDeepClapboard: { value: new Color(RAMP_MAUVE.deep) },
+    uGlassDeep: { value: new Color(RAMP_GLASS.deep) },
+    uGlassLit: { value: new Color(GLASS_LIT) },
+    uRustBase: { value: new Color(RAMP_RUST.base) },
+    uRustDeep: { value: new Color(RAMP_RUST.deep) },
+    uVoidDeep: { value: new Color(RAMP_SLATE.deep) },
     uGeoGate: {
       value: new Vector4(
         geoGateVec(mat).x,
@@ -388,10 +448,10 @@ export function createWearUniforms(mat: MaterialityParams): WearUniformBag {
     uUseVertexBase: { value: 0 },
     uEra: { value: mat.era },
     uTintMode: { value: 0 },
-    uStageNew: { value: new Color('#e8e2d6') },
-    uStageSettled: { value: new Color('#d4a017') },
-    uStageAbandoned: { value: new Color('#a84828') },
-    uStageReclaimed: { value: new Color('#6b7260') },
+    uStageNew: { value: new Color(RAMP_CREAM.base) },
+    uStageSettled: { value: new Color('#C9A06A') },
+    uStageAbandoned: { value: new Color('#A84828') },
+    uStageReclaimed: { value: new Color('#8A4A78') },
     uLandIndustry: { value: new Color(LAND_USE_COLORS.industry) },
     uLandCommerce: { value: new Color(LAND_USE_COLORS.commerce) },
     uLandHousing: { value: new Color(LAND_USE_COLORS.housing) },
@@ -443,6 +503,21 @@ export function syncWearUniforms(
   ;(u.uTonePlaster.value as Color).set(toneHex(mat, 'plaster'))
   ;(u.uToneMetal.value as Color).set(toneHex(mat, 'metal'))
   ;(u.uToneClapboard.value as Color).set(toneHex(mat, 'clapboard'))
+  ;(u.uLightBrick.value as Color).set(RAMP_BRICK.light)
+  ;(u.uDeepBrick.value as Color).set(RAMP_BRICK.deep)
+  ;(u.uLightConcrete.value as Color).set(RAMP_CREAM.light)
+  ;(u.uDeepConcrete.value as Color).set(RAMP_CREAM.deep)
+  ;(u.uLightPlaster.value as Color).set(RAMP_CREAM.light)
+  ;(u.uDeepPlaster.value as Color).set(RAMP_CREAM.deep)
+  ;(u.uLightMetal.value as Color).set(RAMP_CORRUGATED.light)
+  ;(u.uDeepMetal.value as Color).set(RAMP_CORRUGATED.deep)
+  ;(u.uLightClapboard.value as Color).set(RAMP_CREAM.light)
+  ;(u.uDeepClapboard.value as Color).set(RAMP_MAUVE.deep)
+  ;(u.uGlassDeep.value as Color).set(RAMP_GLASS.deep)
+  ;(u.uGlassLit.value as Color).set(GLASS_LIT)
+  ;(u.uRustBase.value as Color).set(RAMP_RUST.base)
+  ;(u.uRustDeep.value as Color).set(RAMP_RUST.deep)
+  ;(u.uVoidDeep.value as Color).set(RAMP_SLATE.deep)
   u.uEra.value = mat.era
   u.uTintMode.value = tintModeValue(tintMode)
   ;(u.uLandIndustry.value as Color).set(LAND_USE_COLORS.industry)
@@ -461,7 +536,7 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
 } {
   const uniforms = createWearUniforms(mat)
   const material = new MeshStandardMaterial({
-    color: '#c4b6a4',
+    color: RAMP_CREAM.shadow,
     roughness: 0.88,
     metalness: 0.04,
   })
@@ -473,6 +548,21 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
     shader.uniforms.uTonePlaster = uniforms.uTonePlaster
     shader.uniforms.uToneMetal = uniforms.uToneMetal
     shader.uniforms.uToneClapboard = uniforms.uToneClapboard
+    shader.uniforms.uLightBrick = uniforms.uLightBrick
+    shader.uniforms.uDeepBrick = uniforms.uDeepBrick
+    shader.uniforms.uLightConcrete = uniforms.uLightConcrete
+    shader.uniforms.uDeepConcrete = uniforms.uDeepConcrete
+    shader.uniforms.uLightPlaster = uniforms.uLightPlaster
+    shader.uniforms.uDeepPlaster = uniforms.uDeepPlaster
+    shader.uniforms.uLightMetal = uniforms.uLightMetal
+    shader.uniforms.uDeepMetal = uniforms.uDeepMetal
+    shader.uniforms.uLightClapboard = uniforms.uLightClapboard
+    shader.uniforms.uDeepClapboard = uniforms.uDeepClapboard
+    shader.uniforms.uGlassDeep = uniforms.uGlassDeep
+    shader.uniforms.uGlassLit = uniforms.uGlassLit
+    shader.uniforms.uRustBase = uniforms.uRustBase
+    shader.uniforms.uRustDeep = uniforms.uRustDeep
+    shader.uniforms.uVoidDeep = uniforms.uVoidDeep
     shader.uniforms.uGeoGate = uniforms.uGeoGate
     shader.uniforms.uUseVertexBase = uniforms.uUseVertexBase
     shader.uniforms.uEra = uniforms.uEra
@@ -502,7 +592,7 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
       FRAG_CHUNK,
     )
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v17-claim-pack'
+  material.customProgramCacheKey = () => 'decay-building-wear-v18-hue-ramps'
   material.needsUpdate = true
   return { material, uniforms }
 }
@@ -521,7 +611,7 @@ export function createLabBuildingWearMaterial(mat: MaterialityParams): {
   bundle.material.roughness = 0.72
   bundle.material.metalness = 0.02
   bundle.material.side = DoubleSide
-  bundle.material.customProgramCacheKey = () => 'decay-building-wear-v17-lab-claim-pack'
+  bundle.material.customProgramCacheKey = () => 'decay-building-wear-v18-lab-hue-ramps'
   bundle.material.needsUpdate = true
   return bundle
 }

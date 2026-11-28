@@ -1,47 +1,77 @@
 /**
  * DECAY peak-city (“Before”) palette for detailed house parts.
- * After = same slots, weathered / desaturated for Era slider.
+ * After = same slots, deep/shadow of the same hue family (no gray).
  */
 
+import {
+  GLASS_LIT,
+  RAMP_BRICK,
+  RAMP_CREAM,
+  RAMP_GLASS,
+  RAMP_MAUVE,
+  RAMP_OCHRE,
+  RAMP_SLATE,
+} from './decayPalette.ts'
+
 export const HOUSE_BEFORE = {
-  brick: '#a85a42',
-  plaster: '#e8dcc8',
-  concrete: '#c8c8c8',
-  stone: '#a8a29a',
-  glassAmber: '#e8b060',
-  glassDay: '#8a9aaa',
-  roof: '#4a4440',
-  cornice: '#d4cfc4',
-  parapet: '#b8b2a8',
-  stoop: '#9a9590',
-  trim: '#2a2826',
-  fence: '#5a5048',
-  chimney: '#7a5048',
-  waterTank: '#6a7078',
+  brick: RAMP_BRICK.base,
+  plaster: RAMP_CREAM.base,
+  concrete: RAMP_CREAM.shadow,
+  stone: RAMP_CREAM.shadow,
+  glassAmber: GLASS_LIT,
+  glassDay: RAMP_GLASS.base,
+  roof: RAMP_SLATE.base,
+  cornice: RAMP_CREAM.light,
+  parapet: RAMP_CREAM.base,
+  stoop: RAMP_CREAM.shadow,
+  trim: RAMP_MAUVE.deep,
+  fence: RAMP_MAUVE.shadow,
+  chimney: RAMP_BRICK.shadow,
+  waterTank: RAMP_SLATE.light,
   /** Light brick / plaster body tones for walk-ups (pick by position). */
-  walkupBodies: ['#b87058', '#c48a72', '#e8dcc8', '#d4b8a0'] as const,
+  walkupBodies: [
+    RAMP_BRICK.light,
+    RAMP_BRICK.base,
+    RAMP_CREAM.base,
+    RAMP_CREAM.shadow,
+  ] as const,
   /** Accent door colors — pick by block position (no Math.random). */
-  doors: ['#3d5a7a', '#8a3030', '#3a5a42', '#5a3a6a'] as const,
+  doors: [
+    RAMP_MAUVE.base,
+    RAMP_BRICK.shadow,
+    RAMP_OCHRE.deep,
+    RAMP_MAUVE.deep,
+  ] as const,
 } as const
 
-/** After palette — same roles, muted / stained for era blend. */
+/** After palette — same roles, deep / shadow of the same hue (no desat gray). */
 export const HOUSE_AFTER = {
-  brick: '#8a4a38',
-  plaster: '#c4b8a8',
-  concrete: '#9a9894',
-  stone: '#8a8480',
-  glassAmber: '#b88848',
-  glassDay: '#6a7a88',
-  roof: '#3a342e',
-  cornice: '#a8a098',
-  parapet: '#908880',
-  stoop: '#7a7570',
-  trim: '#1e1c1a',
-  fence: '#4a443e',
-  chimney: '#5a3c38',
-  waterTank: '#4a5058',
-  walkupBodies: ['#906048', '#a07058', '#c4b8a8', '#b09880'] as const,
-  doors: ['#2e4860', '#6a2828', '#2e4834', '#482a52'] as const,
+  brick: RAMP_BRICK.shadow,
+  plaster: RAMP_CREAM.shadow,
+  concrete: RAMP_CREAM.deep,
+  stone: RAMP_CREAM.deep,
+  glassAmber: RAMP_OCHRE.base,
+  glassDay: RAMP_GLASS.deep,
+  roof: RAMP_SLATE.deep,
+  cornice: RAMP_CREAM.base,
+  parapet: RAMP_CREAM.shadow,
+  stoop: RAMP_CREAM.deep,
+  trim: RAMP_MAUVE.deep,
+  fence: RAMP_MAUVE.deep,
+  chimney: RAMP_BRICK.deep,
+  waterTank: RAMP_SLATE.shadow,
+  walkupBodies: [
+    RAMP_BRICK.shadow,
+    RAMP_BRICK.deep,
+    RAMP_CREAM.shadow,
+    RAMP_CREAM.deep,
+  ] as const,
+  doors: [
+    RAMP_MAUVE.shadow,
+    RAMP_BRICK.deep,
+    RAMP_OCHRE.deep,
+    RAMP_MAUVE.deep,
+  ] as const,
 } as const
 
 export type HouseDoorColor = (typeof HOUSE_BEFORE.doors)[number]
@@ -108,7 +138,6 @@ export function blendHouseRgbByEra(
   const pair = HOUSE_ERA_PAIRS[best]!
   const before = hexToUnitRgb(pair[0])
   const after = hexToUnitRgb(pair[1])
-  // Preserve custom offset from the matched Before swatch, then slide Toward After.
   const outR = r + (after[0] - before[0]) * t
   const outG = g + (after[1] - before[1]) * t
   const outB = b + (after[2] - before[2]) * t

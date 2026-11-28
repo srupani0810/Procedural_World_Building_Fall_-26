@@ -4,6 +4,14 @@
  * Wall tones use the Before palette (one source of truth with Lab Materiality).
  */
 
+import {
+  RAMP_BRICK,
+  RAMP_CORRUGATED,
+  RAMP_CREAM,
+  RAMP_INDUSTRY_BRICK,
+  RAMP_MAUVE,
+  RAMP_SLATE,
+} from './decayPalette.ts'
 import { HOUSE_AFTER, HOUSE_BEFORE } from './housePalette.ts'
 
 export type ShellMaterial =
@@ -86,80 +94,80 @@ export const MIXED_RULE_COPY: Record<MixedAssignRule, string> = {
     'Mixed rule: near center → brick / plaster; mid ring → concrete; rim → corrugated metal (distance from origin).',
 }
 
-/** Before palette wall / body tones per material kind — no muted alternate set. */
+/** Before palette wall / body tones per material kind — hue ramps only. */
 export const MATERIAL_TONES: Record<ShellMaterial, readonly string[]> = {
   brick: [
-    HOUSE_BEFORE.brick,
-    HOUSE_BEFORE.walkupBodies[0]!,
-    HOUSE_BEFORE.walkupBodies[1]!,
-    HOUSE_BEFORE.walkupBodies[3]!,
-    HOUSE_BEFORE.chimney,
+    RAMP_BRICK.base,
+    RAMP_BRICK.light,
+    RAMP_BRICK.shadow,
+    RAMP_INDUSTRY_BRICK.base,
+    RAMP_BRICK.deep,
   ],
   concrete: [
-    HOUSE_BEFORE.concrete,
-    HOUSE_BEFORE.stone,
-    HOUSE_BEFORE.parapet,
-    HOUSE_BEFORE.stoop,
-    '#b0b0b0',
+    RAMP_CREAM.shadow,
+    RAMP_CREAM.base,
+    RAMP_CREAM.light,
+    RAMP_CREAM.deep,
+    RAMP_SLATE.light,
   ],
   plaster: [
-    HOUSE_BEFORE.plaster,
+    RAMP_CREAM.base,
+    RAMP_CREAM.light,
+    RAMP_CREAM.shadow,
+    RAMP_CREAM.deep,
     HOUSE_BEFORE.walkupBodies[2]!,
-    HOUSE_BEFORE.cornice,
-    '#d8d0c4',
-    '#cfc6b8',
   ],
   metal: [
-    HOUSE_BEFORE.roof,
-    '#3a342e',
-    '#5a5048',
-    '#2a2826',
-    HOUSE_BEFORE.fence,
+    RAMP_CORRUGATED.base,
+    RAMP_CORRUGATED.light,
+    RAMP_CORRUGATED.shadow,
+    RAMP_CORRUGATED.deep,
+    RAMP_SLATE.base,
   ],
   /** Flat painted siding tones — clapboard is not default. */
   clapboard: [
-    HOUSE_BEFORE.plaster,
-    '#d2c4b0',
-    '#c4b8a4',
-    '#b8a890',
+    RAMP_CREAM.base,
+    RAMP_CREAM.light,
+    RAMP_MAUVE.light,
+    RAMP_CREAM.shadow,
     HOUSE_BEFORE.walkupBodies[2]!,
   ],
 }
 
 export const MATERIAL_TONES_AFTER: Record<ShellMaterial, readonly string[]> = {
   brick: [
-    HOUSE_AFTER.brick,
-    HOUSE_AFTER.walkupBodies[0]!,
-    HOUSE_AFTER.walkupBodies[1]!,
-    HOUSE_AFTER.walkupBodies[3]!,
-    HOUSE_AFTER.chimney,
+    RAMP_BRICK.shadow,
+    RAMP_BRICK.deep,
+    RAMP_INDUSTRY_BRICK.shadow,
+    RAMP_INDUSTRY_BRICK.deep,
+    RAMP_BRICK.base,
   ],
   concrete: [
-    HOUSE_AFTER.concrete,
-    HOUSE_AFTER.stone,
-    HOUSE_AFTER.parapet,
-    HOUSE_AFTER.stoop,
-    '#8a8680',
+    RAMP_CREAM.deep,
+    RAMP_CREAM.shadow,
+    RAMP_SLATE.shadow,
+    RAMP_CREAM.base,
+    RAMP_SLATE.deep,
   ],
   plaster: [
-    HOUSE_AFTER.plaster,
+    RAMP_CREAM.shadow,
+    RAMP_CREAM.deep,
+    RAMP_CREAM.base,
+    RAMP_MAUVE.shadow,
     HOUSE_AFTER.walkupBodies[2]!,
-    HOUSE_AFTER.cornice,
-    '#a89e90',
-    '#9a9084',
   ],
   metal: [
-    HOUSE_AFTER.roof,
-    '#2e2824',
-    '#4a443e',
-    '#1e1c1a',
-    HOUSE_AFTER.fence,
+    RAMP_CORRUGATED.deep,
+    RAMP_CORRUGATED.shadow,
+    RAMP_SLATE.deep,
+    RAMP_CORRUGATED.base,
+    RAMP_SLATE.shadow,
   ],
   clapboard: [
-    HOUSE_AFTER.plaster,
-    '#a89888',
-    '#968878',
-    '#8a7c6c',
+    RAMP_CREAM.shadow,
+    RAMP_CREAM.deep,
+    RAMP_MAUVE.shadow,
+    RAMP_CREAM.base,
     HOUSE_AFTER.walkupBodies[2]!,
   ],
 }

@@ -1,20 +1,47 @@
 /**
  * DECAY peak-city (“Before”) palette for commerce low-rise parts.
- * Tan / red-brown brick, cream sign band, colored awnings.
+ * Cream stone with brick accents, ochre / rust awnings, violet glass.
  */
 
+import {
+  GLASS_BLUE,
+  GLASS_GREEN,
+  GLASS_RED,
+  RAMP_AWNING_RED,
+  RAMP_BRICK,
+  RAMP_CREAM,
+  RAMP_GLASS,
+  RAMP_MAUVE,
+  RAMP_OCHRE,
+  RAMP_SLATE,
+} from './decayPalette.ts'
+
 export const COMMERCE_BEFORE = {
-  brickTan: '#c4a07a',
-  brickRedBrown: '#a85a42',
-  bricks: ['#c4a07a', '#b89068', '#a85a42', '#8a4838'] as const,
-  cream: '#e8dcc8',
-  stone: '#a8a29a',
-  glass: '#8a9aaa',
-  glassBright: '#a8b8c8',
-  roof: '#4a4440',
-  cornice: '#d4cfc4',
-  trim: '#2a2826',
-  base: '#6a6460',
+  brickTan: RAMP_CREAM.shadow,
+  brickRedBrown: RAMP_BRICK.base,
+  bricks: [
+    RAMP_CREAM.shadow,
+    RAMP_CREAM.base,
+    RAMP_BRICK.base,
+    RAMP_BRICK.shadow,
+  ] as const,
+  cream: RAMP_CREAM.base,
+  stone: RAMP_CREAM.shadow,
+  glass: RAMP_GLASS.base,
+  glassBright: RAMP_GLASS.light,
+  glassBlue: GLASS_BLUE,
+  glassGreen: GLASS_GREEN,
+  glassRed: GLASS_RED,
+  roof: RAMP_SLATE.base,
+  cornice: RAMP_CREAM.light,
+  trim: RAMP_MAUVE.deep,
+  base: RAMP_CREAM.deep,
   /** Awning colors — pick by block position (no Math.random). */
-  awnings: ['#8a3030', '#3d5a7a', '#3a5a42', '#c4a035', '#5a3a6a'] as const,
+  awnings: [
+    RAMP_AWNING_RED.base,
+    RAMP_OCHRE.base,
+    RAMP_AWNING_RED.deep,
+    RAMP_OCHRE.deep,
+    RAMP_MAUVE.shadow,
+  ] as const,
 } as const
