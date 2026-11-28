@@ -174,6 +174,8 @@ function WearHouseMesh({
     g.setAttribute('aSeed', new BufferAttribute(seeds, 1))
     g.setAttribute('aStage', new BufferAttribute(stages, 1))
     g.setAttribute('aLandUse', new BufferAttribute(lands, 1))
+    g.setAttribute('aReclaimLit', new BufferAttribute(new Float32Array(n), 1))
+    g.setAttribute('aClaimBands', new BufferAttribute(new Float32Array(n * 3), 3))
     return g
   }, [baseGeo, wear, matForShader.material, matForShader.era])
 

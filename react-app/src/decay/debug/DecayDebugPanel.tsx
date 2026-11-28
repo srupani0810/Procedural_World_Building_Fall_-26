@@ -257,6 +257,14 @@ export function DecayDebugPanel({
               k="Geometries / textures"
               v={perf ? `${perf.geometries} / ${perf.textures}` : '—'}
             />
+            <Row
+              k="Visible instances / layers"
+              v={
+                perf
+                  ? `${perf.visibleInstances.toLocaleString()} / ${perf.visibleMeshes}`
+                  : '—'
+              }
+            />
             <p className="decay-debug-sub">Instances by form</p>
             <Row k="row" v={forms.row} />
             <Row k="walk-up" v={forms.walkup} />

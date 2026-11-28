@@ -57,9 +57,8 @@ attribute float aSeed;
 attribute float aStage;
 attribute float aLandUse;
 attribute float aReclaimLit;
-attribute float aClaimG;
-attribute float aClaimM;
-attribute float aClaimT;
+/** Packed ground/middle/top claim tint class — one attr (WebGL max-attribute limit). */
+attribute vec3 aClaimBands;
 varying float vMatId;
 varying float vWear;
 varying float vFailSide;
@@ -83,9 +82,9 @@ vSeed = aSeed;
 vStage = aStage;
 vLandUse = aLandUse;
 vReclaimLit = aReclaimLit;
-vClaimG = aClaimG;
-vClaimM = aClaimM;
-vClaimT = aClaimT;
+vClaimG = aClaimBands.x;
+vClaimM = aClaimBands.y;
+vClaimT = aClaimBands.z;
 vLocal = position;
 #ifdef USE_INSTANCING
   vec4 decayWorld = instanceMatrix * vec4(transformed, 1.0);
@@ -503,7 +502,7 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
       FRAG_CHUNK,
     )
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v11-adopt'
+  material.customProgramCacheKey = () => 'decay-building-wear-v17-claim-pack'
   material.needsUpdate = true
   return { material, uniforms }
 }
@@ -522,7 +521,7 @@ export function createLabBuildingWearMaterial(mat: MaterialityParams): {
   bundle.material.roughness = 0.72
   bundle.material.metalness = 0.02
   bundle.material.side = DoubleSide
-  bundle.material.customProgramCacheKey = () => 'decay-building-wear-v11-lab-adopt'
+  bundle.material.customProgramCacheKey = () => 'decay-building-wear-v17-lab-claim-pack'
   bundle.material.needsUpdate = true
   return bundle
 }

@@ -123,9 +123,7 @@ export function LodArchetypeMeshes({
     const fails = new Float32Array(n)
     const matIds = new Float32Array(n)
     const lit = new Float32Array(n)
-    const claimG = new Float32Array(n)
-    const claimM = new Float32Array(n)
-    const claimT = new Float32Array(n)
+    const claimBands = new Float32Array(n * 3)
     for (let i = 0; i < indices.length; i++) {
       const p = places[indices[i]!]!
       const pid = p.inst.plotId
@@ -138,9 +136,10 @@ export function LodArchetypeMeshes({
       fails[i] = 0
       matIds[i] = 0
       lit[i] = isC ? 1 : reclaimLitOf?.(pid) ?? 0
-      claimG[i] = bands.g
-      claimM[i] = bands.m
-      claimT[i] = bands.t
+      const o = i * 3
+      claimBands[o] = bands.g
+      claimBands[o + 1] = bands.m
+      claimBands[o + 2] = bands.t
     }
     const g = mesh.geometry
     g.setAttribute('aWear', new InstancedBufferAttribute(wears, 1))
@@ -150,9 +149,7 @@ export function LodArchetypeMeshes({
     g.setAttribute('aFailSide', new InstancedBufferAttribute(fails, 1))
     g.setAttribute('aMatId', new InstancedBufferAttribute(matIds, 1))
     g.setAttribute('aReclaimLit', new InstancedBufferAttribute(lit, 1))
-    g.setAttribute('aClaimG', new InstancedBufferAttribute(claimG, 1))
-    g.setAttribute('aClaimM', new InstancedBufferAttribute(claimM, 1))
-    g.setAttribute('aClaimT', new InstancedBufferAttribute(claimT, 1))
+    g.setAttribute('aClaimBands', new InstancedBufferAttribute(claimBands, 3))
   }
 
   const applyBands = (bands: LodBand[]) => {
@@ -232,7 +229,7 @@ export function LodArchetypeMeshes({
       <instancedMesh
         ref={nearRef}
         args={[geoNear, mat, cap]}
-        frustumCulled
+        frustumCulled={false}
         raycast={() => null}
         castShadow={false}
         receiveShadow={false}
@@ -244,7 +241,7 @@ export function LodArchetypeMeshes({
       <instancedMesh
         ref={midRef}
         args={[geoMid, mat, cap]}
-        frustumCulled
+        frustumCulled={false}
         raycast={() => null}
         castShadow={false}
         receiveShadow={false}
@@ -256,7 +253,7 @@ export function LodArchetypeMeshes({
       <instancedMesh
         ref={farRef}
         args={[geoFar, mat, cap]}
-        frustumCulled
+        frustumCulled={false}
         raycast={() => null}
         castShadow={false}
         receiveShadow={false}

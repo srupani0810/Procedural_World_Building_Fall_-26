@@ -51,6 +51,9 @@ export type PerfSample = {
   triangles: number
   geometries: number
   textures: number
+  /** Visible instancedMesh counts with wear attrs (drawn layers). */
+  visibleInstances: number
+  visibleMeshes: number
   camPos: [number, number, number]
   camDir: [number, number, number]
   orbitEnabled: boolean | null
@@ -241,6 +244,8 @@ export function recordPerf(sample: Omit<PerfSample, 'fps' | 'frameAvgMs' | 'fram
     triangles: sample.triangles,
     geometries: sample.geometries,
     textures: sample.textures,
+    visibleInstances: sample.visibleInstances ?? 0,
+    visibleMeshes: sample.visibleMeshes ?? 0,
     camPos: sample.camPos,
     camDir: sample.camDir,
     orbitEnabled: sample.orbitEnabled,

@@ -106,6 +106,8 @@ function WearHouseThumb({
     g.setAttribute('aSeed', new BufferAttribute(seeds, 1))
     g.setAttribute('aStage', new BufferAttribute(stages, 1))
     g.setAttribute('aLandUse', new BufferAttribute(lands, 1))
+    g.setAttribute('aReclaimLit', new BufferAttribute(new Float32Array(n), 1))
+    g.setAttribute('aClaimBands', new BufferAttribute(new Float32Array(n * 3), 3))
     if (mesh.current) {
       const prev = mesh.current.geometry
       mesh.current.geometry = g

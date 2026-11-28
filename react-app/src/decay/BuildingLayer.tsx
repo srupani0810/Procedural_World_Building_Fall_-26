@@ -784,9 +784,7 @@ export function BuildingLayer({
     const wears = new Float32Array(Math.max(n, 1))
     const stages = new Float32Array(Math.max(n, 1))
     const lit = new Float32Array(Math.max(n, 1))
-    const claimG = new Float32Array(Math.max(n, 1))
-    const claimM = new Float32Array(Math.max(n, 1))
-    const claimT = new Float32Array(Math.max(n, 1))
+    const claimBands = new Float32Array(Math.max(n, 1) * 3)
     const stageLogs: string[] = []
     const prev = prevStagesRef.current
     const nextPrev = new Map<number, LotStage>()
@@ -810,18 +808,17 @@ export function BuildingLayer({
       stages[i] = stageIndex(st.stage)
       lit[i] =
         isClaimed || isReclaimedOccupied(b.plotId, st.wear) ? 1 : 0
-      claimG[i] = bands.g
-      claimM[i] = bands.m
-      claimT[i] = bands.t
+      const o = i * 3
+      claimBands[o] = bands.g
+      claimBands[o + 1] = bands.m
+      claimBands[o + 2] = bands.t
     }
 
     const geo = mesh.geometry
     geo.setAttribute('aWear', new InstancedBufferAttribute(wears, 1))
     geo.setAttribute('aStage', new InstancedBufferAttribute(stages, 1))
     geo.setAttribute('aReclaimLit', new InstancedBufferAttribute(lit, 1))
-    geo.setAttribute('aClaimG', new InstancedBufferAttribute(claimG, 1))
-    geo.setAttribute('aClaimM', new InstancedBufferAttribute(claimM, 1))
-    geo.setAttribute('aClaimT', new InstancedBufferAttribute(claimT, 1))
+    geo.setAttribute('aClaimBands', new InstancedBufferAttribute(claimBands, 3))
 
     prevStagesRef.current = nextPrev
     if (stageLogs.length > 0) onAppendLogRef.current(stageLogs)

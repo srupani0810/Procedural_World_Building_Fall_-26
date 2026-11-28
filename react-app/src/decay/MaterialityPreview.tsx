@@ -68,6 +68,14 @@ function PreviewShells({ materiality }: { materiality: MaterialityParams }) {
     m.geometry.setAttribute('aSeed', new InstancedBufferAttribute(seeds, 1))
     m.geometry.setAttribute('aStage', new InstancedBufferAttribute(stages, 1))
     m.geometry.setAttribute('aLandUse', new InstancedBufferAttribute(lands, 1))
+    m.geometry.setAttribute(
+      'aReclaimLit',
+      new InstancedBufferAttribute(new Float32Array(4), 1),
+    )
+    m.geometry.setAttribute(
+      'aClaimBands',
+      new InstancedBufferAttribute(new Float32Array(12), 3),
+    )
     m.count = 4
     m.instanceMatrix.needsUpdate = true
   }, [materiality, dummy])

@@ -231,18 +231,15 @@ function CommerceArchetypeMesh({
     g.setAttribute('aFailSide', new InstancedBufferAttribute(fails, 1))
     g.setAttribute('aMatId', new InstancedBufferAttribute(matIds, 1))
     g.setAttribute('aReclaimLit', new InstancedBufferAttribute(lit, 1))
-    const claimG = new Float32Array(n)
-    const claimM = new Float32Array(n)
-    const claimT = new Float32Array(n)
+    const claimBands = new Float32Array(n * 3)
     for (let i = 0; i < places.length; i++) {
       const bands = claimBandsOf?.(places[i]!.inst.plotId) ?? { g: 0, m: 0, t: 0 }
-      claimG[i] = bands.g
-      claimM[i] = bands.m
-      claimT[i] = bands.t
+      const o = i * 3
+      claimBands[o] = bands.g
+      claimBands[o + 1] = bands.m
+      claimBands[o + 2] = bands.t
     }
-    g.setAttribute('aClaimG', new InstancedBufferAttribute(claimG, 1))
-    g.setAttribute('aClaimM', new InstancedBufferAttribute(claimM, 1))
-    g.setAttribute('aClaimT', new InstancedBufferAttribute(claimT, 1))
+    g.setAttribute('aClaimBands', new InstancedBufferAttribute(claimBands, 3))
   }, [places, wearOf, stageOf, reclaimLitOf, claimBandsOf, wearMaterial, wearRevision])
 
   return (
