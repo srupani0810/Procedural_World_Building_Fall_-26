@@ -42,13 +42,13 @@ export const DECAY_STAGE = {
   reclaimed: '#8A4A78',
 } as const
 
-/** Morphology display colors (layout only — not settlement stages). */
+/** Morphology display colors (layout only — soft lavender-grey family). */
 export const DECAY_MORPH = {
   sidewalk: ROAD_LIGHT,
   buildingLine: RAMP_CREAM.shadow,
   cornerPlot: RAMP_OCHRE.base,
-  openPlot: RAMP_GROUND.shadow,
-  plot: RAMP_GROUND.deep,
+  openPlot: RAMP_GROUND.base,
+  plot: RAMP_GROUND.shadow,
   main: ROAD_DEEP,
   collector: ROAD_MID,
   local: ROAD_MID,

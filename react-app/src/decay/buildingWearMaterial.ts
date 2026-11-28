@@ -54,6 +54,9 @@ export type WearUniformBag = {
   uDeepClapboard: IUniform
   uGlassDeep: IUniform
   uGlassLit: IUniform
+  uGlassSoft: IUniform
+  uToneSlate: IUniform
+  uToneCream: IUniform
   uRustBase: IUniform
   uRustDeep: IUniform
   uVoidDeep: IUniform
@@ -156,6 +159,9 @@ uniform vec3 uLightClapboard;
 uniform vec3 uDeepClapboard;
 uniform vec3 uGlassDeep;
 uniform vec3 uGlassLit;
+uniform vec3 uGlassSoft;
+uniform vec3 uToneSlate;
+uniform vec3 uToneCream;
 uniform vec3 uRustBase;
 uniform vec3 uRustDeep;
 uniform vec3 uVoidDeep;
@@ -252,6 +258,21 @@ float isClap = step(3.5, vMatId);
 vec3 col = mix(baseTone, diffuseColor.rgb, step(0.5, uUseVertexBase));
 col *= 1.0 + 0.0 * uEra;
 
+// City boxes (no parts kit): slate roof cap + cream cornice so orbit reads Lille trim/roof.
+float isBox = 1.0 - step(0.5, uUseVertexBase);
+float roofCap = smoothstep(0.9, 0.98, relY);
+float corniceBand = smoothstep(0.84, 0.88, relY) * (1.0 - smoothstep(0.9, 0.94, relY));
+float stoopBand = (1.0 - smoothstep(0.0, 0.06, relY));
+col = mix(col, uToneSlate, isBox * roofCap);
+col = mix(col, uToneCream, isBox * max(corniceBand, stoopBand * 0.55));
+// Soft lilac window cells at New (wear low); abandoned still goes deep violet later.
+float winAlong0 = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
+float winCell0 = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong0 * 1.55 + vSeed) - 0.5));
+float winBand0 = smoothstep(0.12, 0.28, relY) * (1.0 - smoothstep(0.72, 0.92, relY));
+float winMask0 = face * winBand0 * winCell0;
+float winNew = (1.0 - smoothstep(0.35, 0.85, wear));
+col = mix(col, uGlassSoft, isBox * winMask0 * winNew * 0.85);
+
 // Corrugation cue on metal — deepen in-hue, never gray.
 float plate = abs(fract(vLocal.y * 14.0 + vSeed * 0.1) - 0.5);
 col = mix(col, deepTone, isMetal * smoothstep(0.3, 0.48, plate) * 0.35);
@@ -289,10 +310,10 @@ col = mix(col, grimeCol, clamp(settled * grimeS * grimeMask * (1.45 + labBoost) 
 float streakId = floor((vWorld.x * cos(vSeed) + vWorld.z * sin(vSeed)) * 1.8 + vSeed * 11.0);
 col = mix(col, col, abandoned * rainS * 0.0);
 
-// —— Wear deepens in-hue (no desaturation / gray) ——
-float afterAmt = smoothstep(0.15, 2.35, wear);
-col = mix(col, deepTone, afterAmt * 0.55);
-col = mix(col, mix(col, deepTone, 0.4), afterAmt * face * 0.28);
+// —— Wear deepens in-hue (gentle; New stays bright terracotta) ——
+float afterAmt = smoothstep(0.35, 2.35, wear);
+col = mix(col, deepTone, afterAmt * 0.42);
+col = mix(col, mix(col, deepTone, 0.35), afterAmt * face * 0.22);
 
 // —— Abandoned windows → deep violet (never black) ——
 float winAlong = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
@@ -434,6 +455,9 @@ export function createWearUniforms(mat: MaterialityParams): WearUniformBag {
     uDeepClapboard: { value: new Color(RAMP_MAUVE.deep) },
     uGlassDeep: { value: new Color(RAMP_GLASS.deep) },
     uGlassLit: { value: new Color(GLASS_LIT) },
+    uGlassSoft: { value: new Color(RAMP_GLASS.base) },
+    uToneSlate: { value: new Color(RAMP_SLATE.base) },
+    uToneCream: { value: new Color(RAMP_CREAM.base) },
     uRustBase: { value: new Color(RAMP_RUST.base) },
     uRustDeep: { value: new Color(RAMP_RUST.deep) },
     uVoidDeep: { value: new Color(RAMP_SLATE.deep) },
@@ -515,6 +539,9 @@ export function syncWearUniforms(
   ;(u.uDeepClapboard.value as Color).set(RAMP_MAUVE.deep)
   ;(u.uGlassDeep.value as Color).set(RAMP_GLASS.deep)
   ;(u.uGlassLit.value as Color).set(GLASS_LIT)
+  ;(u.uGlassSoft.value as Color).set(RAMP_GLASS.base)
+  ;(u.uToneSlate.value as Color).set(RAMP_SLATE.base)
+  ;(u.uToneCream.value as Color).set(RAMP_CREAM.base)
   ;(u.uRustBase.value as Color).set(RAMP_RUST.base)
   ;(u.uRustDeep.value as Color).set(RAMP_RUST.deep)
   ;(u.uVoidDeep.value as Color).set(RAMP_SLATE.deep)
@@ -536,9 +563,9 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
 } {
   const uniforms = createWearUniforms(mat)
   const material = new MeshStandardMaterial({
-    color: RAMP_CREAM.shadow,
-    roughness: 0.88,
-    metalness: 0.04,
+    color: RAMP_BRICK.base,
+    roughness: 0.78,
+    metalness: 0.02,
   })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWearLayers = uniforms.uWearLayers
@@ -560,6 +587,9 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
     shader.uniforms.uDeepClapboard = uniforms.uDeepClapboard
     shader.uniforms.uGlassDeep = uniforms.uGlassDeep
     shader.uniforms.uGlassLit = uniforms.uGlassLit
+    shader.uniforms.uGlassSoft = uniforms.uGlassSoft
+    shader.uniforms.uToneSlate = uniforms.uToneSlate
+    shader.uniforms.uToneCream = uniforms.uToneCream
     shader.uniforms.uRustBase = uniforms.uRustBase
     shader.uniforms.uRustDeep = uniforms.uRustDeep
     shader.uniforms.uVoidDeep = uniforms.uVoidDeep
@@ -592,7 +622,7 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
       FRAG_CHUNK,
     )
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v18-hue-ramps'
+  material.customProgramCacheKey = () => 'decay-building-wear-v19-lille-soft'
   material.needsUpdate = true
   return { material, uniforms }
 }
@@ -611,7 +641,8 @@ export function createLabBuildingWearMaterial(mat: MaterialityParams): {
   bundle.material.roughness = 0.72
   bundle.material.metalness = 0.02
   bundle.material.side = DoubleSide
-  bundle.material.customProgramCacheKey = () => 'decay-building-wear-v18-lab-hue-ramps'
+  bundle.material.customProgramCacheKey = () => 'decay-building-wear-v19-lab-lille-soft'
+  bundle.material.roughness = 0.7
   bundle.material.needsUpdate = true
   return bundle
 }

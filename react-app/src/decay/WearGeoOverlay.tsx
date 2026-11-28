@@ -176,7 +176,7 @@ export function WearGeoOverlay({
         raycast={() => null}
       >
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#8F5E3E" roughness={0.92} metalness={0.02} />
+        <meshStandardMaterial color="#C99A6B" roughness={0.92} metalness={0.02} />
       </instancedMesh>
       <instancedMesh
         ref={patchRef}
@@ -185,7 +185,7 @@ export function WearGeoOverlay({
         raycast={() => null}
       >
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#C99A6B" roughness={0.88} metalness={0.04} />
+        <meshStandardMaterial color="#F0D5B0" roughness={0.88} metalness={0.04} />
       </instancedMesh>
       <instancedMesh
         ref={roofRef}
@@ -194,7 +194,7 @@ export function WearGeoOverlay({
         raycast={() => null}
       >
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#232A50" roughness={0.95} metalness={0.02} />
+        <meshStandardMaterial color="#3A4468" roughness={0.95} metalness={0.02} />
       </instancedMesh>
       <instancedMesh
         ref={debrisRef}

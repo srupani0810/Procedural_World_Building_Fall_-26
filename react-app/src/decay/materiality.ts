@@ -94,7 +94,7 @@ export const MIXED_RULE_COPY: Record<MixedAssignRule, string> = {
     'Mixed rule: near center → brick / plaster; mid ring → concrete; rim → corrugated metal (distance from origin).',
 }
 
-/** Before palette wall / body tones per material kind — hue ramps only. */
+/** Before palette wall / body tones per material kind — Lille brick / cream / slate. */
 export const MATERIAL_TONES: Record<ShellMaterial, readonly string[]> = {
   brick: [
     RAMP_BRICK.base,
@@ -104,9 +104,9 @@ export const MATERIAL_TONES: Record<ShellMaterial, readonly string[]> = {
     RAMP_BRICK.deep,
   ],
   concrete: [
-    RAMP_CREAM.shadow,
     RAMP_CREAM.base,
     RAMP_CREAM.light,
+    RAMP_CREAM.shadow,
     RAMP_CREAM.deep,
     RAMP_SLATE.light,
   ],

@@ -71,7 +71,7 @@ function createGroundMaterial() {
     side: DoubleSide,
     uniforms: UniformsUtils.merge([
       UniformsLib.fog,
-      { uSheen: { value: new Color('#8A648A') } },
+      { uSheen: { value: new Color('#B8A8B8') } },
     ]),
     vertexShader: GROUND_VERT,
     fragmentShader: GROUND_FRAG,
@@ -97,11 +97,11 @@ function buildFollowGroundGeometry(
     const wz = oz - ly
     const n = sample(wx, wz)
     positions.setZ(i, n * heightScale + 0.25)
-    // Lavender ground → deep plum (no gray). Height only shifts within the ramp.
+    // Soft lavender-grey ground #CFC6D4 — slight height variation, stays soft.
     const t = (n + 1) * 0.5
-    colors[i * 3] = 0.72 + t * 0.1 // R #B890C8 → lighter
-    colors[i * 3 + 1] = 0.5 + t * 0.12 // G
-    colors[i * 3 + 2] = 0.72 + t * 0.14 // B
+    colors[i * 3] = 0.78 + t * 0.04 // R
+    colors[i * 3 + 1] = 0.74 + t * 0.04 // G
+    colors[i * 3 + 2] = 0.8 + t * 0.04 // B ≈ #CFC6D4
   }
 
   positions.needsUpdate = true
@@ -178,8 +178,8 @@ export function DecaySky({ jumpIn = false }: { jumpIn?: boolean }) {
         depthWrite: false,
         fog: false,
         uniforms: {
-          uHorizon: { value: new Color('#B890C0') },
-          uZenith: { value: new Color('#7A82B8') },
+          uHorizon: { value: new Color('#D3C9D8') },
+          uZenith: { value: new Color('#8B90A8') },
         },
         vertexShader: /* glsl */ `
 varying vec3 vDir;
@@ -207,8 +207,9 @@ void main() {
       mat.uniforms.uHorizon!.value.set(JUMP_SKY)
       mat.uniforms.uZenith!.value.set(JUMP_SKY_ZENITH)
     } else {
-      mat.uniforms.uHorizon!.value.set('#B890C0')
-      mat.uniforms.uZenith!.value.set('#7A82B8')
+      // Soft backdrop stays fixed across the timeline (no purple shift).
+      mat.uniforms.uHorizon!.value.set('#D3C9D8')
+      mat.uniforms.uZenith!.value.set('#8B90A8')
     }
   }, [jumpIn, mat])
 

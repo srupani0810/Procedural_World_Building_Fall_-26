@@ -1,10 +1,11 @@
 /**
  * DECAY peak-city (“Before”) palette for industry / yard forms.
- * Dark brick + lavender corrugated walls, slate roofs — no gray metal.
+ * Dark brick + lavender corrugated walls, slate roofs.
  */
 
 import {
   RAMP_CORRUGATED,
+  RAMP_CREAM,
   RAMP_GLASS,
   RAMP_INDUSTRY_BRICK,
   RAMP_MAUVE,
@@ -21,7 +22,7 @@ export const INDUSTRY_BEFORE = {
   metalDark: RAMP_CORRUGATED.deep,
   roof: RAMP_SLATE.base,
   sawtooth: RAMP_CORRUGATED.light,
-  trim: RAMP_MAUVE.deep,
+  trim: RAMP_CREAM.base,
   fence: RAMP_CORRUGATED.shadow,
   track: RAMP_SLATE.deep,
   ballast: RAMP_SLATE.shadow,

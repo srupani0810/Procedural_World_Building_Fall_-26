@@ -1,6 +1,6 @@
 /**
  * DECAY peak-city (“Before”) palette for commerce low-rise parts.
- * Cream stone with brick accents, ochre / rust awnings, violet glass.
+ * Cream stone with brick accents, ochre / rust awnings, soft lilac glass.
  */
 
 import {
@@ -33,8 +33,8 @@ export const COMMERCE_BEFORE = {
   glassGreen: GLASS_GREEN,
   glassRed: GLASS_RED,
   roof: RAMP_SLATE.base,
-  cornice: RAMP_CREAM.light,
-  trim: RAMP_MAUVE.deep,
+  cornice: RAMP_CREAM.base,
+  trim: RAMP_CREAM.base,
   base: RAMP_CREAM.deep,
   /** Awning colors — pick by block position (no Math.random). */
   awnings: [

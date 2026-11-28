@@ -1,6 +1,7 @@
 /**
  * DECAY peak-city (“Before”) palette for detailed house parts.
- * After = same slots, deep/shadow of the same hue family (no gray).
+ * Lille reference: terracotta brick, cream trim, slate roof, lilac glass.
+ * After = same slots, deep/shadow of the same hue family.
  */
 
 import {
@@ -21,10 +22,10 @@ export const HOUSE_BEFORE = {
   glassAmber: GLASS_LIT,
   glassDay: RAMP_GLASS.base,
   roof: RAMP_SLATE.base,
-  cornice: RAMP_CREAM.light,
-  parapet: RAMP_CREAM.base,
-  stoop: RAMP_CREAM.shadow,
-  trim: RAMP_MAUVE.deep,
+  cornice: RAMP_CREAM.base,
+  parapet: RAMP_CREAM.light,
+  stoop: RAMP_CREAM.base,
+  trim: RAMP_CREAM.base,
   fence: RAMP_MAUVE.shadow,
   chimney: RAMP_BRICK.shadow,
   waterTank: RAMP_SLATE.light,
@@ -53,10 +54,10 @@ export const HOUSE_AFTER = {
   glassAmber: RAMP_OCHRE.base,
   glassDay: RAMP_GLASS.deep,
   roof: RAMP_SLATE.deep,
-  cornice: RAMP_CREAM.base,
-  parapet: RAMP_CREAM.shadow,
-  stoop: RAMP_CREAM.deep,
-  trim: RAMP_MAUVE.deep,
+  cornice: RAMP_CREAM.shadow,
+  parapet: RAMP_CREAM.base,
+  stoop: RAMP_CREAM.shadow,
+  trim: RAMP_CREAM.shadow,
   fence: RAMP_MAUVE.deep,
   chimney: RAMP_BRICK.deep,
   waterTank: RAMP_SLATE.shadow,
