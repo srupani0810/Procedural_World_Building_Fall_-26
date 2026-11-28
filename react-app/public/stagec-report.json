@@ -1,0 +1,89 @@
+{
+  "stage": "C",
+  "seeds": [42, 99],
+  "buildingCount": {
+    "seed42": 3208,
+    "seed99": 3208,
+    "minRequired": 3208,
+    "ok": true
+  },
+  "propFix": {
+    "cause": "Yard/secondary sheds (part:'accent') inherited housingKind/commerceKind/industryKind from the main shell via makeSecondary({...main}). HousingDetailLayer then built full tenement/walkup/row kits (fire escapes, roof tanks) on 1-story shed footprints, so those parts sat near ground height in open rear lots. Accents are now skipped in detail layers and kit tags are cleared on secondaries.",
+    "accentLeakAfterFix": 0
+  },
+  "perfBaselineStreetOrbit": {
+    "camera": "street-level orbit y≈4.2 lookY≈8 (pre-Stage-C adds)",
+    "drawCalls": 15,
+    "triangles": 728000,
+    "frameAvgMs": 8.3,
+    "frameWorstMs": 12.5,
+    "note": "Measured before Stage C form/height/tower adds, same street camera class."
+  },
+  "perfAfterStreetOrbit": {
+    "camera": "street-level orbit y=4.2 lookY=8 r~28",
+    "drawCalls": 132,
+    "triangles": 2201742,
+    "frameAvgMs": 4.77,
+    "frameWorstMs": 7.4,
+    "budget": { "drawCalls": 250, "triangles": 4000000 },
+    "withinBudget": true
+  },
+  "formCounts": {
+    "seed42": {
+      "row": 1328,
+      "walkup": 442,
+      "tenement": 442,
+      "cornerShop": 258,
+      "mainBlock": 76,
+      "downtownBlock": 42,
+      "officeTower": 4,
+      "factory": 259,
+      "warehouse": 212,
+      "heavyPlant": 5,
+      "railYard": 57,
+      "civic": 83
+    },
+    "seed99": {
+      "row": 1367,
+      "walkup": 455,
+      "tenement": 455,
+      "cornerShop": 245,
+      "mainBlock": 81,
+      "downtownBlock": 38,
+      "officeTower": 4,
+      "factory": 230,
+      "warehouse": 189,
+      "heavyPlant": 5,
+      "railYard": 51,
+      "civic": 88
+    }
+  },
+  "storyHistogram": {
+    "seed42": { "1": 673, "2": 1512, "3": 93, "4": 926, "8": 4 },
+    "seed99": { "1": 652, "2": 1489, "3": 115, "4": 948, "8": 4 },
+    "rule": "form range × centrality falloff × noise; 2.2×narrow-side cap; heightRange slider (default 0.55)"
+  },
+  "tenements": {
+    "score": "industry proximity + centrality + main-road (both center/main and industry count)",
+    "seed42": 442,
+    "seed99": 455
+  },
+  "cityCharacterSliders": {
+    "centerStrength": "fields only (existing)",
+    "heightRange": "buildings only — centrality→height falloff",
+    "towerCount": "buildings only — downtown officeTower quota (0–12)"
+  },
+  "determinism": {
+    "seed42Hash": 2037192637,
+    "seed77Hash": -626755491,
+    "rebuildMatch": true,
+    "method": "variationSeed 42 → 77 → 42; inventory plotId:landUse:form:stories FNV hash"
+  },
+  "screenshots": [
+    "stagec-topdown-seed42.png",
+    "stagec-skyline-seed42.png",
+    "stagec-topdown-seed99.png",
+    "stagec-skyline-seed99.png"
+  ],
+  "note": "Stage C: forms from land use + fields; officeTower downtown with setbacks + LOD; downtownBlock; tenements near industry and center/main; industry by size+flatness; height centrality×noise + 2.2 cap; City character Height range / Tower count; colors unchanged."
+}

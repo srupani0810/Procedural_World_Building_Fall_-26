@@ -17,6 +17,8 @@ export type BuildingFormId =
   | 'tenement'
   | 'cornerShop'
   | 'mainBlock'
+  | 'downtownBlock'
+  | 'officeTower'
   | 'factory'
   | 'warehouse'
   | 'heavyPlant'
@@ -442,6 +444,119 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     variation: {
       rule: 'blockPositionAndRim',
       note: 'plotId + rim → brick / awning; upper window grid columns fixed',
+    },
+  },
+
+  downtownBlock: {
+    id: 'downtownBlock',
+    label: 'Downtown block',
+    family: 'commerce',
+    partsKit: true,
+    todos: [],
+    size: {
+      // Stage C2: center peak 5–8; edge downtown can sit at 4.
+      storyMin: 4,
+      storyMax: 8,
+      widthMult: 0.96,
+      depthMult: 0.92,
+      minWidth: 5,
+      minDepth: 4,
+      frontShiftFrac: 0,
+    },
+    roof: {
+      kind: 'flatCornice',
+      pitch: 0,
+      overhang: 0.05,
+      parapetHeight: 0.14,
+    },
+    windows: {
+      implemented: true,
+      columns: 5,
+      rows: 2,
+      layouts: ['even'],
+      sizeW: 0.12,
+      sizeH: 0.26,
+      frameDepth: 0.02,
+      sillDepth: 0.04,
+      lintel: true,
+      bayAllowed: false,
+    },
+    entrance: {
+      doorOffset: 0,
+      stoopSteps: 0,
+      chimneyCount: 0,
+      porchRoof: false,
+      awning: false,
+      fireEscape: false,
+      waterTank: false,
+    },
+    colors: {
+      wall: COMMERCE_BEFORE.bricks[0]!,
+      wallTones: COMMERCE_BEFORE.bricks,
+      trim: COMMERCE_BEFORE.trim,
+      roof: COMMERCE_BEFORE.roof,
+      doorTones: COMMERCE_BEFORE.awnings,
+      awningTones: COMMERCE_BEFORE.awnings,
+    },
+    variation: {
+      rule: 'distanceToCenter',
+      note: 'high-centrality commerce; taller main-street mass',
+    },
+  },
+
+  officeTower: {
+    id: 'officeTower',
+    label: 'Office tower',
+    family: 'commerce',
+    partsKit: true,
+    todos: [],
+    size: {
+      storyMin: 8,
+      storyMax: 12,
+      widthMult: 0.72,
+      depthMult: 0.72,
+      minWidth: 6,
+      minDepth: 6,
+      frontShiftFrac: 0,
+    },
+    roof: {
+      kind: 'flatCornice',
+      pitch: 0,
+      overhang: 0.04,
+      parapetHeight: 0.2,
+    },
+    windows: {
+      implemented: true,
+      columns: 4,
+      rows: 2,
+      layouts: ['even'],
+      sizeW: 0.1,
+      sizeH: 0.18,
+      frameDepth: 0.015,
+      sillDepth: 0.03,
+      lintel: false,
+      bayAllowed: false,
+    },
+    entrance: {
+      doorOffset: 0,
+      stoopSteps: 0,
+      chimneyCount: 0,
+      porchRoof: false,
+      awning: false,
+      fireEscape: false,
+      waterTank: false,
+    },
+    colors: {
+      wall: '#6a7278',
+      wallTones: ['#6a7278', '#5c646c', '#787e84', '#8a9094'],
+      trim: '#3a4044',
+      roof: '#2e3236',
+      doorTones: ['#2a3034'],
+      awningTones: [],
+    },
+    variation: {
+      rule: 'distanceToCenter',
+      note: 'few large central plots; base + shaft + setbacks + crown',
     },
   },
 

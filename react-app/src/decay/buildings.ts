@@ -21,7 +21,14 @@ import {
   emptyCommerceCounts,
 } from './commerceForms.ts'
 import { getBuildingType } from './buildingTypeTable.ts'
-import { storiesFromField } from './formHeight.ts'
+import type { PlotCityFields } from './cityFields.ts'
+import {
+  applyShaftCapToStories,
+  beginHeightCapAudit,
+  storiesFromFormFields,
+  takeHeightCapAudit,
+  type HeightCapAuditEntry,
+} from './formHeight.ts'
 import {
   assignIndustryKinds,
   massIndustry,
@@ -134,6 +141,8 @@ export type BuildingHoverInfo = {
   landUseRule?: string
   /** Resolved form id (row / walkup / factory / …). */
   form?: string
+  /** Phase 2 reuse tooltip, e.g. "Factory → Maker space". */
+  reuseLabel?: string
 }
 
 const MIN_FOOT = 1.4
@@ -367,6 +376,12 @@ export function instanceFromPlot(
   }
 }
 
+export type StageCMassOpts = {
+  commerceKind?: CommerceKind
+  heightRange?: number
+  centrality?: number
+}
+
 /**
  * Per-type massing — replaces one generic box with readable land-use forms.
  * Parks/Farms never reach here (ground-only).
@@ -377,6 +392,7 @@ export function applyLandUseMassing(
   ctx: HousingContext,
   housingKind?: HousingKindFromMap,
   industryKind?: IndustryKind,
+  stageC: StageCMassOpts = {},
 ): BuildingInstance[] {
   if (!lu || isGroundOnly(lu.use)) return []
   const out: BuildingInstance[] = []
@@ -387,6 +403,14 @@ export function applyLandUseMassing(
     part: 'shell',
     foundations: [...inst.foundations],
   }
+  const hr = stageC.heightRange ?? ctx.heightRange ?? 0.55
+  const c =
+    stageC.centrality ??
+    ctx.centralityById?.get(inst.plotId) ??
+    Math.max(
+      0,
+      1 - Math.min(1, Math.hypot(inst.x, inst.z) / Math.max(1, ctx.halfExtent)),
+    )
 
   if (lu.use === 'housing') {
     return massHousing(inst, lu, ctx, housingKind ?? 'row')
@@ -395,23 +419,35 @@ export function applyLandUseMassing(
   if (lu.use === 'industry' || lu.use === 'yard') {
     const kind =
       industryKind ?? (lu.use === 'yard' ? 'rail' : 'factory')
-    return massIndustry(inst, lu.rule, kind, ctx.halfExtent)
+    return massIndustry(inst, lu.rule, kind, ctx.halfExtent, {
+      centrality: c,
+      heightRange: hr,
+    })
   }
 
   if (lu.use === 'commerce') {
     const corner = ctx.cornerById?.get(inst.plotId) ?? false
-    return massCommerce(inst, lu.rule, ctx.halfExtent, corner)
+    return massCommerce(inst, lu.rule, ctx.halfExtent, corner, {
+      kind: stageC.commerceKind,
+      centrality: c,
+      heightRange: hr,
+    })
   }
 
   if (lu.use === 'civic') {
-    // No tall tower — mid block from Height field (table: civic).
+    // No tall tower — mid block from centrality × Height field (table: civic).
     const t = getBuildingType('civic')
     base.width = Math.max(t.size.minWidth, inst.width * t.size.widthMult)
     base.depth = Math.max(t.size.minDepth, inst.depth * t.size.depthMult)
-    base.stories = storiesFromField(
-      { min: t.size.storyMin, max: t.size.storyMax },
-      inst.heightField,
-    )
+    base.stories = storiesFromFormFields('civic', {
+      heightField: inst.heightField,
+      centrality: c,
+      heightRange: hr,
+      plotId: inst.plotId,
+      width: base.width,
+      depth: base.depth,
+      storyHeight: inst.storyHeight,
+    })
     out.push(base)
     return out
   }
@@ -438,6 +474,26 @@ export type PlacementAudit = {
   fit: BuildingFitAudit
 }
 
+export type BuildBuildingsOpts = {
+  cityFieldsById?: ReadonlyMap<number, PlotCityFields>
+  /** Stage C: centrality→height falloff strength (0 flat … 1 strong). */
+  heightRange?: number
+  /** Stage C: how many downtown office towers to place. */
+  towerCount?: number
+}
+
+function centralityOf(
+  plotId: number,
+  x: number,
+  z: number,
+  halfExtent: number,
+  cityFieldsById?: ReadonlyMap<number, PlotCityFields>,
+): number {
+  const fromMap = cityFieldsById?.get(plotId)?.centrality
+  if (typeof fromMap === 'number') return fromMap
+  return Math.max(0, 1 - Math.min(1, Math.hypot(x, z) / Math.max(1, halfExtent)))
+}
+
 /** Seed shells — non-open plots with land-use forms. Parks/Farms skipped. */
 export function buildBuildings(
   plots: MorphPlot[],
@@ -448,27 +504,44 @@ export function buildBuildings(
   halfExtent = 260,
   graph?: RoadGraph,
   variationSeed = 42,
+  opts: BuildBuildingsOpts = {},
 ): {
   instances: BuildingInstance[]
   formCensus: BuildingFormCensus
   placementAudit: PlacementAudit
+  heightCapAudit: HeightCapAuditEntry[]
+  tooSmallPlots: { downtownBlock: number; officeTower: number }
 } {
   type Raw = { inst: BuildingInstance; lu: PlotLandUse | undefined; plot: MorphPlot }
+  beginHeightCapAudit()
   const placeStr = clamp(params.placementVariation ?? 0, 0, 1)
+  const heightRange = clamp(opts.heightRange ?? 0.55, 0, 1)
+  const towerCount = Math.max(0, Math.min(12, Math.round(opts.towerCount ?? 4)))
+  const cityFieldsById = opts.cityFieldsById
   const industryPts: { x: number; z: number }[] = []
   const housingPts: { x: number; z: number }[] = []
   const cornerById = new Map<number, boolean>()
+  const centralityById = new Map<number, number>()
   const proximity: Map<number, PlotMainProximity> = graph
     ? plotMainProximity(plots, graph)
     : new Map()
 
+  /** Land use decides buildability; open morphology may still gain a building use (Stage B add-only). */
+  const plotBuilds = (plot: MorphPlot, lu: PlotLandUse | undefined) => {
+    if (lu) return !isGroundOnly(lu.use)
+    return !plot.open
+  }
+
   // Kind assignment needs approximate centers first — use ring centroids.
   for (const plot of plots) {
     cornerById.set(plot.id, plot.corner)
-    if (plot.open) continue
     const lu = landUseById?.get(plot.id)
-    if (lu && isGroundOnly(lu.use)) continue
+    if (!plotBuilds(plot, lu)) continue
     const c = ringCentroid(plot.buildingLine.length >= 3 ? plot.buildingLine : plot.ring)
+    centralityById.set(
+      plot.id,
+      centralityOf(plot.id, c.x, c.z, halfExtent, cityFieldsById),
+    )
     if (lu?.use === 'industry') industryPts.push(c)
     if (lu?.use === 'housing') housingPts.push(c)
   }
@@ -478,18 +551,20 @@ export function buildBuildings(
     industryPts,
     cornerById,
     placementStrength: placeStr,
+    heightRange,
+    centralityById,
   }
 
   const housingSites: HousingSite[] = []
   const industrySites: IndustrySite[] = []
   for (const plot of plots) {
-    if (plot.open) continue
     const lu = landUseById?.get(plot.id)
-    if (!lu || isGroundOnly(lu.use)) continue
+    if (!lu || !plotBuilds(plot, lu)) continue
     const c = ringCentroid(plot.buildingLine.length >= 3 ? plot.buildingLine : plot.ring)
     const prox = proximity.get(plot.id)
     const distMain = prox?.distMain ?? 999
     const nearMain = prox?.nearMain ?? false
+    const centrality = centralityById.get(plot.id) ?? 0.5
     if (lu.use === 'housing') {
       housingSites.push({
         plotId: plot.id,
@@ -500,6 +575,7 @@ export function buildBuildings(
         heightField: sampleField(fields.height, fields.res, c.x, c.z),
         distMain,
         nearMain,
+        centrality,
       })
     }
     if (lu.use === 'industry' || lu.use === 'yard') {
@@ -520,11 +596,19 @@ export function buildBuildings(
   const industryAssign = assignIndustryKinds(industrySites, { housingPts })
   const commerceSites = plots
     .filter((p) => landUseById?.get(p.id)?.use === 'commerce')
-    .map((p) => ({
-      plotId: p.id,
-      corner: cornerById.get(p.id) ?? false,
-    }))
-  const commerceAssign = assignCommerceKinds(commerceSites)
+    .map((p) => {
+      const c = ringCentroid(p.buildingLine.length >= 3 ? p.buildingLine : p.ring)
+      const prox = proximity.get(p.id)
+      return {
+        plotId: p.id,
+        corner: cornerById.get(p.id) ?? false,
+        centrality: centralityById.get(p.id) ??
+          centralityOf(p.id, c.x, c.z, halfExtent, cityFieldsById),
+        nearMain: prox?.nearMain ?? false,
+        area: p.area,
+      }
+    })
+  const commerceAssign = assignCommerceKinds(commerceSites, towerCount)
 
   const kindById = new Map<number, string>()
   for (const [id, k] of housingAssign.byId) kindById.set(id, k)
@@ -542,9 +626,8 @@ export function buildBuildings(
 
   const raw: Raw[] = []
   for (const plot of plots) {
-    if (plot.open) continue
     const lu = landUseById?.get(plot.id)
-    if (lu && isGroundOnly(lu.use)) continue
+    if (!plotBuilds(plot, lu)) continue
     const plan = plans.get(plot.id) ?? null
     const inst = instanceFromPlot(plot, fields, heightAt, params, undefined, plan)
     if (!inst) continue
@@ -561,6 +644,11 @@ export function buildBuildings(
         ctx,
         housingAssign.byId.get(r.plot.id),
         industryAssign.byId.get(r.plot.id),
+        {
+          commerceKind: commerceAssign.byId.get(r.plot.id),
+          heightRange,
+          centrality: centralityById.get(r.plot.id),
+        },
       )
       const plan = plans.get(r.plot.id)
       for (const m of massed) {
@@ -568,7 +656,12 @@ export function buildBuildings(
         out.push(m)
       }
       if (plan?.secondary && massed[0]) {
-        out.push(makeSecondary(massed[0], r.lu.use, variationSeed))
+        const shed = makeSecondary(massed[0], r.lu.use, variationSeed)
+        // Sheds must never inherit housing/commerce kit tags (ground FE / tanks).
+        shed.housingKind = undefined
+        shed.commerceKind = undefined
+        shed.industryKind = undefined
+        out.push(shed)
         secondaries += 1
       }
     } else {
@@ -584,6 +677,31 @@ export function buildBuildings(
       : []
 
   const fitted = resolveBuildingFit(out, plots, graph)
+  // Stage C2: aspect cap on the final main volume after fit (not pre-fit / plot).
+  let tooSmallDowntown = 0
+  let tooSmallTower = 0
+  for (const b of fitted.instances) {
+    if (b.part === 'accent' || b.part === 'unit') continue
+    const formId =
+      b.commerceKind === 'officeTower'
+        ? 'officeTower'
+        : b.commerceKind === 'downtownBlock'
+          ? 'downtownBlock'
+          : null
+    if (!formId) continue
+    const recap = applyShaftCapToStories(
+      formId,
+      b.stories,
+      b.width,
+      b.depth,
+      b.storyHeight,
+    )
+    b.stories = recap.stories
+    if (recap.tooSmallForMin) {
+      if (formId === 'downtownBlock') tooSmallDowntown += 1
+      else tooSmallTower += 1
+    }
+  }
   const measured = auditBuildingFit(fitted.instances, plots, graph)
   const fit: BuildingFitAudit = {
     ...fitted.audit,
@@ -601,6 +719,7 @@ export function buildBuildings(
     )
   }
 
+  const heightCapAudit: HeightCapAuditEntry[] = takeHeightCapAudit()
   return {
     instances: fitted.instances,
     formCensus: {
@@ -616,6 +735,11 @@ export function buildBuildings(
       secondaries,
       identicalPairs,
       fit,
+    },
+    heightCapAudit,
+    tooSmallPlots: {
+      downtownBlock: tooSmallDowntown,
+      officeTower: tooSmallTower,
     },
   }
 }

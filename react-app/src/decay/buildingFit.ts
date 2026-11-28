@@ -370,9 +370,30 @@ function partRank(b: BuildingInstance): number {
   return 2
 }
 
+/** Prefer keeping downtown/tower shafts wide enough for their aspect-cap height. */
+function peakShaftFloor(b: BuildingInstance): number {
+  if (b.commerceKind === 'officeTower') {
+    return Math.min(b.width, b.depth, (8 * Math.max(1.5, b.storyHeight)) / 4)
+  }
+  if (b.commerceKind === 'downtownBlock') {
+    return Math.min(b.width, b.depth, (5 * Math.max(1.5, b.storyHeight)) / 4)
+  }
+  return MIN_FOOT
+}
+
 function applyFoot(b: BuildingInstance, foot: Foot): boolean {
-  const w = Math.min(b.width, foot.width)
-  const d = Math.min(b.depth, foot.depth)
+  const floor = peakShaftFloor(b)
+  // Prefer the target shaft when the available foot can hold it; else take the foot.
+  let w = Math.min(b.width, foot.width)
+  let d = Math.min(b.depth, foot.depth)
+  if (floor > MIN_FOOT) {
+    if (foot.width >= floor) w = Math.max(w, Math.min(foot.width, floor))
+    if (foot.depth >= floor) d = Math.max(d, Math.min(foot.depth, floor))
+    w = Math.min(w, foot.width)
+    d = Math.min(d, foot.depth)
+  }
+  w = Math.max(MIN_FOOT, w)
+  d = Math.max(MIN_FOOT, d)
   const changed =
     Math.abs(b.x - foot.cx) > 1e-4 ||
     Math.abs(b.z - foot.cz) > 1e-4 ||
@@ -382,8 +403,8 @@ function applyFoot(b: BuildingInstance, foot: Foot): boolean {
   b.x = foot.cx
   b.z = foot.cz
   b.yaw = foot.yaw
-  b.width = Math.max(MIN_FOOT, w)
-  b.depth = Math.max(MIN_FOOT, d)
+  b.width = w
+  b.depth = d
   return changed
 }
 
@@ -525,8 +546,10 @@ function pullClearOfRoads(
     const len = Math.hypot(dx, dz) || 1
     b.x += ix * 0.14 + (dx / len) * 0.06
     b.z += iz * 0.14 + (dz / len) * 0.06
-    b.width = Math.max(MIN_FOOT, b.width * 0.88)
-    b.depth = Math.max(MIN_FOOT, b.depth * 0.88)
+    const floor = peakShaftFloor(b)
+    const shrink = floor > MIN_FOOT ? 0.96 : 0.88
+    b.width = Math.max(floor > MIN_FOOT ? floor : MIN_FOOT, b.width * shrink)
+    b.depth = Math.max(floor > MIN_FOOT ? floor : MIN_FOOT, b.depth * shrink)
     changed = true
   }
   // Re-seat inside region/plot if the pull left it.
@@ -623,13 +646,13 @@ export function resolveBuildingFit(
         continue
       }
       // Last resort: tiny footprint at plot centroid oriented to street.
+      // Add-only: never drop a main shell — keep the min foot even if slightly off.
       const c = ringCentroid(region)
       const { yaw } = streetAxes(p0, p1, region)
       foot = { cx: c.x, cz: c.z, yaw, width: MIN_FOOT, depth: MIN_FOOT }
       if (!cornersInside(footprintCorners({ ...inst, ...foot }), hard)) {
-        dropped += 1
-        bumpReason(dropReasons, 'main-no-fit')
-        continue
+        bumpReason(dropReasons, 'main-no-fit-kept')
+        markShrunk(inst, 'main-no-fit-kept')
       }
     }
 
@@ -646,15 +669,30 @@ export function resolveBuildingFit(
     if (graph && buildingHitsAnyRoad(inst, graph, 0.16, 0.6)) {
       if (pullClearOfRoads(inst, plot, region, graph)) markShrunk(inst, 'clear-road')
       if (buildingHitsAnyRoad(inst, graph, 0.16, 0.6)) {
-        dropped += 1
-        bumpReason(dropReasons, 'road-no-clear')
-        continue
+        if (inst.part === 'accent' || inst.part === 'unit') {
+          dropped += 1
+          bumpReason(dropReasons, 'road-no-clear')
+          continue
+        }
+        // Add-only: keep main shell; shrink to min and pull again.
+        inst.width = MIN_FOOT
+        inst.depth = MIN_FOOT
+        pullClearOfRoads(inst, plot, region, graph)
+        bumpReason(dropReasons, 'road-no-clear-kept')
+        markShrunk(inst, 'road-no-clear-kept')
       }
     }
     if (!cornersInside(footprintCorners(inst), hard)) {
-      dropped += 1
-      bumpReason(dropReasons, 'outside-after-fit')
-      continue
+      if (inst.part === 'accent' || inst.part === 'unit') {
+        dropped += 1
+        bumpReason(dropReasons, 'outside-after-fit')
+        continue
+      }
+      const c = ringCentroid(region)
+      const { yaw } = streetAxes(p0, p1, region)
+      applyFoot(inst, { cx: c.x, cz: c.z, yaw, width: MIN_FOOT, depth: MIN_FOOT })
+      bumpReason(dropReasons, 'outside-after-fit-kept')
+      markShrunk(inst, 'outside-after-fit-kept')
     }
     kept.push(inst)
   }
@@ -775,9 +813,19 @@ export function resolveBuildingFit(
         markShrunk(b, 'final-reclamp')
       }
       if (!cornersInside(footprintCorners(b), plot.ring)) {
-        dropped += 1
-        bumpReason(dropReasons, 'final-outside')
-        continue
+        if (b.part === 'accent' || b.part === 'unit') {
+          dropped += 1
+          bumpReason(dropReasons, 'final-outside')
+          continue
+        }
+        // Add-only: keep main at min foot on centroid.
+        const region = regions.get(b.plotId) ?? plot.ring
+        const { p0, p1 } = streetFrontOf(plot)
+        const c = ringCentroid(region)
+        const { yaw } = streetAxes(p0, p1, region)
+        applyFoot(b, { cx: c.x, cz: c.z, yaw, width: MIN_FOOT, depth: MIN_FOOT })
+        bumpReason(dropReasons, 'final-outside-kept')
+        markShrunk(b, 'final-outside-kept')
       }
     }
     if (graph && buildingHitsAnyRoad(b, graph, 0.16, 0.6)) {
@@ -787,11 +835,19 @@ export function resolveBuildingFit(
         buildingHitsAnyRoad(b, graph, 0.16, 0.6) ||
         !cornersInside(footprintCorners(b), plot.ring)
       ) {
-        dropped += 1
-        bumpReason(dropReasons, 'final-road')
-        continue
+        if (b.part === 'accent' || b.part === 'unit') {
+          dropped += 1
+          bumpReason(dropReasons, 'final-road')
+          continue
+        }
+        b.width = MIN_FOOT
+        b.depth = MIN_FOOT
+        pullClearOfRoads(b, plot, region, graph)
+        bumpReason(dropReasons, 'final-road-kept')
+        markShrunk(b, 'final-road-kept')
+      } else {
+        markShrunk(b, 'final-road-clear')
       }
-      markShrunk(b, 'final-road-clear')
     }
     cleaned.push(b)
   }
@@ -818,12 +874,14 @@ export function resolveBuildingFit(
         bumpReason(dropReasons, 'final-overlap-drop')
       } else {
         // Both mains: shrink the higher plotId until clear or min.
+        // Add-only: never zero a main shell.
         shrinkAgainst(victim, victim === a ? b : a)
         markShrunk(victim, 'final-overlap-shrink')
         if (footprintsOverlap(a, b)) {
-          victim.width = 0
-          dropped += 1
-          bumpReason(dropReasons, 'final-overlap-drop-main')
+          victim.width = MIN_FOOT
+          victim.depth = MIN_FOOT
+          bumpReason(dropReasons, 'final-overlap-main-kept')
+          markShrunk(victim, 'final-overlap-main-kept')
         }
       }
     }

@@ -7,7 +7,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { BuildingHoverInfo } from '../buildings.ts'
 import type { JumpDebugInfo } from '../DecayFirstPerson.tsx'
 import type { DecayViewTab } from '../params.ts'
-import type { StageCounts } from '../timeline.ts'
+import type { StageCounts, WearStats } from '../timeline.ts'
+import type { ClaimStats } from '../reuse.ts'
 import {
   DEBUG_TICK_MS,
   readDebugLive,
@@ -20,6 +21,8 @@ export type DebugPanelProps = {
   timelineT: number
   timelinePlaying: boolean
   stageCounts: StageCounts
+  wearStats?: WearStats
+  claimStats?: ClaimStats
   /** materiality.wear — global era / wear scrub. */
   era: number
   hover: BuildingHoverInfo | null
@@ -111,6 +114,8 @@ export function DecayDebugPanel({
   timelineT,
   timelinePlaying,
   stageCounts,
+  wearStats,
+  claimStats,
   era,
   hover,
 }: DebugPanelProps) {
@@ -205,6 +210,35 @@ export function DecayDebugPanel({
               />
             ))}
             {!live.streetVariation?.districts.length ? <Row k="Districts" v="—" /> : null}
+          </Section>
+
+          <Section title="City fields">
+            {live.cityFields ? (
+              <>
+                <Row k="Seed / plots" v={`${live.cityFields.seed} · ${live.cityFields.plotCount}`} />
+                <Row
+                  k="In range [0,1]"
+                  v={live.cityFields.inRange ? 'yes' : 'NO'}
+                />
+                {(
+                  [
+                    ['Centrality', live.cityFields.centrality],
+                    ['Road access', live.cityFields.roadAccess],
+                    ['Flatness', live.cityFields.flatness],
+                    ['District noise', live.cityFields.districtNoise],
+                  ] as const
+                ).map(([label, s]) => (
+                  <Row
+                    key={label}
+                    k={label}
+                    v={`${s.min.toFixed(3)} / ${s.mean.toFixed(3)} / ${s.max.toFixed(3)}`}
+                  />
+                ))}
+                <p className="decay-debug-sub">min · mean · max</p>
+              </>
+            ) : (
+              <Row k="Fields" v="—" />
+            )}
           </Section>
 
           <Section title="Performance">
@@ -312,6 +346,33 @@ export function DecayDebugPanel({
             <Row k="Era (wear)" v={era.toFixed(2)} />
           </Section>
 
+          <Section title="Wear">
+            {wearStats ? (
+              <>
+                <Row
+                  k="mean / min / max"
+                  v={`${wearStats.mean.toFixed(2)} / ${wearStats.min.toFixed(2)} / ${wearStats.max.toFixed(2)}`}
+                />
+                <Row k="boarded (≥2.5)" v={wearStats.boarded} />
+                <Row k="roof/debris (≥3)" v={wearStats.roofGone} />
+                <Row k="reoccupied" v={wearStats.reoccupied} />
+              </>
+            ) : (
+              <Row k="Wear" v="—" />
+            )}
+          </Section>
+
+          <Section title="Claims">
+            {claimStats ? (
+              <>
+                <Row k="claimed shells" v={claimStats.claimed} />
+                <Row k="extra stacks" v={claimStats.stacks} />
+              </>
+            ) : (
+              <Row k="Claims" v="—" />
+            )}
+          </Section>
+
           <Section title="Under the cursor">
             {hover ? (
               <>
@@ -326,6 +387,7 @@ export function DecayDebugPanel({
                 <Row k="Plot field" v={(hover.plotField ?? 0).toFixed(3)} />
                 <Row k="Final" v={hover.heightField.toFixed(3)} />
                 <Row k="Stage" v={hover.stage ?? '—'} />
+                <Row k="Reuse" v={hover.reuseLabel ?? '—'} />
                 <Row
                   k="Rule"
                   v={hover.stageRule ?? hover.landUseRule ?? '—'}

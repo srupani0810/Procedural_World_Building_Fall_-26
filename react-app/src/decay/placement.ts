@@ -307,6 +307,10 @@ export function makeSecondary(
     part: 'accent',
     foundations: [],
     landUseRule: `${main.landUseRule ?? use}·shed`,
+    // Never inherit shell kit tags — detail layers would draw FE/tanks at shed height.
+    housingKind: undefined,
+    commerceKind: undefined,
+    industryKind: undefined,
   }
 }
 
@@ -347,13 +351,13 @@ export function findIdenticalAdjacentLayouts(
     for (let i = 0; i < list.length; i++) {
       const A = list[i]!
       const luA = landById.get(A.id)
-      if (!luA || isGroundOnly(luA.use) || A.open) continue
+      if (!luA || isGroundOnly(luA.use)) continue
       const keyA = layoutByPlot.get(A.id)
       if (!keyA) continue
       for (let j = i + 1; j < list.length; j++) {
         const B = list[j]!
         const luB = landById.get(B.id)
-        if (!luB || luB.use !== luA.use || B.open) continue
+        if (!luB || luB.use !== luA.use || isGroundOnly(luB.use)) continue
         if (!ringsTouch(A.ring, B.ring)) continue
         const keyB = layoutByPlot.get(B.id)
         if (keyB && keyB === keyA) {
@@ -400,14 +404,15 @@ export function assignPlacementPlans(
     for (let i = 0; i < ordered.length; i++) {
       const p = ordered[i]!
       const lu = landById.get(p.id)
-      if (!lu || isGroundOnly(lu.use) || p.open) continue
+      if (!lu || isGroundOnly(lu.use)) continue
 
       // Share walls if a same-use neighbor exists (walk-up / tenement / commerce).
       let shareWalls = false
       for (const o of ordered) {
-        if (o.id === p.id || o.open) continue
+        if (o.id === p.id) continue
         const ou = landById.get(o.id)
-        if (ou?.use === lu.use && ringsTouch(p.ring, o.ring)) {
+        if (!ou || isGroundOnly(ou.use)) continue
+        if (ou.use === lu.use && ringsTouch(p.ring, o.ring)) {
           shareWalls = true
           break
         }
@@ -441,9 +446,10 @@ export function assignPlacementPlans(
       for (let k = 0; k < 8; k++) {
         let clash = false
         for (const o of ordered) {
-          if (o.id === p.id || o.open) continue
+          if (o.id === p.id) continue
           const ou = landById.get(o.id)
-          if (ou?.use !== lu.use || !ringsTouch(p.ring, o.ring)) continue
+          if (!ou || isGroundOnly(ou.use) || ou.use !== lu.use) continue
+          if (!ringsTouch(p.ring, o.ring)) continue
           const prev = plans.get(o.id)
           if (prev && prev.layoutKey === plan.layoutKey) {
             clash = true
@@ -481,9 +487,10 @@ export function assignPlacementPlans(
       if (!lu) continue
       let shareWalls = false
       for (const o of plots) {
-        if (o.id === p.id || o.open || o.blockId !== p.blockId) continue
+        if (o.id === p.id || o.blockId !== p.blockId) continue
         const ou = landById.get(o.id)
-        if (ou?.use === lu.use && ringsTouch(p.ring, o.ring)) {
+        if (!ou || isGroundOnly(ou.use)) continue
+        if (ou.use === lu.use && ringsTouch(p.ring, o.ring)) {
           shareWalls = true
           break
         }

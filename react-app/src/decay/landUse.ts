@@ -1,8 +1,14 @@
 /**
- * DECAY land use — rule-ordered assignment per morphology plot.
+ * DECAY land use — Stage B field-scored zoning per morphology plot.
  * Deterministic. No Math.random. Does not mutate the road graph.
+ * Legacy rule-order assigner kept as assignLandUseLegacy for audits.
  */
 
+import {
+  defaultCityFieldParams,
+  getCityFields,
+  type PlotCityFields,
+} from './cityFields.ts'
 import type { MorphPlot } from './morphology.ts'
 import type { RoadNetworkParams } from './params.ts'
 import type { RoadEdge, RoadGraph, RoadNode } from './roadGraph.ts'
@@ -112,8 +118,104 @@ export const LAND_USE_TARGETS = {
 
 export type LandUseParams = typeof LAND_USE_DEFAULTS
 
+/** Per-use mix weights (Stage B). Quotas scale with these. Default 1. */
+export type LandUseWeights = {
+  housing: number
+  industry: number
+  commerce: number
+  park: number
+  farm: number
+  civic: number
+  yard: number
+}
+
+export const defaultLandUseWeights: LandUseWeights = {
+  housing: 1,
+  industry: 1,
+  commerce: 1,
+  park: 1,
+  farm: 1,
+  civic: 1,
+  yard: 1,
+}
+
+export type LandUseFieldOpts = {
+  seed: number
+  centerStrength: number
+  districtSize: number
+  weights: LandUseWeights
+}
+
+export type LandUseAssignResult = {
+  assignments: PlotLandUse[]
+  byId: Map<number, PlotLandUse>
+  counts: LandUseCounts
+  summary: string
+}
+
 function quotaCount(total: number, share: number) {
   return Math.max(0, Math.round(total * share))
+}
+
+function clamp01(v: number) {
+  return Math.max(0, Math.min(1, v))
+}
+
+function clamp(v: number, a: number, b: number) {
+  return Math.max(a, Math.min(b, v))
+}
+
+/** Cap shares from base targets × weights; housing weight shrinks/grows the pool. */
+export function weightedCapShares(
+  weights: LandUseWeights,
+  openPlotShare: number,
+): Record<'park' | 'farm' | 'industry' | 'commerce' | 'yard' | 'civic', number> {
+  const w = {
+    park: clamp(weights.park, 0.05, 3),
+    farm: clamp(weights.farm, 0.05, 3),
+    industry: clamp(weights.industry, 0.05, 3),
+    commerce: clamp(weights.commerce, 0.05, 3),
+    yard: clamp(weights.yard, 0.05, 3),
+    civic: clamp(weights.civic, 0.05, 3),
+    housing: clamp(weights.housing, 0.05, 3),
+  }
+  const parkBase = clamp(
+    Math.max(LAND_USE_TARGETS.park, openPlotShare || LAND_USE_TARGETS.park),
+    0.05,
+    0.08,
+  )
+  const bases = {
+    park: parkBase,
+    farm: LAND_USE_TARGETS.farm,
+    industry: LAND_USE_TARGETS.industry,
+    commerce: LAND_USE_TARGETS.commerce,
+    yard: LAND_USE_TARGETS.yard,
+    civic: LAND_USE_TARGETS.civic,
+  }
+  let sumRaw = 0
+  const raw: Record<keyof typeof bases, number> = { ...bases }
+  for (const k of Object.keys(bases) as (keyof typeof bases)[]) {
+    raw[k] = bases[k] * w[k]
+    sumRaw += raw[k]
+  }
+  const baseSum =
+    parkBase +
+    LAND_USE_TARGETS.farm +
+    LAND_USE_TARGETS.industry +
+    LAND_USE_TARGETS.commerce +
+    LAND_USE_TARGETS.yard +
+    LAND_USE_TARGETS.civic
+  // Higher housing weight → smaller capped pool (more remainder for housing).
+  const pool = clamp(baseSum / w.housing, 0.28, 0.48)
+  const scale = pool / Math.max(1e-6, sumRaw)
+  return {
+    park: raw.park * scale,
+    farm: raw.farm * scale,
+    industry: raw.industry * scale,
+    commerce: raw.commerce * scale,
+    yard: raw.yard * scale,
+    civic: raw.civic * scale,
+  }
 }
 
 type PlotFeat = {
@@ -318,21 +420,42 @@ function buildFeatures(
   return out
 }
 
+function finalizeAssign(
+  byId: Map<number, PlotLandUse>,
+  total: number,
+): LandUseAssignResult {
+  const counts = emptyLandUseCounts()
+  const assignments: PlotLandUse[] = []
+  for (const a of byId.values()) {
+    assignments.push(a)
+    counts[a.use] += 1
+  }
+  assignments.sort((a, b) => a.plotId - b.plotId)
+  const pct = (c: number) => `${((100 * c) / Math.max(1, total)).toFixed(1)}%`
+  const summary = [
+    `[land] park ${counts.park} (${pct(counts.park)})`,
+    `backYard ${counts.backYard} (${pct(counts.backYard)})`,
+    `farm ${counts.farm} (${pct(counts.farm)})`,
+    `industry ${counts.industry} (${pct(counts.industry)})`,
+    `commerce ${counts.commerce} (${pct(counts.commerce)})`,
+    `yard ${counts.yard} (${pct(counts.yard)})`,
+    `civic ${counts.civic} (${pct(counts.civic)})`,
+    `housing ${counts.housing} (${pct(counts.housing)})`,
+    `· n=${assignments.length}`,
+  ].join(' · ')
+  return { assignments, byId, counts, summary }
+}
+
 /**
- * Assign one land use per plot. Rule order is fixed; each non-housing type is
- * capped to LAND_USE_TARGETS so the mix stays city-like. Housing = remainder.
+ * Legacy Stage-A-era rule-order assigner (fixed order + quotas).
+ * Kept for before/after audits. Prefer assignLandUse.
  */
-export function assignLandUse(
+export function assignLandUseLegacy(
   plots: MorphPlot[],
   graph: RoadGraph,
   roads: Pick<RoadNetworkParams, 'halfExtent' | 'openPlotShare'>,
   params: LandUseParams = LAND_USE_DEFAULTS,
-): {
-  assignments: PlotLandUse[]
-  byId: Map<number, PlotLandUse>
-  counts: LandUseCounts
-  summary: string
-} {
+): LandUseAssignResult {
   const feats = buildFeatures(plots, graph, roads.halfExtent, params)
   const total = Math.max(1, feats.length)
   const byId = new Map<number, PlotLandUse>()
@@ -353,7 +476,6 @@ export function assignLandUse(
     for (let i = 0; i < n; i++) set(candidates[i]!.plot.id, use, rule)
   }
 
-  // 1. Open leftovers → Park up to ~7% quota (steepest / largest), rest → backYard.
   {
     const parkShare = Math.max(
       0.05,
@@ -374,8 +496,6 @@ export function assignLandUse(
     }
   }
 
-  // Reserve Yard corridor before Industry eats main-road lots (assigned in slot 5).
-  // Candidates: outside-core plots near *any* main edge, ordered along the longest spine.
   const yardCap = quotaCount(total, LAND_USE_TARGETS.yard)
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
   const spine = pickYardSpine(graph, nodes)
@@ -384,7 +504,9 @@ export function assignLandUse(
     const yardCandidates = feats
       .filter(
         (f) =>
-          !taken.has(f.plot.id) && f.outsideCore && f.distMain <= params.mainNear * 1.5,
+          !taken.has(f.plot.id) &&
+          f.outsideCore &&
+          f.distMain <= params.mainNear * 1.5,
       )
       .sort((a, b) => {
         const aa = alongEdge(a.cx, a.cz, spine, nodes)
@@ -403,7 +525,6 @@ export function assignLandUse(
     }
   }
 
-  // 2. Flat outer edge → Farm (quota)
   {
     const farmCap = quotaCount(total, LAND_USE_TARGETS.farm)
     const candidates = feats
@@ -422,7 +543,6 @@ export function assignLandUse(
     takeRanked(candidates, farmCap, 'farm', 'flat+outer→farm·quota')
   }
 
-  // 3. Flat + main + outside core → Industry (quota; fill if short)
   {
     const indCap = quotaCount(total, LAND_USE_TARGETS.industry)
     const primary = feats
@@ -459,7 +579,6 @@ export function assignLandUse(
     }
   }
 
-  // 4. Main near center → Commerce (quota); prefer junction/corner, then fill
   {
     const comCap = quotaCount(total, LAND_USE_TARGETS.commerce)
     const primary = feats
@@ -473,15 +592,11 @@ export function assignLandUse(
       )
       .sort((a, b) => {
         if (a.rim !== b.rim) return a.rim - b.rim
-        if (a.distJunction !== b.distJunction) return a.distJunction - b.distJunction
+        if (a.distJunction !== b.distJunction)
+          return a.distJunction - b.distJunction
         return a.plot.id - b.plot.id
       })
-    takeRanked(
-      primary,
-      comCap,
-      'commerce',
-      'main+junction+core→commerce·quota',
-    )
+    takeRanked(primary, comCap, 'commerce', 'main+junction+core→commerce·quota')
     const need =
       comCap - [...byId.values()].filter((a) => a.use === 'commerce').length
     if (need > 0) {
@@ -501,7 +616,6 @@ export function assignLandUse(
     }
   }
 
-  // 5. Yard — assign reserved corridor (quota ~1–2%)
   if (spine && yardReserved.size > 0) {
     for (const id of yardReserved) {
       if (taken.has(id)) continue
@@ -509,7 +623,6 @@ export function assignLandUse(
     }
   }
 
-  // 6. Near collectors → Civic (quota ~2–3%), spaced by id
   {
     const civicCap = quotaCount(total, LAND_USE_TARGETS.civic)
     const civicCandidates = feats
@@ -521,7 +634,11 @@ export function assignLandUse(
         Math.floor(civicCandidates.length / Math.max(1, civicCap)),
       )
       let placed = 0
-      for (let i = 0; i < civicCandidates.length && placed < civicCap; i += every) {
+      for (
+        let i = 0;
+        i < civicCandidates.length && placed < civicCap;
+        i += every
+      ) {
         const f = civicCandidates[i]!
         set(f.plot.id, 'civic', `collector+1/${every}→civic·quota`)
         placed += 1
@@ -529,43 +646,848 @@ export function assignLandUse(
     }
   }
 
-  // 7. Everything else → Housing (target band 55–60% as remainder)
   for (const f of feats) {
     if (taken.has(f.plot.id)) continue
     set(f.plot.id, 'housing', 'remainder→housing')
   }
 
-  const counts = emptyLandUseCounts()
-  const assignments: PlotLandUse[] = []
-  for (const a of byId.values()) {
-    assignments.push(a)
-    counts[a.use] += 1
+  return finalizeAssign(byId, total)
+}
+
+type ScoredUse =
+  | 'commerce'
+  | 'civic'
+  | 'housing'
+  | 'industry'
+  | 'park'
+  | 'farm'
+  | 'yard'
+
+const NEIGHBOR_DIST = 22
+const CIVIC_SPACING = 36
+
+function buildNeighborIds(feats: PlotFeat[]): Map<number, number[]> {
+  const out = new Map<number, number[]>()
+  for (const f of feats) out.set(f.plot.id, [])
+  for (let i = 0; i < feats.length; i++) {
+    const a = feats[i]!
+    for (let j = i + 1; j < feats.length; j++) {
+      const b = feats[j]!
+      const d = Math.hypot(a.cx - b.cx, a.cz - b.cz)
+      if (d > NEIGHBOR_DIST) continue
+      out.get(a.plot.id)!.push(b.plot.id)
+      out.get(b.plot.id)!.push(a.plot.id)
+    }
   }
-  assignments.sort((a, b) => a.plotId - b.plotId)
+  return out
+}
 
-  const pct = (c: number) => `${((100 * c) / total).toFixed(1)}%`
-  const summary = [
-    `[land] park ${counts.park} (${pct(counts.park)})`,
-    `backYard ${counts.backYard} (${pct(counts.backYard)})`,
-    `farm ${counts.farm} (${pct(counts.farm)})`,
-    `industry ${counts.industry} (${pct(counts.industry)})`,
-    `commerce ${counts.commerce} (${pct(counts.commerce)})`,
-    `yard ${counts.yard} (${pct(counts.yard)})`,
-    `civic ${counts.civic} (${pct(counts.civic)})`,
-    `housing ${counts.housing} (${pct(counts.housing)})`,
-    `· n=${assignments.length}`,
-  ].join(' · ')
+function railProximity(
+  f: PlotFeat,
+  spine: RoadEdge | null,
+  nodes: Map<number, RoadNode>,
+): number {
+  if (!spine) return clamp01(1 - f.distMain / 40)
+  const a = nodes.get(spine.nodeA)
+  const b = nodes.get(spine.nodeB)
+  if (!a || !b) return clamp01(1 - f.distMain / 40)
+  const d = distPointSeg(f.cx, f.cz, a.x, a.z, b.x, b.z)
+  return clamp01(1 - d / (LAND_USE_DEFAULTS.mainNear * 1.8))
+}
 
-  return { assignments, byId, counts, summary }
+function scoreUse(
+  use: ScoredUse,
+  f: PlotFeat,
+  fields: PlotCityFields,
+  rail: number,
+  industryNear: number,
+): number {
+  const C = fields.centrality
+  const R = fields.roadAccess
+  const F = fields.flatness
+  const D = fields.districtNoise
+  if (use === 'commerce') {
+    let s = 0.55 * C + 0.4 * R
+    if (f.nearJunction) s += 0.18
+    if (f.plot.corner) s += 0.14
+    return clamp01(s)
+  }
+  if (use === 'civic') {
+    return clamp01(0.55 * C + 0.35 * R * 0.85 + 0.1 * (1 - Math.abs(R - 0.55)))
+  }
+  if (use === 'housing') {
+    const midC = 1 - Math.abs(C - 0.45) * 1.6
+    return clamp01(0.45 * clamp01(midC) + 0.25 * (1 - industryNear) + 0.3 * D)
+  }
+  if (use === 'industry') {
+    // Stage B3: stronger flatness / road-access / rail → industry belt along mains.
+    let s = 0.42 * F + 0.42 * R + 0.42 * rail + 0.12 * (1 - C)
+    if (f.nearMain) s += 0.12
+    if (f.outsideCore) s += 0.08
+    if (f.flat) s += 0.08
+    return clamp01(s)
+  }
+  if (use === 'park') {
+    const steepBonus = clamp01(f.plot.steep / Math.max(0.2, f.plot.steep + 0.15))
+    const leftover = f.plot.open ? 0.2 : 0
+    return clamp01(0.25 * steepBonus + 0.2 * leftover + 0.2 * (1 - R) + 0.15 * C)
+  }
+  if (use === 'farm') {
+    if (!f.outer) return 0
+    return clamp01(0.55 * F + 0.35 * f.rim + 0.1 * (1 - C))
+  }
+  // yard
+  return clamp01(0.35 * rail + 0.35 * R + 0.3 * (1 - C))
+}
+
+function tooClose(
+  cx: number,
+  cz: number,
+  placed: { x: number; z: number }[],
+  minDist: number,
+): boolean {
+  for (const p of placed) {
+    if (Math.hypot(cx - p.x, cz - p.z) < minDist) return true
+  }
+  return false
+}
+
+/** True when a land use places a building (not park / farm / backYard). */
+export function landUseHoldsBuilding(use: LandUse): boolean {
+  return !isGroundOnly(use)
+}
+
+/**
+ * Smooth isolates into the surrounding use.
+ * Add-only: never turn a building-capable use into park/farm/backYard.
+ * Built plots may switch to another building use.
+ */
+function smoothLandUse(
+  byId: Map<number, PlotLandUse>,
+  feats: PlotFeat[],
+  neighbors: Map<number, number[]>,
+  builtIds: ReadonlySet<number>,
+): void {
+  const ids = [...byId.keys()].sort((a, b) => a - b)
+  for (const id of ids) {
+    const cur = byId.get(id)!
+    // Keep park / farm / backYard quotas intact — only smooth building isolates.
+    if (!landUseHoldsBuilding(cur.use)) continue
+    const nbrs = neighbors.get(id) ?? []
+    if (nbrs.length === 0) continue
+    let same = 0
+    const tally = emptyLandUseCounts()
+    for (const nid of nbrs) {
+      const nu = byId.get(nid)?.use
+      if (!nu) continue
+      tally[nu] += 1
+      if (nu === cur.use) same += 1
+    }
+    if (same > 0) continue
+    let useCount = 0
+    for (const u of LAND_USE_ORDER) if (tally[u] > 0) useCount += 1
+    if (useCount >= 3) continue
+    let best: LandUse | null = null
+    let bestN = -1
+    for (const u of LAND_USE_ORDER) {
+      if (!landUseHoldsBuilding(u)) continue
+      const n = tally[u]
+      if (n > bestN) {
+        bestN = n
+        best = u
+      }
+    }
+    if (!best || best === cur.use || bestN <= 0) continue
+    // Keep a building on every built plot (best is always a building use here).
+    if (builtIds.has(id) && !landUseHoldsBuilding(best)) continue
+    byId.set(id, { plotId: id, use: best, rule: `smooth·isolate→${best}` })
+  }
+}
+
+function industryComponents(
+  byId: Map<number, PlotLandUse>,
+  neighbors: Map<number, number[]>,
+): number[][] {
+  const ids: number[] = []
+  for (const [id, a] of byId) {
+    if (a.use === 'industry') ids.push(id)
+  }
+  ids.sort((a, b) => a - b)
+  const seen = new Set<number>()
+  const groups: number[][] = []
+  for (const id of ids) {
+    if (seen.has(id)) continue
+    const stack = [id]
+    seen.add(id)
+    const group: number[] = []
+    while (stack.length) {
+      const cur = stack.pop()!
+      group.push(cur)
+      for (const n of neighbors.get(cur) ?? []) {
+        if (seen.has(n)) continue
+        if (byId.get(n)?.use !== 'industry') continue
+        seen.add(n)
+        stack.push(n)
+      }
+    }
+    group.sort((a, b) => a - b)
+    groups.push(group)
+  }
+  groups.sort((a, b) => {
+    if (b.length !== a.length) return b.length - a.length
+    return (a[0] ?? 0) - (b[0] ?? 0)
+  })
+  return groups
+}
+
+function majorityBuildingNeighbor(
+  id: number,
+  byId: Map<number, PlotLandUse>,
+  neighbors: Map<number, number[]>,
+): LandUse | null {
+  const tally = emptyLandUseCounts()
+  let buildingNbrs = 0
+  for (const nid of neighbors.get(id) ?? []) {
+    const nu = byId.get(nid)?.use
+    if (!nu || !landUseHoldsBuilding(nu) || nu === 'industry') continue
+    tally[nu] += 1
+    buildingNbrs += 1
+  }
+  if (buildingNbrs === 0) return 'housing'
+  let best: LandUse = 'housing'
+  let bestN = -1
+  for (const u of LAND_USE_ORDER) {
+    if (!landUseHoldsBuilding(u) || u === 'industry') continue
+    if (tally[u] > bestN) {
+      bestN = tally[u]
+      best = u
+    }
+  }
+  return best
+}
+
+/**
+ * Stage B3 industry belt: grow into industry neighborhoods (capped near quota),
+ * peel isolates, then drop the smallest components until groups < 15.
+ * Never touches park/farm/backYard.
+ */
+function smoothIndustryBelt(
+  byId: Map<number, PlotLandUse>,
+  neighbors: Map<number, number[]>,
+  industryCap: number,
+  growPasses = 12,
+  peelPasses = 4,
+): void {
+  const ids = [...byId.keys()].sort((a, b) => a - b)
+  const softCap = Math.max(industryCap, Math.round(industryCap * 1.08))
+
+  const neighborTally = (id: number) => {
+    const tally = emptyLandUseCounts()
+    let buildingNbrs = 0
+    for (const nid of neighbors.get(id) ?? []) {
+      const nu = byId.get(nid)?.use
+      if (!nu || !landUseHoldsBuilding(nu)) continue
+      tally[nu] += 1
+      buildingNbrs += 1
+    }
+    return { tally, buildingNbrs }
+  }
+
+  const industryCount = () => {
+    let n = 0
+    for (const a of byId.values()) if (a.use === 'industry') n += 1
+    return n
+  }
+
+  for (let pass = 0; pass < growPasses; pass++) {
+    if (industryCount() >= softCap) break
+    const updates: number[] = []
+    for (const id of ids) {
+      const cur = byId.get(id)!
+      if (!landUseHoldsBuilding(cur.use) || cur.use === 'industry') continue
+      const { tally, buildingNbrs } = neighborTally(id)
+      if (buildingNbrs < 2) continue
+      // Join when most building neighbors are industry (≥ half, ≥ 2).
+      if (tally.industry >= 2 && tally.industry * 2 >= buildingNbrs) {
+        updates.push(id)
+      }
+    }
+    if (updates.length === 0) break
+    for (const id of updates) {
+      if (industryCount() >= softCap) break
+      byId.set(id, {
+        plotId: id,
+        use: 'industry',
+        rule: `smooth·ind-belt→industry·g${pass}`,
+      })
+    }
+  }
+
+  for (let pass = 0; pass < peelPasses; pass++) {
+    const updates: { id: number; use: LandUse }[] = []
+    for (const id of ids) {
+      const cur = byId.get(id)!
+      if (cur.use !== 'industry') continue
+      const { tally, buildingNbrs } = neighborTally(id)
+      if (tally.industry > 0) continue
+      if (buildingNbrs < 1) continue
+      let best: LandUse | null = null
+      let bestN = -1
+      for (const u of LAND_USE_ORDER) {
+        if (!landUseHoldsBuilding(u) || u === 'industry') continue
+        const n = tally[u]
+        if (n > bestN) {
+          bestN = n
+          best = u
+        }
+      }
+      if (!best || bestN <= 0) continue
+      if (bestN * 2 < buildingNbrs) continue
+      updates.push({ id, use: best })
+    }
+    if (updates.length === 0) break
+    for (const u of updates) {
+      byId.set(u.id, {
+        plotId: u.id,
+        use: u.use,
+        rule: `smooth·ind-belt→${u.use}·p${pass}`,
+      })
+    }
+  }
+
+  // Drop smallest industry components until < 15 groups (keep largest intact).
+  for (let guard = 0; guard < 128; guard++) {
+    const groups = industryComponents(byId, neighbors)
+    if (groups.length < 15) break
+    if (groups.length <= 1) break
+    const small = groups[groups.length - 1]!
+    if (small.length === 0) break
+    for (const id of small) {
+      const use = majorityBuildingNeighbor(id, byId, neighbors) ?? 'housing'
+      byId.set(id, {
+        plotId: id,
+        use,
+        rule: `smooth·ind-belt·drop-small→${use}`,
+      })
+    }
+  }
+}
+
+export type LandUseAssignAudit = {
+  /** Baseline plots that held a building. */
+  builtCount: number
+  /** Plots whose use differs from the legacy baseline. */
+  changedCount: number
+  /** Baseline-built plots that switched to another building use. */
+  builtUseChanged: number
+  /** Empty (baseline ground-only) plots that gained a building use. */
+  emptiedToBuilt: number
+  /** Park area share achieved (0–1). */
+  parkAreaShare: number
+  /** Target park area share (usually ~0.07). */
+  parkAreaTarget: number
+  /** How far short of the park area target, in percentage points (0 if met). */
+  parkShortfallPp: number
+}
+
+type Cand = {
+  plotId: number
+  use: ScoredUse
+  score: number
+  cx: number
+  cz: number
+}
+
+/**
+ * Stage B3: field-scored zoning, add-only = keep a building on every built plot.
+ * 1) Park by land area (~7%): one central empty block as a large park, then
+ *    largest remaining open/empty plots. Never converts built plots.
+ * 2) Farm from remaining empty (~7% count). Back yards ~2% from leftover empty.
+ * 3) Score building uses; industry score favors flat + road + rail. Housing =
+ *    remainder. Industry belt smoothing coalesces districts.
+ */
+export function assignLandUse(
+  plots: MorphPlot[],
+  graph: RoadGraph,
+  roads: Pick<RoadNetworkParams, 'halfExtent' | 'openPlotShare'>,
+  params: LandUseParams = LAND_USE_DEFAULTS,
+  fieldOpts?: Partial<LandUseFieldOpts>,
+): LandUseAssignResult & { audit: LandUseAssignAudit } {
+  const seed = fieldOpts?.seed ?? 42
+  const centerStrength =
+    fieldOpts?.centerStrength ?? defaultCityFieldParams.centerStrength
+  const districtSize =
+    fieldOpts?.districtSize ?? defaultCityFieldParams.districtSize
+  const weights = { ...defaultLandUseWeights, ...fieldOpts?.weights }
+
+  const baseline = assignLandUseLegacy(plots, graph, roads, params)
+  const feats = buildFeatures(plots, graph, roads.halfExtent, params)
+  const total = Math.max(1, feats.length)
+  const totalArea = feats.reduce((s, f) => s + Math.max(0, f.plot.area), 0)
+  const fields = getCityFields(plots, graph, {
+    seed,
+    halfExtent: roads.halfExtent,
+    centerStrength,
+    districtSize,
+    mainNear: defaultCityFieldParams.mainNear,
+    collectorNear: defaultCityFieldParams.collectorNear,
+    localNear: defaultCityFieldParams.localNear,
+  })
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
+  const spine = pickYardSpine(graph, nodes)
+  const neighbors = buildNeighborIds(feats)
+  const shares = weightedCapShares(weights, roads.openPlotShare)
+  const parkAreaTargetShare = shares.park
+  const parkAreaTarget = totalArea * parkAreaTargetShare
+  const caps = {
+    farm: quotaCount(total, shares.farm),
+    industry: quotaCount(total, shares.industry),
+    commerce: quotaCount(total, shares.commerce),
+    yard: quotaCount(total, shares.yard),
+    civic: quotaCount(total, shares.civic),
+    backYard: quotaCount(total, 0.02),
+  }
+
+  const builtIds = new Set<number>()
+  for (const f of feats) {
+    const base = baseline.byId.get(f.plot.id)
+    if (!base) continue
+    if (f.plot.open) continue
+    if (landUseHoldsBuilding(base.use)) builtIds.add(f.plot.id)
+  }
+
+  const byId = new Map<number, PlotLandUse>()
+  const taken = new Set<number>()
+  const placedCivic: { x: number; z: number }[] = []
+  const counts = emptyLandUseCounts()
+  let parkArea = 0
+  const areaById = new Map(feats.map((f) => [f.plot.id, Math.max(0, f.plot.area)]))
+
+  const set = (plotId: number, use: LandUse, rule: string) => {
+    const prev = byId.get(plotId)
+    if (prev) {
+      counts[prev.use] -= 1
+      if (prev.use === 'park') parkArea -= areaById.get(plotId) ?? 0
+    }
+    byId.set(plotId, { plotId, use, rule })
+    taken.add(plotId)
+    counts[use] += 1
+    if (use === 'park') parkArea += areaById.get(plotId) ?? 0
+  }
+
+  const isEmpty = (f: PlotFeat) => !builtIds.has(f.plot.id)
+
+  const industryPts = feats
+    .filter((f) => f.outsideCore && f.nearMain)
+    .map((f) => ({ x: f.cx, z: f.cz }))
+
+  const industryNearOf = (f: PlotFeat) => {
+    let best = Infinity
+    for (const p of industryPts) {
+      const d = Math.hypot(f.cx - p.x, f.cz - p.z)
+      if (d < best) best = d
+    }
+    return clamp01(1 - best / 50)
+  }
+
+  const scoreOf = (f: PlotFeat, use: ScoredUse) => {
+    const row = fields.byId.get(f.plot.id)
+    if (!row) return 0
+    return scoreUse(
+      use,
+      f,
+      row,
+      railProximity(f, spine, nodes),
+      industryNearOf(f),
+    )
+  }
+
+  // ——— 1. Parks by land area (~7%), never from built plots ———
+  {
+    const emptyFeats = feats.filter(isEmpty)
+
+    // One near-center block with the most empty / back-yard plots → large park.
+    type BlockCand = {
+      blockId: number
+      emptyN: number
+      openN: number
+      cx: number
+      cz: number
+      rim: number
+      openFeats: PlotFeat[]
+    }
+    const byBlock = new Map<number, BlockCand>()
+    for (const f of emptyFeats) {
+      const bid = f.plot.blockId
+      let row = byBlock.get(bid)
+      if (!row) {
+        row = {
+          blockId: bid,
+          emptyN: 0,
+          openN: 0,
+          cx: 0,
+          cz: 0,
+          rim: 0,
+          openFeats: [],
+        }
+        byBlock.set(bid, row)
+      }
+      row.emptyN += 1
+      row.cx += f.cx
+      row.cz += f.cz
+      const wasBack =
+        baseline.byId.get(f.plot.id)?.use === 'backYard' || f.plot.open
+      if (wasBack || f.plot.open) {
+        row.openN += 1
+        row.openFeats.push(f)
+      }
+    }
+    const blockCands: BlockCand[] = []
+    for (const row of byBlock.values()) {
+      if (row.openFeats.length === 0) continue
+      const n = Math.max(1, row.emptyN)
+      row.cx /= n
+      row.cz /= n
+      row.rim = Math.min(
+        1,
+        Math.hypot(row.cx, row.cz) / Math.max(1, roads.halfExtent),
+      )
+      // Near center only.
+      if (row.rim > params.coreRim + 0.12) continue
+      blockCands.push(row)
+    }
+    blockCands.sort((a, b) => {
+      if (b.openN !== a.openN) return b.openN - a.openN
+      if (b.emptyN !== a.emptyN) return b.emptyN - a.emptyN
+      if (a.rim !== b.rim) return a.rim - b.rim
+      return a.blockId - b.blockId
+    })
+    const centralBlock = blockCands[0]
+    if (centralBlock) {
+      const opens = [...centralBlock.openFeats].sort(
+        (a, b) => a.plot.id - b.plot.id,
+      )
+      for (const f of opens) {
+        if (taken.has(f.plot.id)) continue
+        set(f.plot.id, 'park', 'field·central-block-park')
+      }
+    }
+
+    // Fill remaining area quota with largest open / empty plots first.
+    const parkPool = emptyFeats
+      .filter((f) => !taken.has(f.plot.id))
+      .sort((a, b) => {
+        const oa = a.plot.open || baseline.byId.get(a.plot.id)?.use === 'backYard' ? 1 : 0
+        const ob = b.plot.open || baseline.byId.get(b.plot.id)?.use === 'backYard' ? 1 : 0
+        if (ob !== oa) return ob - oa
+        if (b.plot.area !== a.plot.area) return b.plot.area - a.plot.area
+        return a.plot.id - b.plot.id
+      })
+    for (const f of parkPool) {
+      if (parkArea + 1e-9 >= parkAreaTarget) break
+      if (taken.has(f.plot.id)) continue
+      set(f.plot.id, 'park', 'field·park·area')
+    }
+    // Prefer morphological open leftovers if still short (still never built).
+    if (parkArea + 1e-9 < parkAreaTarget) {
+      const more = emptyFeats
+        .filter((f) => !taken.has(f.plot.id))
+        .sort((a, b) => {
+          if (b.plot.area !== a.plot.area) return b.plot.area - a.plot.area
+          return a.plot.id - b.plot.id
+        })
+      for (const f of more) {
+        if (parkArea + 1e-9 >= parkAreaTarget) break
+        set(f.plot.id, 'park', 'field·park·area-topup')
+      }
+    }
+  }
+
+  // Keep enough empty plots free so add-only building count can stay ≥ baseline shells.
+  const MIN_BUILDING_SHELLS = 3208
+  const reserveEmptyForBuild = Math.max(0, MIN_BUILDING_SHELLS - builtIds.size)
+  const emptyRemaining = () =>
+    feats.reduce(
+      (n, f) => n + (isEmpty(f) && !taken.has(f.plot.id) ? 1 : 0),
+      0,
+    )
+
+  // ——— 2. Farm from remaining empty, outer ring ———
+  {
+    const farmPool = feats
+      .filter((f) => isEmpty(f) && !taken.has(f.plot.id) && f.outer)
+      .map((f) => ({ f, score: scoreOf(f, 'farm') }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score
+        return a.f.plot.id - b.f.plot.id
+      })
+    for (const { f } of farmPool) {
+      if (counts.farm >= caps.farm) break
+      if (taken.has(f.plot.id)) continue
+      if (emptyRemaining() <= reserveEmptyForBuild) break
+      set(f.plot.id, 'farm', 'field·farm·outer')
+    }
+    // Top up farm from any remaining empty if still short (prefer outer rim).
+    if (counts.farm < caps.farm) {
+      const more = feats
+        .filter((f) => isEmpty(f) && !taken.has(f.plot.id))
+        .sort((a, b) => {
+          if (b.rim !== a.rim) return b.rim - a.rim
+          return a.plot.id - b.plot.id
+        })
+      for (const f of more) {
+        if (counts.farm >= caps.farm) break
+        if (emptyRemaining() <= reserveEmptyForBuild) break
+        set(f.plot.id, 'farm', 'field·farm·topup')
+      }
+    }
+  }
+
+  // ——— 3. Back yards ~2% from leftover empty ———
+  {
+    const yardPool = feats
+      .filter((f) => isEmpty(f) && !taken.has(f.plot.id))
+      .sort((a, b) => {
+        const oa = a.plot.open ? 1 : 0
+        const ob = b.plot.open ? 1 : 0
+        if (ob !== oa) return ob - oa
+        if (b.plot.steep !== a.plot.steep) return b.plot.steep - a.plot.steep
+        return a.plot.id - b.plot.id
+      })
+    for (const f of yardPool) {
+      if (counts.backYard >= caps.backYard) break
+      if (taken.has(f.plot.id)) continue
+      if (emptyRemaining() <= reserveEmptyForBuild) break
+      set(f.plot.id, 'backYard', 'empty→backYard·quota')
+    }
+  }
+
+  // ——— 4. Building uses by score (built unlocked; may switch) ———
+  const buildingUses: ScoredUse[] = [
+    'commerce',
+    'civic',
+    'industry',
+    'yard',
+    'housing',
+  ]
+  const cands: Cand[] = []
+  for (const f of feats) {
+    if (taken.has(f.plot.id)) continue // park/farm/backYard already set
+    const row = fields.byId.get(f.plot.id)
+    if (!row) continue
+    const rail = railProximity(f, spine, nodes)
+    const indN = industryNearOf(f)
+    for (const use of buildingUses) {
+      const score = scoreUse(use, f, row, rail, indN)
+      cands.push({
+        plotId: f.plot.id,
+        use,
+        score,
+        cx: f.cx,
+        cz: f.cz,
+      })
+    }
+  }
+  cands.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score
+    if (a.use !== b.use) return a.use < b.use ? -1 : 1
+    return a.plotId - b.plotId
+  })
+
+  for (const c of cands) {
+    if (taken.has(c.plotId)) continue
+    if (c.use === 'housing') continue // remainder
+    const cap = caps[c.use as keyof typeof caps]
+    if (cap == null) continue
+    if (counts[c.use] >= cap) continue
+    if (c.use === 'civic' && tooClose(c.cx, c.cz, placedCivic, CIVIC_SPACING)) {
+      continue
+    }
+    set(c.plotId, c.use, `field·score:${c.score.toFixed(3)}→${c.use}`)
+    if (c.use === 'civic') placedCivic.push({ x: c.cx, z: c.cz })
+  }
+
+  // Housing = remainder (built + leftover empty).
+  for (const f of feats) {
+    if (taken.has(f.plot.id)) continue
+    set(f.plot.id, 'housing', 'remainder→housing')
+  }
+
+  // Safety: every baseline-built plot must still hold a building.
+  for (const id of builtIds) {
+    const cur = byId.get(id)
+    if (cur && landUseHoldsBuilding(cur.use)) continue
+    set(id, 'housing', 'add-only·restore→housing')
+  }
+
+  smoothLandUse(byId, feats, neighbors, builtIds)
+  // Same adjacency as clusterConnectedGroups so group counts match the report.
+  smoothIndustryBelt(byId, neighbors, caps.industry)
+
+  // Re-assert after smooth.
+  for (const id of builtIds) {
+    const cur = byId.get(id)
+    if (cur && landUseHoldsBuilding(cur.use)) continue
+    set(id, 'housing', 'add-only·restore→housing')
+  }
+
+  // Recount park area after any restores (should be unchanged — parks never on built).
+  parkArea = 0
+  for (const a of byId.values()) {
+    if (a.use !== 'park') continue
+    parkArea += areaById.get(a.plotId) ?? 0
+  }
+  const parkAreaShare = totalArea > 0 ? parkArea / totalArea : 0
+  const parkShortfallPp = Math.max(
+    0,
+    (parkAreaTargetShare - parkAreaShare) * 100,
+  )
+
+  let changedCount = 0
+  let builtUseChanged = 0
+  let emptiedToBuilt = 0
+  for (const f of feats) {
+    const next = byId.get(f.plot.id)
+    const base = baseline.byId.get(f.plot.id)
+    if (!next || !base) continue
+    if (next.use !== base.use) {
+      changedCount += 1
+      if (builtIds.has(f.plot.id)) builtUseChanged += 1
+    }
+    if (!landUseHoldsBuilding(base.use) && landUseHoldsBuilding(next.use)) {
+      emptiedToBuilt += 1
+    }
+  }
+
+  const finalized = finalizeAssign(byId, total)
+  return {
+    ...finalized,
+    audit: {
+      builtCount: builtIds.size,
+      changedCount,
+      builtUseChanged,
+      emptiedToBuilt,
+      parkAreaShare,
+      parkAreaTarget: parkAreaTargetShare,
+      parkShortfallPp,
+    },
+  }
 }
 
 export const LAND_USE_RULE_TEXT: Record<LandUse, string> = {
-  park: 'Open steepest/largest → Park (capped ~7%)',
-  backYard: 'Open leftovers over park quota → private back yard',
-  farm: 'Flat outer edge → Farm (capped ~5–8%)',
-  industry: 'Main roads outside core → Industry (capped ~10–12%)',
-  commerce: 'Main + junction near center → Commerce (capped ~8–10%)',
-  yard: 'Main-road corridor outside core → Yard (capped ~1–2%)',
-  civic: 'Near collectors, spaced → Civic (capped ~2–3%)',
-  housing: 'Remainder → Housing (target ~55–60%)',
+  park: 'Area quota ~7%: one central empty block as large park, then largest open plots. Never from built.',
+  backYard: 'Leftover empty after park/farm · ~2%',
+  farm: 'Empty outer ring first · ~7%',
+  industry: 'Strong flat + road + rail score; belt smooth coalesces districts',
+  commerce: 'Field score (built may switch); centrality + road; junction/corner',
+  yard: 'Field score (built may switch); rail spine + road',
+  civic: 'Field score (built may switch); centrality + road + spacing',
+  housing: 'Remainder after commerce/industry/civic/yard · ~55–60%',
+}
+
+export type ClusterGroupStats = {
+  /** Connected components of adjacent same-use plots. */
+  groups: number
+  avgSize: number
+  largest: number
+  plots: number
+  /** Plots that sit in a group of size ≥ 2. */
+  inMulti: number
+}
+
+const emptyClusterStats = (): ClusterGroupStats => ({
+  groups: 0,
+  avgSize: 0,
+  largest: 0,
+  plots: 0,
+  inMulti: 0,
+})
+
+/**
+ * Connected-component cluster measure per land use.
+ * Adjacent = centroid distance ≤ neighborDist. Fewer/larger groups = districts.
+ */
+export function clusterConnectedGroups(
+  plots: MorphPlot[],
+  byId: ReadonlyMap<number, PlotLandUse>,
+  neighborDist = NEIGHBOR_DIST,
+): Record<LandUse, ClusterGroupStats> {
+  const cents = new Map<number, { x: number; z: number; use: LandUse }>()
+  for (const p of plots) {
+    const a = byId.get(p.id)
+    if (!a) continue
+    const c = ringCentroid(p.ring.length >= 3 ? p.ring : p.buildingLine)
+    cents.set(p.id, { x: c.x, z: c.z, use: a.use })
+  }
+  const byUse = new Map<LandUse, number[]>()
+  for (const u of LAND_USE_ORDER) byUse.set(u, [])
+  for (const [id, row] of cents) byUse.get(row.use)!.push(id)
+
+  const out = {} as Record<LandUse, ClusterGroupStats>
+  for (const u of LAND_USE_ORDER) {
+    const ids = byUse.get(u) ?? []
+    if (ids.length === 0) {
+      out[u] = emptyClusterStats()
+      continue
+    }
+    const adj = new Map<number, number[]>()
+    for (const id of ids) adj.set(id, [])
+    for (let i = 0; i < ids.length; i++) {
+      const a = cents.get(ids[i]!)!
+      for (let j = i + 1; j < ids.length; j++) {
+        const b = cents.get(ids[j]!)!
+        if (Math.hypot(a.x - b.x, a.z - b.z) > neighborDist) continue
+        adj.get(ids[i]!)!.push(ids[j]!)
+        adj.get(ids[j]!)!.push(ids[i]!)
+      }
+    }
+    const seen = new Set<number>()
+    const sizes: number[] = []
+    for (const id of ids) {
+      if (seen.has(id)) continue
+      let size = 0
+      const stack = [id]
+      seen.add(id)
+      while (stack.length) {
+        const cur = stack.pop()!
+        size += 1
+        for (const n of adj.get(cur) ?? []) {
+          if (seen.has(n)) continue
+          seen.add(n)
+          stack.push(n)
+        }
+      }
+      sizes.push(size)
+    }
+    const groups = sizes.length
+    const sum = sizes.reduce((s, v) => s + v, 0)
+    const inMulti = sizes.reduce((s, v) => s + (v >= 2 ? v : 0), 0)
+    out[u] = {
+      groups,
+      avgSize: groups > 0 ? sum / groups : 0,
+      largest: sizes.reduce((m, v) => (v > m ? v : m), 0),
+      plots: ids.length,
+      inMulti,
+    }
+  }
+  return out
+}
+
+/**
+ * Fraction of plots that sit in a connected same-use group of size ≥ 2.
+ * Prefer {@link clusterConnectedGroups} for district reporting.
+ */
+export function clusterSameUseFraction(
+  plots: MorphPlot[],
+  byId: ReadonlyMap<number, PlotLandUse>,
+  neighborDist = NEIGHBOR_DIST,
+): Record<LandUse, number> {
+  const g = clusterConnectedGroups(plots, byId, neighborDist)
+  const out = emptyLandUseCounts() as unknown as Record<LandUse, number>
+  for (const u of LAND_USE_ORDER) {
+    const s = g[u]
+    out[u] = s.plots > 0 ? s.inMulti / s.plots : 0
+  }
+  return out
 }

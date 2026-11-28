@@ -90,7 +90,7 @@ export function walkupVariantFromSeed(
   }
 }
 
-/** Compact key — fewer draw calls (door/chimney/FE side still vary inside the geo pick). */
+/** Key includes FE side so fire escapes stay on the owning façade. */
 export function walkupArchetypeKey(v: WalkupVariant): string {
   return [
     'walkup',
@@ -98,6 +98,7 @@ export function walkupArchetypeKey(v: WalkupVariant): string {
     `b${v.bodyToneIndex % 2}`,
     v.hasBay ? 'bay' : 'flat',
     v.corner ? 'c' : 'm',
+    v.fireEscapeSide < 0 ? 'feL' : 'feR',
   ].join('|')
 }
 

@@ -43,7 +43,18 @@ import { findJumpInSpawn } from './jumpInSpawn.ts'
 import { JumpInErrorBoundary } from './JumpInErrorBoundary.tsx'
 import { buildSolidGrid } from './jumpSolids.ts'
 import {
+  cityFieldRgb,
+  defaultCityFieldParams,
+  fieldValue,
+  getCityFields,
+  type CityFieldId,
+  type CityFieldsResult,
+  type PlotCityFields,
+} from './cityFields.ts'
+import {
   assignLandUse,
+  assignLandUseLegacy,
+  clusterConnectedGroups,
   LAND_USE_COLORS,
   type LandUse,
   type LandUseViewMode,
@@ -84,6 +95,7 @@ import {
   JUMP_WALK_WINDOW_HALF,
 } from './walkableMap.ts'
 import {
+  recordCityFieldDebug,
   recordPlotCutterDebug,
   recordStreetVariationDebug,
   recordWalkMapDebug,
@@ -442,11 +454,16 @@ function buildPlotMeshes(
   heightAt: HeightFn,
   view: DecayViewParams,
   landById?: ReadonlyMap<number, PlotLandUse>,
+  fieldsById?: ReadonlyMap<number, PlotCityFields>,
 ) {
   const pos: number[] = []
   const nrm: number[] = []
   const col: number[] = []
   const linePos: number[] = []
+  const overlay =
+    view.cityFieldOverlay && view.cityFieldOverlay !== 'off'
+      ? (view.cityFieldOverlay as CityFieldId)
+      : null
 
   for (const plot of morph.plots) {
     const lu = landById?.get(plot.id)
@@ -455,11 +472,26 @@ function buildPlotMeshes(
     const isBackYard = lu?.use === 'backYard'
     const isOpen = plot.open && view.showOpenPlots
     const isCorner = plot.corner && view.showCornerPlots
-    // Always draw park/farm/back-yard ground; other plots follow showPlots flags.
-    if (!isPark && !isFarm && !isBackYard && !view.showPlots && !isOpen && !isCorner) continue
+    // Field overlay draws every plot; otherwise park/farm/back-yard always,
+    // other plots follow showPlots flags.
+    if (
+      !overlay &&
+      !isPark &&
+      !isFarm &&
+      !isBackYard &&
+      !view.showPlots &&
+      !isOpen &&
+      !isCorner
+    ) {
+      continue
+    }
 
     const quads = plotQuads(plot.ring, heightAt, PLOT_LIFT)
-    if (isFarm) {
+    if (overlay && fieldsById) {
+      const row = fieldsById.get(plot.id)
+      const t = row ? fieldValue(row, overlay) : 0
+      pushRingTris(pos, nrm, col, quads, cityFieldRgb(t))
+    } else if (isFarm) {
       for (const q of quads) {
         const cx = (q[0]!.x + q[1]!.x + q[2]!.x + q[3]!.x) * 0.25
         const cz = (q[0]!.z + q[1]!.z + q[2]!.z + q[3]!.z) * 0.25
@@ -670,10 +702,15 @@ export function RoadNetwork({
   onBuildingHover,
   onAppendLog,
   onStageCensus,
+  onWearStats,
   onStageSeries,
   claims = [],
   claimEnabled = false,
   onClaim,
+  shellClaims = [],
+  claimMode = false,
+  onShellClaimCommit,
+  claimByRuleNonce = 0,
   onFormCensus,
   jumpIn = false,
   onExitJumpIn,
@@ -700,10 +737,15 @@ export function RoadNetwork({
   onBuildingHover: (info: BuildingHoverInfo | null, sx: number, sy: number) => void
   onAppendLog: (lines: string[]) => void
   onStageCensus: (counts: StageCounts) => void
+  onWearStats?: (stats: import('./timeline.ts').WearStats) => void
   onStageSeries: (series: { t: number; counts: StageCounts }[]) => void
   claims?: PlayerClaim[]
   claimEnabled?: boolean
   onClaim?: (plotId: number) => void
+  shellClaims?: import('./reuse.ts').ShellClaim[]
+  claimMode?: boolean
+  onShellClaimCommit?: (claim: import('./reuse.ts').ShellClaim) => void
+  claimByRuleNonce?: number
   onFormCensus?: (census: BuildingFormCensus) => void
   jumpIn?: boolean
   onExitJumpIn?: () => void
@@ -972,7 +1014,21 @@ export function RoadNetwork({
     const morph = timedRebuild('plots + land use', replaceLog ? 'graph rebuild' : 'morph params / edit', () => {
       const m = buildMorphology(g, roadsRef.current, heightRef.current, morphCacheRef.current)
       morphCacheRef.current = m.cache
-      const land0 = assignLandUse(m.plots, g, roadsRef.current)
+      const v = view
+      const land0 = assignLandUse(m.plots, g, roadsRef.current, undefined, {
+        seed: roadsRef.current.variationSeed,
+        centerStrength: v.centerStrength ?? 0.55,
+        districtSize: v.districtSize ?? 0.5,
+        weights: {
+          housing: v.weightHousing ?? 1,
+          industry: v.weightIndustry ?? 1,
+          commerce: v.weightCommerce ?? 1,
+          park: v.weightPark ?? 1,
+          farm: v.weightFarm ?? 1,
+          civic: v.weightCivic ?? 1,
+          yard: v.weightYard ?? 1,
+        },
+      })
       const varied = applyPlotVariation(
         m.plots,
         land0.byId,
@@ -988,6 +1044,7 @@ export function RoadNetwork({
         counts: recounted.counts,
         areas: recounted.areas,
         summary: land0.summary,
+        audit: land0.audit,
       }
       const districtLines: string[] = []
       const dists = districtsRef.current
@@ -1114,8 +1171,38 @@ export function RoadNetwork({
   }, [graph, roads, heightAt, morphKey])
 
   const landUse0 = useMemo(
-    () => assignLandUse(morphRaw.plots, graph, roads),
-    [morphRaw.plots, graph, roads.halfExtent, roads.openPlotShare, morphKey],
+    () =>
+      assignLandUse(morphRaw.plots, graph, roads, undefined, {
+        seed: roads.variationSeed,
+        centerStrength: view.centerStrength ?? 0.55,
+        districtSize: view.districtSize ?? 0.5,
+        weights: {
+          housing: view.weightHousing ?? 1,
+          industry: view.weightIndustry ?? 1,
+          commerce: view.weightCommerce ?? 1,
+          park: view.weightPark ?? 1,
+          farm: view.weightFarm ?? 1,
+          civic: view.weightCivic ?? 1,
+          yard: view.weightYard ?? 1,
+        },
+      }),
+    [
+      morphRaw.plots,
+      graph,
+      roads.halfExtent,
+      roads.openPlotShare,
+      roads.variationSeed,
+      view.centerStrength,
+      view.districtSize,
+      view.weightHousing,
+      view.weightIndustry,
+      view.weightCommerce,
+      view.weightPark,
+      view.weightFarm,
+      view.weightCivic,
+      view.weightYard,
+      morphKey,
+    ],
   )
 
   const landUse = useMemo(() => {
@@ -1133,6 +1220,7 @@ export function RoadNetwork({
       areas: recounted.areas,
       plots: varied.plots,
       varLog: varied.log,
+      audit: landUse0.audit,
     }
   }, [morphRaw.plots, landUse0, roads, morphKey])
 
@@ -1146,6 +1234,102 @@ export function RoadNetwork({
       },
     }
   }, [morphRaw, landUse])
+
+  /** Stage A fields — cached; does not change land use or buildings. */
+  const cityFields: CityFieldsResult = useMemo(() => {
+    return getCityFields(morph.plots, graph, {
+      seed: roads.variationSeed,
+      halfExtent: roads.halfExtent,
+      centerStrength: view.centerStrength ?? defaultCityFieldParams.centerStrength,
+      districtSize: view.districtSize ?? defaultCityFieldParams.districtSize,
+      mainNear: defaultCityFieldParams.mainNear,
+      collectorNear: defaultCityFieldParams.collectorNear,
+      localNear: defaultCityFieldParams.localNear,
+    })
+  }, [
+    morph.plots,
+    graph,
+    roads.variationSeed,
+    roads.halfExtent,
+    view.centerStrength,
+    view.districtSize,
+    morphKey,
+  ])
+
+  useEffect(() => {
+    ;(
+      window as unknown as { __decayCityFields?: CityFieldsResult }
+    ).__decayCityFields = cityFields
+    recordCityFieldDebug({
+      centrality: cityFields.stats.centrality,
+      roadAccess: cityFields.stats.roadAccess,
+      flatness: cityFields.stats.flatness,
+      districtNoise: cityFields.stats.districtNoise,
+      inRange: cityFields.inRange,
+      plotCount: cityFields.list.length,
+      seed: roads.variationSeed,
+    })
+    return () => {
+      delete (window as unknown as { __decayCityFields?: unknown }).__decayCityFields
+    }
+  }, [cityFields, roads.variationSeed])
+
+  const landUseLegacy = useMemo(
+    () => assignLandUseLegacy(morphRaw.plots, graph, roads),
+    [morphRaw.plots, graph, roads.halfExtent, roads.openPlotShare, morphKey],
+  )
+
+  useEffect(() => {
+    const clusterAfter = clusterConnectedGroups(morph.plots, landUse.byId)
+    const clusterBefore = clusterConnectedGroups(morphRaw.plots, landUseLegacy.byId)
+    const targetShares = {
+      park: 0.07,
+      farm: 0.07,
+      industry: 0.12,
+      commerce: 0.1,
+      yard: 0.015,
+      civic: 0.025,
+      housing: 0.575,
+      backYard: 0.02,
+    }
+    const totalArea = Object.values(landUse.areas).reduce((s, v) => s + v, 0)
+    const totalCount = Object.values(landUse.counts).reduce((s, v) => s + v, 0)
+    const areaPct: Record<string, number> = {}
+    const countPct: Record<string, number> = {}
+    const deltaPct: Record<string, number> = {}
+    for (const [k, v] of Object.entries(landUse.areas)) {
+      const pct = totalArea > 0 ? (100 * v) / totalArea : 0
+      areaPct[k] = pct
+      const t = (targetShares as Record<string, number>)[k]
+      deltaPct[k] = t != null ? pct - 100 * t : 0
+    }
+    for (const [k, v] of Object.entries(landUse.counts)) {
+      countPct[k] = totalCount > 0 ? (100 * v) / totalCount : 0
+    }
+    ;(
+      window as unknown as {
+        __decayLandUse?: unknown
+      }
+    ).__decayLandUse = {
+      byId: landUse.byId,
+      counts: landUse.counts,
+      areas: landUse.areas,
+      areaPct,
+      countPct,
+      deltaPct,
+      summary: landUse.summary,
+      audit: landUse.audit,
+      legacy: {
+        counts: landUseLegacy.counts,
+        summary: landUseLegacy.summary,
+      },
+      clusterAfter,
+      clusterBefore,
+    }
+    return () => {
+      delete (window as unknown as { __decayLandUse?: unknown }).__decayLandUse
+    }
+  }, [landUse, landUseLegacy, morph.plots, morphRaw.plots])
 
   // Keep census land counts in sync with the live morph (runMorph also reports).
   useEffect(() => {
@@ -1183,8 +1367,25 @@ export function RoadNetwork({
     ],
   )
   const plotBuilt = useMemo(
-    () => buildPlotMeshes(morph, heightAt, view, landUse.byId),
-    [morph, heightAt, view.showPlots, view.showCornerPlots, view.showOpenPlots, view.showBuildingLine, landUse.byId],
+    () =>
+      buildPlotMeshes(
+        morph,
+        heightAt,
+        view,
+        landUse.byId,
+        cityFields.byId,
+      ),
+    [
+      morph,
+      heightAt,
+      view.showPlots,
+      view.showCornerPlots,
+      view.showOpenPlots,
+      view.showBuildingLine,
+      view.cityFieldOverlay,
+      landUse.byId,
+      cityFields.byId,
+    ],
   )
 
   const largestBlockOutline = useMemo(() => {
@@ -1241,6 +1442,11 @@ export function RoadNetwork({
       roads.halfExtent,
       graph,
       roads.variationSeed,
+      {
+        cityFieldsById: cityFields.byId,
+        heightRange: view.heightRange ?? 0.55,
+        towerCount: view.towerCount ?? 4,
+      },
     ).instances
     const claimed = buildClaimedBuildings(morph.plots, fields, heightAt, buildings, claimById)
     return claimed.length === 0 ? seed : [...seed, ...claimed]
@@ -1256,6 +1462,9 @@ export function RoadNetwork({
     roads.variationSeed,
     graph,
     claimById,
+    cityFields.byId,
+    view.heightRange,
+    view.towerCount,
   ])
 
   /** Spawn-centered window on enter; followOrigin updates as the player walks. */
@@ -1672,18 +1881,27 @@ export function RoadNetwork({
         onHover={onBuildingHover}
         onAppendLog={onAppendLog}
         onStageCensus={onStageCensus}
+        onWearStats={onWearStats}
         onStageSeries={onStageSeries}
         claims={claims}
         claimEnabled={claimEnabled}
         onClaim={onClaim}
+        shellClaims={shellClaims}
+        claimMode={claimMode}
+        onShellClaimCommit={onShellClaimCommit}
+        claimByRuleNonce={claimByRuleNonce}
         landUseById={landUse.byId}
         graph={graph}
         onFormCensus={handleFormCensus}
         rowMeshRevision={rowMeshRevision}
         variationSeed={roads.variationSeed}
         plotFrontage={roads.plotFrontage}
+        cityFieldsById={cityFields.byId}
       />
-      {drawView.showPlots || drawView.showCornerPlots || drawView.showOpenPlots ? (
+      {drawView.showPlots ||
+      drawView.showCornerPlots ||
+      drawView.showOpenPlots ||
+      (drawView.cityFieldOverlay && drawView.cityFieldOverlay !== 'off') ? (
         plotBuilt.geo.attributes.position ? (
           <mesh
             geometry={plotBuilt.geo}
@@ -1697,7 +1915,11 @@ export function RoadNetwork({
               roughness={0.98}
               metalness={0}
               transparent
-              opacity={0.62}
+              opacity={
+                drawView.cityFieldOverlay && drawView.cityFieldOverlay !== 'off'
+                  ? 0.88
+                  : 0.62
+              }
               depthWrite={false}
               polygonOffset
               polygonOffsetFactor={-1}

@@ -82,7 +82,7 @@ function typeList(): TypeListItem[] {
       id,
       label: d.label,
       family: d.family,
-      selectable: id === 'row',
+      selectable: id === 'row' || id === 'officeTower' || id === 'downtownBlock',
     }
   })
 }
@@ -239,6 +239,7 @@ export function BuildingLab({
             <BuildingLabViewer
               draft={draft}
               preview={preview}
+              formId={selected}
               plotFrontage={roads.plotFrontage}
               plotDepth={roads.plotDepth}
               storyHeight={buildings.storyHeight}

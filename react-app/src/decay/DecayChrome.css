@@ -348,6 +348,31 @@
   margin-top: 0;
 }
 
+.decay-stage-label {
+  margin: 0.15rem 0 0.55rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #e8e0d4;
+}
+
+.decay-stage-counts {
+  font-weight: 500;
+  font-size: 0.82rem;
+  color: #b8b0a4;
+}
+
+.decay-claim-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: 0.75rem;
+}
+
+.decay-claim-bar .is-active {
+  outline: 1px solid #c44;
+}
+
 .decay-panel-kicker {
   margin: 8px 0 4px;
   font-size: 10px;

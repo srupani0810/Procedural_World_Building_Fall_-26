@@ -1,0 +1,142 @@
+/**
+ * Downtown office tower — base, shaft with piers, setbacks ~60%/80%, stepped crown.
+ * Near / mid / far LOD. Deterministic. No Math.random.
+ */
+
+import { BufferGeometry } from 'three'
+import { getBuildingType } from './buildingTypeTable.ts'
+import {
+  mergeComParts,
+  comBox,
+  pickIndex,
+} from './commerceParts.ts'
+
+export type OfficeTowerVariant = {
+  stories: number
+  bodyToneIndex: number
+  pierCount: 3 | 4
+}
+
+export function officeTowerVariantFromSeed(
+  plotId: number,
+  baseStories: number,
+): OfficeTowerVariant {
+  const t = getBuildingType('officeTower')
+  const seed = plotId * 31
+  const stories = Math.max(
+    t.size.storyMin,
+    Math.min(t.size.storyMax, Math.round(baseStories)),
+  )
+  return {
+    stories,
+    bodyToneIndex: pickIndex(seed + 3, Math.max(1, t.colors.wallTones.length)),
+    pierCount: pickIndex(seed + 7, 2) === 0 ? 3 : 4,
+  }
+}
+
+export function officeTowerArchetypeKey(v: OfficeTowerVariant): string {
+  return `tower|s${v.stories}|b${v.bodyToneIndex % 3}|p${v.pierCount}`
+}
+
+function bodyHex(v: OfficeTowerVariant): string {
+  const t = getBuildingType('officeTower')
+  return t.colors.wallTones[v.bodyToneIndex] ?? t.colors.wall
+}
+
+/** Near: base + piers + setbacks + crown box. */
+export function buildOfficeTowerNearGeometry(v: OfficeTowerVariant): BufferGeometry {
+  const t = getBuildingType('officeTower')
+  const body = bodyHex(v)
+  const trim = t.colors.trim
+  const roof = t.colors.roof
+  const H = v.stories
+  const parts: BufferGeometry[] = []
+
+  // Plinth / base (first ~1.6 stories, wider).
+  const baseH = Math.min(1.8, H * 0.22)
+  parts.push(comBox(1.0, baseH, 1.0, body, 0, baseH * 0.5, 0))
+  parts.push(comBox(1.04, 0.08, 1.04, trim, 0, baseH + 0.04, 0))
+
+  // Shaft to 60% setback.
+  const set1 = H * 0.6
+  const shaftH1 = set1 - baseH
+  if (shaftH1 > 0.2) {
+    parts.push(comBox(0.88, shaftH1, 0.88, body, 0, baseH + shaftH1 * 0.5, 0))
+  }
+  // Vertical piers on shaft.
+  const pierN = v.pierCount
+  for (let i = 0; i < pierN; i++) {
+    const u = -0.38 + (0.76 * i) / Math.max(1, pierN - 1)
+    parts.push(comBox(0.06, shaftH1 * 0.92, 0.04, trim, u, baseH + shaftH1 * 0.5, -0.45))
+    parts.push(comBox(0.06, shaftH1 * 0.92, 0.04, trim, u, baseH + shaftH1 * 0.5, 0.45))
+  }
+
+  // Mid setback band at 60%.
+  parts.push(comBox(0.9, 0.1, 0.9, trim, 0, set1 + 0.05, 0))
+
+  // Upper shaft to 80%.
+  const set2 = H * 0.8
+  const shaftH2 = set2 - set1
+  if (shaftH2 > 0.15) {
+    parts.push(comBox(0.72, shaftH2, 0.72, body, 0, set1 + shaftH2 * 0.5, 0))
+  }
+  parts.push(comBox(0.74, 0.08, 0.74, trim, 0, set2 + 0.04, 0))
+
+  // Crown / stepped top + rooftop box.
+  const crownH = Math.max(0.4, H - set2)
+  parts.push(comBox(0.58, crownH * 0.55, 0.58, body, 0, set2 + crownH * 0.28, 0))
+  parts.push(comBox(0.42, crownH * 0.4, 0.42, roof, 0, set2 + crownH * 0.72, 0))
+  parts.push(comBox(0.28, 0.35, 0.28, trim, 0, H + 0.2, 0))
+
+  return mergeComParts(parts)
+}
+
+/** Mid: massing silhouette without pier detail. */
+export function buildOfficeTowerMidGeometry(v: OfficeTowerVariant): BufferGeometry {
+  const body = bodyHex(v)
+  const trim = getBuildingType('officeTower').colors.trim
+  const H = v.stories
+  const parts: BufferGeometry[] = []
+  const baseH = Math.min(1.8, H * 0.22)
+  parts.push(comBox(1.0, baseH, 1.0, body, 0, baseH * 0.5, 0))
+  const set1 = H * 0.6
+  parts.push(comBox(0.88, set1 - baseH, 0.88, body, 0, (baseH + set1) * 0.5, 0))
+  const set2 = H * 0.8
+  parts.push(comBox(0.72, set2 - set1, 0.72, body, 0, (set1 + set2) * 0.5, 0))
+  parts.push(comBox(0.5, H - set2, 0.5, body, 0, (set2 + H) * 0.5, 0))
+  parts.push(comBox(0.3, 0.25, 0.3, trim, 0, H + 0.12, 0))
+  return mergeComParts(parts)
+}
+
+/** Far: single tapering stack. */
+export function buildOfficeTowerFarGeometry(v: OfficeTowerVariant): BufferGeometry {
+  const body = bodyHex(v)
+  const H = v.stories
+  return mergeComParts([
+    comBox(0.95, H * 0.22, 0.95, body, 0, H * 0.11, 0),
+    comBox(0.75, H * 0.78, 0.75, body, 0, H * 0.61, 0),
+  ])
+}
+
+const nearCache = new Map<string, BufferGeometry>()
+const midCache = new Map<string, BufferGeometry>()
+const farCache = new Map<string, BufferGeometry>()
+
+export function officeTowerGeometryCached(
+  v: OfficeTowerVariant,
+  band: 'near' | 'mid' | 'far',
+): BufferGeometry {
+  const key = officeTowerArchetypeKey(v)
+  const cache = band === 'near' ? nearCache : band === 'mid' ? midCache : farCache
+  let g = cache.get(key)
+  if (!g) {
+    g =
+      band === 'near'
+        ? buildOfficeTowerNearGeometry(v)
+        : band === 'mid'
+          ? buildOfficeTowerMidGeometry(v)
+          : buildOfficeTowerFarGeometry(v)
+    cache.set(key, g)
+  }
+  return g
+}

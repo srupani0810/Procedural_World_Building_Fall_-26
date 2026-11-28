@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import AppChrome from './AppChrome.tsx'
 import HeightMapView from './HeightMapView.tsx'
 import NoiseMap from './NoiseMap.tsx'
@@ -24,6 +24,12 @@ import {
 } from './decay/debug/debugRuntime.ts'
 import type { BuildingHoverInfo } from './decay/buildings.ts'
 import type { PlayerClaim } from './decay/claims.ts'
+import {
+  claimStatsOf,
+  MAX_STACKS,
+  nextStackUse,
+  type ShellClaim,
+} from './decay/reuse.ts'
 import type { LandUseViewMode } from './decay/landUse.ts'
 import {
   applyHeightNoisePatch,
@@ -44,6 +50,7 @@ import {
   INTRO_PLAY_SPEED as DECAY_INTRO_PLAY_SPEED,
   type AbsenceClockParams,
   type StageCounts,
+  type WearStats,
 } from './decay/timeline.ts'
 import {
   createDefaultDecayTerrain,
@@ -161,27 +168,6 @@ function App() {
     ...defaultRoadNetwork,
     plotCutter: readPlotCutter(),
   }))
-  /** Tooling hook — patch DECAY roads without UI (deterministic audits). */
-  useEffect(() => {
-    ;(
-      window as unknown as {
-        __decayPatchRoads?: (patch: Partial<RoadNetworkParams>) => void
-        __decayGetRoads?: () => RoadNetworkParams
-      }
-    ).__decayPatchRoads = (patch) =>
-      setDecayRoads((c) => {
-        const next = { ...c, ...patch }
-        if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
-        return next
-      })
-    ;(
-      window as unknown as { __decayGetRoads?: () => RoadNetworkParams }
-    ).__decayGetRoads = () => decayRoads
-    return () => {
-      delete (window as unknown as { __decayPatchRoads?: unknown }).__decayPatchRoads
-      delete (window as unknown as { __decayGetRoads?: unknown }).__decayGetRoads
-    }
-  }, [decayRoads])
   const [decayBuildings, setDecayBuildings] = useState<BuildingParams>(defaultBuildingParams)
   const [decayMateriality, setDecayMateriality] = useState<MaterialityParams>(() =>
     createDefaultMateriality(),
@@ -196,13 +182,113 @@ function App() {
   const [decayAbsenceClock, setDecayAbsenceClock] =
     useState<AbsenceClockParams>(defaultAbsenceClock)
   const [decayStageCounts, setDecayStageCounts] = useState<StageCounts>(emptyStageCounts)
+  const [decayWearStats, setDecayWearStats] = useState<WearStats>({
+    mean: 0,
+    min: 0,
+    max: 0,
+    boarded: 0,
+    roofGone: 0,
+    reoccupied: 0,
+  })
   const [decayStageSeries, setDecayStageSeries] = useState<
     { t: number; counts: StageCounts }[]
   >([])
   const [decayClaims, setDecayClaims] = useState<PlayerClaim[]>([])
+  const [decayShellClaims, setDecayShellClaims] = useState<ShellClaim[]>([])
+  const [decayClaimMode, setDecayClaimMode] = useState(false)
+  const [decayClaimByRuleNonce, setDecayClaimByRuleNonce] = useState(0)
   const [decayTintMode, setDecayTintMode] = useState<LandUseViewMode>('normal')
+  const decayClaimStats = useMemo(
+    () => claimStatsOf(decayShellClaims),
+    [decayShellClaims],
+  )
   const decayTimelineTRef = useRef(0)
   decayTimelineTRef.current = decayTimelineT
+
+  /** Tooling hook — roads + timeline scrub for audits / screenshots. */
+  useEffect(() => {
+    ;(
+      window as unknown as {
+        __decayPatchRoads?: (patch: Partial<RoadNetworkParams>) => void
+        __decayGetRoads?: () => RoadNetworkParams
+        __decayGotoPhase1?: () => void
+        __decaySetTimelineT?: (t: number) => void
+        __decayGetWearReport?: () => {
+          t: number
+          stages: StageCounts
+          wear: WearStats
+        }
+      }
+    ).__decayPatchRoads = (patch) =>
+      setDecayRoads((c) => {
+        const next = { ...c, ...patch }
+        if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
+        return next
+      })
+    ;(
+      window as unknown as { __decayGetRoads?: () => RoadNetworkParams }
+    ).__decayGetRoads = () => decayRoads
+    ;(
+      window as unknown as { __decayGotoPhase1?: () => void }
+    ).__decayGotoPhase1 = () => {
+      setMode('decay')
+      setDecayScreen('phase1')
+      setDecayViewTab('3d')
+      setDecayTimelinePlaying(false)
+      setDecayTimelineT(0)
+    }
+    ;(
+      window as unknown as { __decaySetTimelineT?: (t: number) => void }
+    ).__decaySetTimelineT = (t: number) => {
+      setDecayTimelinePlaying(false)
+      setDecayTimelineT(Math.max(0, Math.min(DECAY_INTRO_DURATION, t)))
+    }
+    ;(
+      window as unknown as {
+        __decayGetWearReport?: () => {
+          t: number
+          stages: StageCounts
+          wear: WearStats
+        }
+      }
+    ).__decayGetWearReport = () => ({
+      t: decayTimelineT,
+      stages: decayStageCounts,
+      wear: decayWearStats,
+      claims: decayClaimStats,
+    })
+    ;(
+      window as unknown as { __decayClaimByRule?: () => void }
+    ).__decayClaimByRule = () => {
+      setDecayClaimMode(true)
+      setDecayTimelinePlaying(false)
+      setDecayTimelineT(DECAY_INTRO_DURATION)
+      setDecayClaimByRuleNonce((n) => n + 1)
+    }
+    ;(
+      window as unknown as { __decayClearShellClaims?: () => void }
+    ).__decayClearShellClaims = () => setDecayShellClaims([])
+    ;(
+      window as unknown as { __decayStackOnce?: () => void }
+    ).__decayStackOnce = () => {
+      setDecayShellClaims((prev) =>
+        prev.map((c) => {
+          if (c.uses.length >= MAX_STACKS) return c
+          return { ...c, uses: [...c.uses, nextStackUse(c.form, c.uses)] }
+        }),
+      )
+    }
+    return () => {
+      delete (window as unknown as { __decayPatchRoads?: unknown }).__decayPatchRoads
+      delete (window as unknown as { __decayGetRoads?: unknown }).__decayGetRoads
+      delete (window as unknown as { __decayGotoPhase1?: unknown }).__decayGotoPhase1
+      delete (window as unknown as { __decaySetTimelineT?: unknown }).__decaySetTimelineT
+      delete (window as unknown as { __decayGetWearReport?: unknown }).__decayGetWearReport
+      delete (window as unknown as { __decayClaimByRule?: unknown }).__decayClaimByRule
+      delete (window as unknown as { __decayClearShellClaims?: unknown }).__decayClearShellClaims
+      delete (window as unknown as { __decayStackOnce?: unknown }).__decayStackOnce
+    }
+  }, [decayRoads, decayTimelineT, decayStageCounts, decayWearStats, decayClaimStats])
   const appendDecayLog = useCallback((lines: string[]) => {
     setDecayRoadLog((prev) => {
       const next = [...prev, ...lines]
@@ -218,6 +304,27 @@ function App() {
       ]
     })
   }, [])
+  const onShellClaimCommit = useCallback(
+    (claim: ShellClaim) => {
+      setDecayShellClaims((prev) => {
+        const i = prev.findIndex((c) => c.plotId === claim.plotId)
+        if (i >= 0) {
+          if (claim.uses.length > MAX_STACKS) return prev
+          const next = prev.slice()
+          next[i] = claim
+          return next
+        }
+        return [...prev, claim]
+      })
+      const stacked = claim.uses.length > 1
+      appendDecayLog([
+        stacked
+          ? `[claim] p${claim.plotId} stack ${claim.uses.length}/${MAX_STACKS} · ${claim.form}`
+          : `[claim] p${claim.plotId} ${claim.form} → ${claim.uses[0] ?? '?'}`,
+      ])
+    },
+    [appendDecayLog],
+  )
 
   useEffect(() => {
     if (!decayTimelinePlaying || mode !== 'decay') return
@@ -537,10 +644,15 @@ function App() {
               onBuildingHover={onDecayBuildingHover}
               onAppendLog={appendDecayLog}
               onStageCensus={setDecayStageCounts}
+              onWearStats={setDecayWearStats}
               onStageSeries={setDecayStageSeries}
               claims={decayClaims}
               claimEnabled={decayScreen === 'phase2'}
               onClaim={onDecayClaim}
+              shellClaims={decayShellClaims}
+              claimMode={decayClaimMode}
+              onShellClaimCommit={onShellClaimCommit}
+              claimByRuleNonce={decayClaimByRuleNonce}
               jumpIn={decayViewTab === 'jump'}
               onExitJumpIn={() => {
                 setDecayJumpFail(null)
@@ -640,8 +752,18 @@ function App() {
             })
             setDecayFieldRevision((n) => n + 1)
           }}
+          claimMode={decayClaimMode}
+          onClaimMode={setDecayClaimMode}
+          onClaimByRule={() => {
+            setDecayClaimMode(true)
+            setDecayTimelinePlaying(false)
+            if (decayTimelineT < 40) setDecayTimelineT(48)
+            setDecayClaimByRuleNonce((n) => n + 1)
+          }}
+          claimStats={decayClaimStats}
           onResetGraph={() => {
             setDecayClaims([])
+            setDecayShellClaims([])
             setDecayGraphReset((n) => n + 1)
           }}
           onLeaveApp={() => {
@@ -656,6 +778,8 @@ function App() {
           timelineT={decayTimelineT}
           timelinePlaying={decayTimelinePlaying}
           stageCounts={decayStageCounts}
+          wearStats={decayWearStats}
+          claimStats={decayClaimStats}
           era={decayMateriality.wear}
           hover={decayBuildingHover.info}
         />

@@ -1,0 +1,29 @@
+{
+  "stage": "B3",
+  "seed": 42,
+  "buildingCount": 3208,
+  "buildingCountOk": true,
+  "parkAreaPct": 7.0,
+  "parkAreaShare": 0.07002,
+  "parkAreaTarget": 0.07,
+  "parkShortfallPp": 0,
+  "industryCluster": {
+    "before": { "groups": 19, "avgSize": 24.3, "largest": 299, "plots": 462 },
+    "after": { "groups": 14, "avgSize": 34.0, "largest": 304, "plots": 476 },
+    "targetsMet": true
+  },
+  "parkCluster": {
+    "before": { "groups": 180, "avgSize": 1.5, "largest": 12, "plots": 270 },
+    "after": { "groups": 265, "avgSize": 1.55, "largest": 25, "plots": 412 }
+  },
+  "determinism": {
+    "seed42Hash": -735054851,
+    "rebuildMatch": true,
+    "method": "variationSeed 42 → 77 → 42; inventory+landUse FNV hash"
+  },
+  "screenshots": [
+    "stageb3-landuse-seed42.png",
+    "stageb3-landuse-seed99.png"
+  ],
+  "note": "Industry: stronger flat/road/rail score + belt smooth (grow, peel isolates, drop smallest components to <15 groups). Park: area quota 7% from empty only — central near-center block open plots first, then largest opens. No built→park."
+}

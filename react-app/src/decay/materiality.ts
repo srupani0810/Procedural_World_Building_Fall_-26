@@ -197,17 +197,20 @@ export function createDefaultMateriality(): MaterialityParams {
     wearRadius: 220,
     era: 0,
     compareMode: 'both',
-    grime: defaultSurface(0.7),
-    rainStreaks: defaultSurface(0.55),
-    rust: defaultSurface(0.6),
-    chalk: defaultSurface(0.65),
-    salt: defaultSurface(0.5),
-    moss: defaultSurface(0.45),
-    missingPanel: defaultGeoLayer(0.85, 0.9, 2),
-    debris: defaultGeoLayer(0.7, 0.8, 2.15),
-    tarp: defaultGeoLayer(0.65, 0.75, 2.25),
-    brokenPanes: defaultGeoLayer(0.7, 0.85, 2),
-    gutterDamage: defaultGeoLayer(0.55, 0.7, 2),
+    grime: defaultSurface(0.92),
+    // No black streak / tar look — rain streaks off for city timeline.
+    rainStreaks: { on: false, strength: 0 },
+    rust: defaultSurface(0.85),
+    chalk: defaultSurface(0.8),
+    salt: defaultSurface(0.55),
+    // No plants / moss / vegetation.
+    moss: { on: false, strength: 0 },
+    missingPanel: defaultGeoLayer(0.85, 0.85, 2.5),
+    debris: defaultGeoLayer(0.75, 0.7, 3.0),
+    // No black tarps.
+    tarp: { on: false, strength: 0, cap: 0, startWear: 3 },
+    brokenPanes: defaultGeoLayer(0.75, 0.85, 2.5),
+    gutterDamage: defaultGeoLayer(0.5, 0.65, 2.5),
   }
 }
 

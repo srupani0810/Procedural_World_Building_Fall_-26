@@ -62,10 +62,15 @@ export type DecaySceneProps = {
   onBuildingHover: (info: BuildingHoverInfo | null, sx: number, sy: number) => void
   onAppendLog: (lines: string[]) => void
   onStageCensus: (counts: StageCounts) => void
+  onWearStats?: (stats: import('./timeline.ts').WearStats) => void
   onStageSeries: (series: { t: number; counts: StageCounts }[]) => void
   claims?: PlayerClaim[]
   claimEnabled?: boolean
   onClaim?: (plotId: number) => void
+  shellClaims?: import('./reuse.ts').ShellClaim[]
+  claimMode?: boolean
+  onShellClaimCommit?: (claim: import('./reuse.ts').ShellClaim) => void
+  claimByRuleNonce?: number
   onFormCensus?: (census: BuildingFormCensus) => void
   /** Jump In first-person walk. */
   jumpIn?: boolean
@@ -98,10 +103,15 @@ export default function DecayScene({
   onBuildingHover,
   onAppendLog,
   onStageCensus,
+  onWearStats,
   onStageSeries,
   claims = [],
   claimEnabled = false,
   onClaim,
+  shellClaims = [],
+  claimMode = false,
+  onShellClaimCommit,
+  claimByRuleNonce = 0,
   onFormCensus,
   jumpIn = false,
   onExitJumpIn,
@@ -169,10 +179,15 @@ export default function DecayScene({
         onBuildingHover={onBuildingHover}
         onAppendLog={onAppendLog}
         onStageCensus={onStageCensus}
+        onWearStats={onWearStats}
         onStageSeries={onStageSeries}
         claims={claims}
         claimEnabled={claimEnabled && !jumpIn}
         onClaim={onClaim}
+        shellClaims={shellClaims}
+        claimMode={claimMode && !jumpIn}
+        onShellClaimCommit={onShellClaimCommit}
+        claimByRuleNonce={claimByRuleNonce}
         onFormCensus={onFormCensus}
         jumpIn={jumpIn}
         onExitJumpIn={onExitJumpIn}

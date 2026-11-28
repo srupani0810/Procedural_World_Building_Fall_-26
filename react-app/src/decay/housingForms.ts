@@ -10,7 +10,7 @@
 
 import type { BuildingInstance } from './buildings.ts'
 import { getBuildingType } from './buildingTypeTable.ts'
-import { storiesFromField } from './formHeight.ts'
+import { storiesFromFormFields } from './formHeight.ts'
 import type { PlotLandUse } from './landUse.ts'
 
 export type HousingKind = 'row' | 'walkup' | 'tenement'
@@ -39,6 +39,8 @@ export type HousingSite = {
   heightField: number
   distMain: number
   nearMain: boolean
+  /** Stage A centrality 0–1 (optional; rim fallback if missing). */
+  centrality?: number
 }
 
 export type HousingContext = {
@@ -49,6 +51,10 @@ export type HousingContext = {
   cornerById?: ReadonlyMap<number, boolean>
   /** Step 4 placement strength — row gaps close when > 0. */
   placementStrength?: number
+  /** Stage C height range slider (0–1). */
+  heightRange?: number
+  /** plotId → centrality 0–1. */
+  centralityById?: ReadonlyMap<number, number>
 }
 
 function clamp(v: number, a: number, b: number) {
@@ -90,10 +96,11 @@ export function assignHousingKinds(
   const tenementCap = Math.max(0, Math.round(n * HOUSING_TARGETS.tenement))
   const walkupCap = Math.max(0, Math.round(n * HOUSING_TARGETS.walkup))
 
+  // Stage C: tenements score industry proximity AND center + main roads.
   const tenementRanked = [...sites].sort((a, b) => {
-    const da = distToIndustry(a.x, a.z, ctx.industryPts)
-    const db = distToIndustry(b.x, b.z, ctx.industryPts)
-    if (da !== db) return da - db
+    const sa = tenementScore(a, ctx)
+    const sb = tenementScore(b, ctx)
+    if (sb !== sa) return sb - sa
     return a.plotId - b.plotId
   })
   const taken = new Set<number>()
@@ -135,10 +142,20 @@ export function assignHousingKinds(
   return { byId, counts, summary }
 }
 
+/** Higher = better tenement (worker housing near industry + center + main). */
+function tenementScore(s: HousingSite, ctx: HousingContext): number {
+  const rim = rimOf(s.x, s.z, ctx.halfExtent)
+  const core = s.centrality ?? 1 - rim
+  const ind = distToIndustry(s.x, s.z, ctx.industryPts)
+  const indScore = clamp(1 - ind / 55, 0, 1) * 3.4
+  const main = s.nearMain ? 2.4 : Math.max(0, 1.3 - s.distMain / 26)
+  return indScore + core * 2.8 + main
+}
+
 /** Higher = better walk-up candidate (dense, core, main-road). */
 function walkupScore(s: HousingSite, halfExtent: number): number {
   const rim = rimOf(s.x, s.z, halfExtent)
-  const core = 1 - rim
+  const core = s.centrality ?? 1 - rim
   const main = s.nearMain ? 2.2 : Math.max(0, 1.2 - s.distMain / 28)
   const dense =
     s.heightField * 1.4 + Math.min(1.5, s.width / 10) + Math.min(1.2, s.area / 90)
@@ -179,6 +196,8 @@ function massRow(
   cornerPlot: boolean,
   halfExtent: number,
   placementStrength = 0,
+  heightRange = 0.55,
+  centrality = 0.5,
 ): BuildingInstance[] {
   const t = getBuildingType('row')
   const unitMin = t.size.unitMin ?? 2.15
@@ -197,10 +216,15 @@ function massRow(
   const depth = Math.max(t.size.minDepth, inst.depth * (1 - yardFrac))
   const frontShift = (inst.depth - depth) * shiftFrac
   void halfExtent
-  const stories = storiesFromField(
-    { min: t.size.storyMin, max: t.size.storyMax },
-    inst.heightField,
-  )
+  const stories = storiesFromFormFields('row', {
+    heightField: inst.heightField,
+    centrality,
+    heightRange,
+    plotId: inst.plotId,
+    width: unitW,
+    depth,
+    storyHeight: inst.storyHeight,
+  })
   const out: BuildingInstance[] = []
   for (let i = 0; i < n; i++) {
     const lx = -span * 0.5 + unitW * 0.5 + i * (unitW + gap)
@@ -234,19 +258,25 @@ function massWalkup(
   halfExtent: number,
   cornerPlot: boolean,
   placementStrength = 0,
+  heightRange = 0.55,
+  centrality = 0.5,
 ): BuildingInstance[] {
   void halfExtent
   const t = getBuildingType('walkup')
-  const stories = storiesFromField(
-    { min: t.size.storyMin, max: t.size.storyMax },
-    inst.heightField,
-  )
-  // Party-wall share: keep full width when placement is on.
   const width =
     placementStrength > 1e-6
       ? Math.max(t.size.minWidth, inst.width)
       : Math.max(t.size.minWidth, inst.width * t.size.widthMult)
   const depth = Math.max(t.size.minDepth, inst.depth * t.size.depthMult)
+  const stories = storiesFromFormFields('walkup', {
+    heightField: inst.heightField,
+    centrality,
+    heightRange,
+    plotId: inst.plotId,
+    width,
+    depth,
+    storyHeight: inst.storyHeight,
+  })
   const frontShift =
     placementStrength > 1e-6
       ? 0
@@ -274,18 +304,25 @@ function massTenement(
   rule: string,
   halfExtent: number,
   placementStrength = 0,
+  heightRange = 0.55,
+  centrality = 0.5,
 ): BuildingInstance[] {
   void halfExtent
   const t = getBuildingType('tenement')
-  const stories = storiesFromField(
-    { min: t.size.storyMin, max: t.size.storyMax },
-    inst.heightField,
-  )
   const width =
     placementStrength > 1e-6
       ? Math.max(t.size.minWidth, inst.width)
       : Math.max(t.size.minWidth, inst.width * t.size.widthMult)
   const depth = Math.max(t.size.minDepth, inst.depth * t.size.depthMult)
+  const stories = storiesFromFormFields('tenement', {
+    heightField: inst.heightField,
+    centrality,
+    heightRange,
+    plotId: inst.plotId,
+    width,
+    depth,
+    storyHeight: inst.storyHeight,
+  })
   const frontShift =
     placementStrength > 1e-6
       ? 0
@@ -314,7 +351,15 @@ export function massHousing(
 ): BuildingInstance[] {
   const corner = ctx.cornerById?.get(inst.plotId) ?? false
   const place = ctx.placementStrength ?? 0
-  if (kind === 'tenement') return massTenement(inst, lu.rule, ctx.halfExtent, place)
-  if (kind === 'walkup') return massWalkup(inst, lu.rule, ctx.halfExtent, corner, place)
-  return massRow(inst, lu.rule, corner, ctx.halfExtent, place)
+  const hr = ctx.heightRange ?? 0.55
+  const c =
+    ctx.centralityById?.get(inst.plotId) ??
+    1 - rimOf(inst.x, inst.z, ctx.halfExtent)
+  if (kind === 'tenement') {
+    return massTenement(inst, lu.rule, ctx.halfExtent, place, hr, c)
+  }
+  if (kind === 'walkup') {
+    return massWalkup(inst, lu.rule, ctx.halfExtent, corner, place, hr, c)
+  }
+  return massRow(inst, lu.rule, corner, ctx.halfExtent, place, hr, c)
 }

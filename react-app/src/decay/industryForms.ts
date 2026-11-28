@@ -13,7 +13,7 @@ import {
   getBuildingType,
   industryKindToFormId,
 } from './buildingTypeTable.ts'
-import { storiesFromField } from './formHeight.ts'
+import { storiesFromFormFields } from './formHeight.ts'
 import { INDUSTRY_BEFORE } from './industryPalette.ts'
 import {
   indEndWindows,
@@ -91,15 +91,19 @@ export function assignIndustryKinds(
     counts.rail += 1
   }
 
-  // Few heavy plants — ~12% of industry, capped 2–5.
+  // Stage C: factory / warehouse / heavy by plot size + flatness (steep low = flat).
   const heavyCap = clamp(Math.round(industry.length * 0.12), industry.length > 0 ? 1 : 0, 5)
+  const sizeFlatScore = (s: IndustrySite) => {
+    const flat = 1 / (1 + s.steep * 8)
+    return s.area * (0.55 + 0.45 * flat) + flat * 40
+  }
   const heavyRanked = [...industry].sort((a, b) => {
+    const sa = sizeFlatScore(a)
+    const sb = sizeFlatScore(b)
+    if (sb !== sa) return sb - sa
     const da = distToPts(a.x, a.z, ctx.housingPts)
     const db = distToPts(b.x, b.z, ctx.housingPts)
-    // Prefer far from housing, large, flatter (low steep).
-    if (Math.abs(db - da) > 0.5) return db - da
-    if (b.area !== a.area) return b.area - a.area
-    if (a.steep !== b.steep) return a.steep - b.steep
+    if (db !== da) return db - da
     return a.plotId - b.plotId
   })
   const heavyIds = new Set<number>()
@@ -111,23 +115,17 @@ export function assignIndustryKinds(
   }
 
   const rest = industry.filter((s) => !heavyIds.has(s.plotId))
-  // Warehouse first on main-road touch (closest mains ranked); factory = remainder.
-  // Cap warehouse so main-heavy industry still leaves factories.
-  const warehouseCap = Math.max(
-    0,
-    Math.round(rest.length * 0.45),
-  )
+  // Warehouse: mid-large flat plots (prefer main); factory = smaller / steeper remainder.
+  const warehouseCap = Math.max(0, Math.round(rest.length * 0.45))
   const warehouseRanked = [...rest].sort((a, b) => {
-    // Main-touch first, then closest to main.
-    if (a.nearMain !== b.nearMain) return a.nearMain ? -1 : 1
-    if (a.distMain !== b.distMain) return a.distMain - b.distMain
+    const sa = sizeFlatScore(a) + (a.nearMain ? 25 : 0)
+    const sb = sizeFlatScore(b) + (b.nearMain ? 25 : 0)
+    if (sb !== sa) return sb - sa
     return a.plotId - b.plotId
   })
   const warehouseIds = new Set<number>()
   for (let i = 0; i < warehouseCap && i < warehouseRanked.length; i++) {
     const s = warehouseRanked[i]!
-    // Prefer main-road; stop once ranked list leaves main-touch and we have some.
-    if (!s.nearMain && warehouseIds.size > 0) break
     byId.set(s.plotId, 'warehouse')
     counts.warehouse += 1
     warehouseIds.add(s.plotId)
@@ -139,8 +137,8 @@ export function assignIndustryKinds(
   }
 
   const summary = [
-    `[industry] heavy ${counts.heavy} (largest flat farthest from housing)`,
-    `warehouse ${counts.warehouse} (main-road plots)`,
+    `[industry] heavy ${counts.heavy} (largest + flattest)`,
+    `warehouse ${counts.warehouse} (mid-large flat)`,
     `factory ${counts.factory} (remainder)`,
     `rail ${counts.rail} (yard spine)`,
     `· n=${sites.length}`,
@@ -175,23 +173,39 @@ function cloneShell(
   }
 }
 
-function industryStories(kind: IndustryKind, heightField: number): number {
-  const t = getBuildingType(industryKindToFormId(kind))
-  return storiesFromField(
-    { min: t.size.storyMin, max: t.size.storyMax },
-    heightField,
-  )
+export type IndustryMassOpts = {
+  centrality?: number
+  heightRange?: number
 }
 
-/** Massing footprints for industry / rail — Height field → form range. */
+function industryStories(
+  kind: IndustryKind,
+  inst: BuildingInstance,
+  opts: IndustryMassOpts,
+  halfExtent: number,
+): number {
+  const formId = industryKindToFormId(kind)
+  const rim = Math.min(1, Math.hypot(inst.x, inst.z) / Math.max(1, halfExtent))
+  return storiesFromFormFields(formId, {
+    heightField: inst.heightField,
+    centrality: opts.centrality ?? Math.max(0, 1 - rim),
+    heightRange: opts.heightRange ?? 0.55,
+    plotId: inst.plotId,
+    width: inst.width,
+    depth: inst.depth,
+    storyHeight: inst.storyHeight,
+  })
+}
+
+/** Massing footprints for industry / rail — centrality × Height field. */
 export function massIndustry(
   inst: BuildingInstance,
   rule: string,
   kind: IndustryKind,
   halfExtent: number,
+  opts: IndustryMassOpts = {},
 ): BuildingInstance[] {
-  void halfExtent
-  const stories = industryStories(kind, inst.heightField)
+  const stories = industryStories(kind, inst, opts, halfExtent)
   const t = getBuildingType(industryKindToFormId(kind))
 
   if (kind === 'rail') {

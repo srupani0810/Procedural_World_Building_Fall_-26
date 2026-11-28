@@ -50,10 +50,21 @@ import {
 } from './landUse.ts'
 import {
   createBuildingWearMaterial,
+  createLabBuildingWearMaterial,
   resolveMatId,
   seedFromPlot,
   syncWearUniforms,
 } from './buildingWearMaterial.ts'
+import { LifeLayer } from './LifeLayer.tsx'
+import {
+  addBandUse,
+  claimBandAttrs,
+  formatReuseTooltip,
+  pickClaimsByRule,
+  shellFormOf,
+  type ShellClaim,
+} from './reuse.ts'
+import { WearGeoOverlay } from './WearGeoOverlay.tsx'
 import {
   fieldArray,
   heatmapColor,
@@ -64,8 +75,6 @@ import {
 import type { HeightFn } from './directionField.ts'
 import {
   exposedFailSide,
-  geoLayerAmount,
-  wearForBuilding,
   type MaterialityParams,
 } from './materiality.ts'
 import type { MorphPlot } from './morphology.ts'
@@ -79,19 +88,20 @@ import {
   buildVacateProfiles,
   countStages,
   formatStageLog,
+  isReclaimedOccupied,
   profileMap,
   sampleStageSeries,
   stageAtTime,
   stageIndex,
+  wearStatsFor,
   type AbsenceClockParams,
   type LotStage,
   type StageCounts,
+  type WearStats,
 } from './timeline.ts'
 
 const HOVER_MS = 70
 const MAX_FOUNDATION_POOL = 12000
-const MAX_DEBRIS = 8000
-const MAX_TARP = 4000
 const HEAT_RES = 96
 
 function kindOf(params: BuildingParams): FieldKind {
@@ -158,32 +168,6 @@ function buildHeatGeometry(
   return geo
 }
 
-/** Local offset of a face center (unit box), failSide 0..3. */
-function failFaceLocal(side: number): { x: number; y: number; z: number; yaw: number } {
-  if (side === 1) return { x: 0.5, y: 0, z: 0, yaw: Math.PI / 2 }
-  if (side === 2) return { x: 0, y: 0, z: 0.5, yaw: 0 }
-  if (side === 3) return { x: -0.5, y: 0, z: 0, yaw: -Math.PI / 2 }
-  return { x: 0, y: 0, z: -0.5, yaw: Math.PI }
-}
-
-function worldFromLocal(
-  b: BuildingInstance,
-  lx: number,
-  ly: number,
-  lz: number,
-): { x: number; y: number; z: number } {
-  const h = b.stories * b.storyHeight
-  const cos = Math.cos(b.yaw)
-  const sin = Math.sin(b.yaw)
-  const wx = lx * b.width
-  const wz = lz * b.depth
-  return {
-    x: b.x + wx * cos - wz * sin,
-    y: b.floorY + (ly + 0.5) * h,
-    z: b.z + wx * sin + wz * cos,
-  }
-}
-
 export function BuildingLayer({
   plots,
   heightAt,
@@ -201,15 +185,21 @@ export function BuildingLayer({
   onAppendLog,
   onStageCensus,
   onStageSeries,
+  onWearStats,
   claims = [],
   claimEnabled = false,
   onClaim,
+  shellClaims = [],
+  claimMode = false,
+  onShellClaimCommit,
+  claimByRuleNonce = 0,
   landUseById,
   graph,
   onFormCensus,
   rowMeshRevision = 0,
   variationSeed = 42,
   plotFrontage = 8,
+  cityFieldsById,
 }: {
   plots: MorphPlot[]
   heightAt: HeightFn
@@ -227,11 +217,20 @@ export function BuildingLayer({
   onAppendLog: (lines: string[]) => void
   onStageCensus: (counts: StageCounts) => void
   onStageSeries: (series: { t: number; counts: StageCounts }[]) => void
-  /** Phase 2 player claims (open plots only). */
+  onWearStats?: (stats: WearStats) => void
+  /** Phase 2 open-lot claims (empty plots). */
   claims?: PlayerClaim[]
   /** When true, click empty open lot to claim; hover shows claimable. */
   claimEnabled?: boolean
   onClaim?: (plotId: number) => void
+  /** Phase 2 shell reuse claims (abandoned / reclaimed). */
+  shellClaims?: ShellClaim[]
+  /** Claim mode: click abandoned/reclaimed shell to claim or stack. */
+  claimMode?: boolean
+  /** Commit a new or stacked shell claim (App merges into state). */
+  onShellClaimCommit?: (claim: ShellClaim) => void
+  /** Bump to run seeded Claim-by-rule. */
+  claimByRuleNonce?: number
   landUseById?: ReadonlyMap<number, PlotLandUse>
   graph?: RoadGraph
   onFormCensus?: (census: BuildingFormCensus) => void
@@ -241,11 +240,11 @@ export function BuildingLayer({
   variationSeed?: number
   /** Plot frontage — short dead-end threshold. */
   plotFrontage?: number
+  /** Stage A centrality map — Stage C height / form pick. */
+  cityFieldsById?: ReadonlyMap<number, import('./cityFields.ts').PlotCityFields>
 }) {
   const buildingMesh = useRef<InstancedMesh>(null)
   const foundationMesh = useRef<InstancedMesh>(null)
-  const debrisMesh = useRef<InstancedMesh>(null)
-  const tarpMesh = useRef<InstancedMesh>(null)
   const dummy = useMemo(() => new Object3D(), [])
   const { camera, gl } = useThree()
   const controls = useThree((s) => s.controls) as { enabled?: boolean } | undefined
@@ -259,17 +258,31 @@ export function BuildingLayer({
   const wearBundle = useMemo(() => createBuildingWearMaterial(materiality), [])
   const wearUniforms = wearBundle.uniforms
   const wearMaterial = wearBundle.material
+  const partsWearBundle = useMemo(() => createLabBuildingWearMaterial(materiality), [])
+  const partsWearUniforms = partsWearBundle.uniforms
+  const partsWearMaterial = partsWearBundle.material
 
   useEffect(() => {
     syncWearUniforms(wearUniforms, materiality, tintMode)
+    syncWearUniforms(partsWearUniforms, materiality, tintMode)
+    partsWearUniforms.uUseVertexBase.value = 1
     wearMaterial.needsUpdate = true
-  }, [materiality, wearUniforms, wearMaterial, tintMode])
+    partsWearMaterial.needsUpdate = true
+  }, [
+    materiality,
+    wearUniforms,
+    wearMaterial,
+    partsWearUniforms,
+    partsWearMaterial,
+    tintMode,
+  ])
 
   useEffect(
     () => () => {
       wearMaterial.dispose()
+      partsWearMaterial.dispose()
     },
-    [wearMaterial],
+    [wearMaterial, partsWearMaterial],
   )
 
   const claimById = useMemo(() => {
@@ -277,6 +290,21 @@ export function BuildingLayer({
     for (const c of claims) m.set(c.plotId, c)
     return m
   }, [claims])
+  const shellClaimById = useMemo(() => {
+    const m = new Map<number, ShellClaim>()
+    for (const c of shellClaims) m.set(c.plotId, c)
+    return m
+  }, [shellClaims])
+  const shellClaimByIdRef = useRef(shellClaimById)
+  shellClaimByIdRef.current = shellClaimById
+  const claimModeRef = useRef(claimMode)
+  claimModeRef.current = claimMode
+  const onShellClaimCommitRef = useRef(onShellClaimCommit)
+  onShellClaimCommitRef.current = onShellClaimCommit
+  const cityFieldsRef = useRef(cityFieldsById)
+  cityFieldsRef.current = cityFieldsById
+  const halfExtentRef = useRef(halfExtent)
+  halfExtentRef.current = halfExtent
 
   const seedBuild = useMemo(
     () =>
@@ -290,6 +318,11 @@ export function BuildingLayer({
           halfExtent,
           graph,
           variationSeed,
+          {
+            cityFieldsById,
+            heightRange: view.heightRange ?? 0.55,
+            towerCount: view.towerCount ?? 4,
+          },
         )
         ;(
           window as unknown as { __decayPlacementAudit?: unknown }
@@ -306,6 +339,99 @@ export function BuildingLayer({
             plotFrontage,
             plots,
           )
+        }
+        // Stage B add-only inventory: one primary shell per plot + form label.
+        const shells = built.instances.filter(
+          (b) => b.part !== 'accent' && b.part !== 'unit',
+        )
+        const items = shells.map((b) => {
+          let form = 'unknown'
+          if (b.housingKind) form = b.housingKind
+          else if (b.industryKind) {
+            form =
+              b.industryKind === 'heavy'
+                ? 'heavyPlant'
+                : b.industryKind === 'rail'
+                  ? 'railYard'
+                  : b.industryKind
+          } else if (b.commerceKind) form = b.commerceKind
+          else if (b.landUse === 'civic') form = 'civic'
+          else if (b.landUse) form = b.landUse
+          return {
+            plotId: b.plotId,
+            form,
+            landUse: b.landUse ?? null,
+            stories: b.stories,
+          }
+        })
+        items.sort((a, b) => a.plotId - b.plotId)
+        const storyHist: Record<string, number> = {}
+        for (const it of items) {
+          const s = Math.max(1, Math.round(it.stories))
+          const k = String(s)
+          storyHist[k] = (storyHist[k] ?? 0) + 1
+        }
+        const accentLeak = built.instances.filter(
+          (b) =>
+            b.part === 'accent' &&
+            (b.housingKind != null ||
+              b.commerceKind != null ||
+              b.industryKind != null),
+        ).length
+        const capByForm: Record<
+          string,
+          { n: number; lowered: number; sumDrop: number; avgDrop: number }
+        > = {}
+        for (const e of built.heightCapAudit) {
+          const row = (capByForm[e.formId] ??= {
+            n: 0,
+            lowered: 0,
+            sumDrop: 0,
+            avgDrop: 0,
+          })
+          row.n += 1
+          if (e.loweredBy > 0) {
+            row.lowered += 1
+            row.sumDrop += e.loweredBy
+          }
+        }
+        for (const row of Object.values(capByForm)) {
+          row.avgDrop =
+            row.lowered > 0
+              ? Math.round((row.sumDrop / row.lowered) * 100) / 100
+              : 0
+        }
+        const downtown = shells
+          .filter(
+            (b) =>
+              b.commerceKind === 'downtownBlock' ||
+              b.commerceKind === 'officeTower',
+          )
+          .map((b) => ({
+            plotId: b.plotId,
+            form: b.commerceKind,
+            stories: b.stories,
+            width: Math.round(b.width * 100) / 100,
+            depth: Math.round(b.depth * 100) / 100,
+            narrow: Math.round(Math.min(b.width, b.depth) * 100) / 100,
+            x: Math.round(b.x * 10) / 10,
+            z: Math.round(b.z * 10) / 10,
+          }))
+          .sort((a, b) => a.plotId - b.plotId)
+        const tooSmall = built.tooSmallPlots
+        ;(
+          window as unknown as { __decayBuildingInventory?: unknown }
+        ).__decayBuildingInventory = {
+          count: items.length,
+          items,
+          seed: variationSeed,
+          storyHist,
+          accentLeak,
+          accentCount: built.instances.filter((b) => b.part === 'accent')
+            .length,
+          capByForm,
+          downtown,
+          tooSmall,
         }
         return built
       }),
@@ -330,6 +456,9 @@ export function BuildingLayer({
       buildings.terraceStep,
       buildings.steepShrink,
       buildings.placementVariation,
+      cityFieldsById,
+      view.heightRange,
+      view.towerCount,
     ],
   )
   const seedInstances = seedBuild.instances
@@ -372,6 +501,61 @@ export function BuildingLayer({
         : [...seedInstances, ...claimedInstances],
     [seedInstances, claimedInstances],
   )
+  const instancesRefForClaim = useRef(instances)
+  instancesRefForClaim.current = instances
+
+  // Claim by rule — seeded center + main-road favor among abandoned/reclaimed.
+  useEffect(() => {
+    if (!claimByRuleNonce || !onShellClaimCommit) return
+    const shells = instances.filter(
+      (b) => b.part !== 'accent' && b.part !== 'unit',
+    )
+    const candidates: {
+      plotId: number
+      form: ReturnType<typeof shellFormOf>
+      x: number
+      z: number
+      centrality: number
+      roadAccess: number
+    }[] = []
+    const seen = new Set<number>()
+    for (const b of shells) {
+      if (seen.has(b.plotId)) continue
+      seen.add(b.plotId)
+      if (shellClaimById.has(b.plotId)) continue
+      const st = stageAtTime(b.plotId, timelineT, vacateById, absenceClock)
+      if (st.stage !== 'abandoned' && st.stage !== 'reclaimed') continue
+      const cf = cityFieldsById?.get(b.plotId)
+      candidates.push({
+        plotId: b.plotId,
+        form: shellFormOf(b),
+        x: b.x,
+        z: b.z,
+        centrality: cf?.centrality ?? 0.4,
+        roadAccess: cf?.roadAccess ?? 0.4,
+      })
+    }
+    const picks = pickClaimsByRule(candidates, halfExtent, 48)
+    const byPlot = new Map(shells.map((b) => [b.plotId, b]))
+    for (const plotId of picks) {
+      const b = byPlot.get(plotId)
+      if (!b) continue
+      const form = shellFormOf(b)
+      const fields = cityFieldsById?.get(plotId)
+      const band = addBandUse(form, [], fields, b.sizeField)
+      if (!band) continue
+      onShellClaimCommit({
+        plotId,
+        form,
+        bands: [band],
+        claimTime: timelineT,
+      })
+    }
+    onAppendLog([
+      `[claim] by-rule · ${picks.length} shells · t=${timelineT.toFixed(1)}s`,
+    ])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claimByRuleNonce])
 
   // Seed vacate ranks stay frozen when claims are added — Phase 1 end state unchanged.
   const seedVacateProfiles = useMemo(
@@ -409,6 +593,7 @@ export function BuildingLayer({
     // Chart history is seed-only so Phase 2 claims do not rewrite the intro series.
     onStageSeries(sampleStageSeries(seedShells, profileMap(seedVacateProfiles), absenceClock))
     onStageCensus(countStages(censusInstances, timelineT, vacateById, absenceClock))
+    onWearStats?.(wearStatsFor(censusInstances, timelineT, vacateById, absenceClock))
   }, [
     seedShells,
     seedVacateProfiles,
@@ -418,7 +603,34 @@ export function BuildingLayer({
     timelineT,
     onStageSeries,
     onStageCensus,
+    onWearStats,
   ])
+
+  const wearOf = useMemo(
+    () => (plotId: number) =>
+      stageAtTime(plotId, timelineT, vacateById, absenceClock).wear,
+    [timelineT, vacateById, absenceClock],
+  )
+  const stageOf = useMemo(
+    () => (plotId: number) =>
+      stageIndex(stageAtTime(plotId, timelineT, vacateById, absenceClock).stage),
+    [timelineT, vacateById, absenceClock],
+  )
+  const reclaimLitOf = useMemo(
+    () => (plotId: number) => {
+      if (shellClaimById.has(plotId)) return 1
+      const { wear } = stageAtTime(plotId, timelineT, vacateById, absenceClock)
+      return isReclaimedOccupied(plotId, wear) ? 1 : 0
+    },
+    [timelineT, vacateById, absenceClock, shellClaimById],
+  )
+  const claimBandsOf = useMemo(
+    () => (plotId: number) => claimBandAttrs(shellClaimById.get(plotId)),
+    [shellClaimById],
+  )
+  const wearRevision =
+    Math.round(timelineT * 10) +
+    shellClaims.reduce((n, c) => n + c.bands.length * 19, 0)
 
   const hoverIndex = useMemo(() => buildHoverIndex(instances), [instances])
   const hoverIndexRef = useRef(hoverIndex)
@@ -499,45 +711,22 @@ export function BuildingLayer({
 
   const buildingCap = Math.max(4, boxInstances.length || 4)
 
+  // City layout — matrices + static attrs. Not on timeline scrub.
   useLayoutEffect(() => {
     const mesh = buildingMesh.current
     const found = foundationMesh.current
-    const debris = debrisMesh.current
-    const tarp = tarpMesh.current
     if (!mesh || !found) return
 
     const n = boxInstances.length
     const matIds = new Float32Array(Math.max(n, 1))
-    const wears = new Float32Array(Math.max(n, 1))
     const fails = new Float32Array(Math.max(n, 1))
     const seeds = new Float32Array(Math.max(n, 1))
-    const stages = new Float32Array(Math.max(n, 1))
     const lands = new Float32Array(Math.max(n, 1))
-    const stageLogs: string[] = []
-    const prev = prevStagesRef.current
-    const nextPrev = new Map<number, LotStage>()
-
     let fi = 0
-    let di = 0
-    let ti = 0
-
-    // Stage flips still tracked for all shells (including row) via censusInstances.
-    for (const b of instances) {
-      if (b.part === 'accent' || b.part === 'unit') continue
-      const st = stageAtTime(b.plotId, timelineT, vacateById, absenceClock)
-      nextPrev.set(b.plotId, st.stage)
-      const was = prev.get(b.plotId)
-      if (was != null && was !== st.stage) {
-        stageLogs.push(formatStageLog(b.plotId, was, st.stage, st.rule, timelineT))
-      }
-    }
 
     for (let i = 0; i < n; i++) {
       const b = boxInstances[i]!
       const h = Math.max(0.2, b.stories * b.storyHeight)
-      const st = stageAtTime(b.plotId, timelineT, vacateById, absenceClock)
-      // Materiality wear scrub can still preview; timeline stage drives aStage tint.
-      const wear = Math.max(wearForBuilding(materiality, b.x, b.z), st.age > 0 ? stageIndex(st.stage) : 0)
       const fail = exposedFailSide(b.x, b.z, b.yaw)
       matIds[i] = resolveMatId(
         materiality,
@@ -547,10 +736,8 @@ export function BuildingLayer({
         b.z,
         halfExtent,
       )
-      wears[i] = wear
       fails[i] = fail
       seeds[i] = seedFromPlot(b.plotId)
-      stages[i] = stageIndex(st.stage)
       lands[i] = b.landUse != null ? landUseIndex(b.landUse) : 2
 
       dummy.position.set(b.x, b.floorY + h * 0.5, b.z)
@@ -568,78 +755,77 @@ export function BuildingLayer({
         found.setMatrixAt(fi, dummy.matrix)
         fi++
       }
-
-      // Geometry weathering — late (startWear ≥ 2), one side, capped (brief).
-      const debrisAmt = geoLayerAmount(materiality.debris, wear)
-      if (debrisAmt > 0 && debris) {
-        const scraps = Math.min(3, 1 + Math.floor(debrisAmt * 2))
-        const face = failFaceLocal(fail)
-        for (let s = 0; s < scraps && di < MAX_DEBRIS; s++) {
-          const along = (seedFromPlot(b.plotId * 17 + s) - 0.5) * 0.7
-          const lx = face.x * 0.55 + (fail === 1 || fail === 3 ? 0 : along)
-          const lz = face.z * 0.55 + (fail === 0 || fail === 2 ? 0 : along)
-          const w = worldFromLocal(b, lx, -0.48, lz)
-          const size =
-            0.25 + debrisAmt * 0.2 * (0.5 + seedFromPlot(b.plotId + s * 3))
-          dummy.position.set(w.x, b.floorY + size * 0.35, w.z)
-          dummy.rotation.set(0, b.yaw + face.yaw * 0.15, 0)
-          dummy.scale.set(size, size * 0.45, size * 0.7)
-          dummy.updateMatrix()
-          debris.setMatrixAt(di, dummy.matrix)
-          di++
-        }
-      }
-
-      const tarpAmt = geoLayerAmount(materiality.tarp, wear)
-      if (tarpAmt > 0.2 && tarp && ti < MAX_TARP) {
-        const face = failFaceLocal(fail)
-        const w = worldFromLocal(b, face.x * 0.52, 0.15, face.z * 0.52)
-        const tw = Math.min(b.width, b.depth) * (0.28 + tarpAmt * 0.08)
-        const th = 0.04
-        const td = tw * 0.7
-        dummy.position.set(w.x, w.y, w.z)
-        dummy.rotation.set(-0.35, b.yaw + face.yaw, 0.08)
-        dummy.scale.set(tw, th, td)
-        dummy.updateMatrix()
-        tarp.setMatrixAt(ti, dummy.matrix)
-        ti++
-      }
     }
 
     const geo = mesh.geometry
     geo.setAttribute('aMatId', new InstancedBufferAttribute(matIds, 1))
-    geo.setAttribute('aWear', new InstancedBufferAttribute(wears, 1))
     geo.setAttribute('aFailSide', new InstancedBufferAttribute(fails, 1))
     geo.setAttribute('aSeed', new InstancedBufferAttribute(seeds, 1))
-    geo.setAttribute('aStage', new InstancedBufferAttribute(stages, 1))
     geo.setAttribute('aLandUse', new InstancedBufferAttribute(lands, 1))
 
     mesh.count = n
     mesh.instanceMatrix.needsUpdate = true
     found.count = fi
     found.instanceMatrix.needsUpdate = true
-    if (debris) {
-      debris.count = di
-      debris.instanceMatrix.needsUpdate = true
-    }
-    if (tarp) {
-      tarp.count = ti
-      tarp.instanceMatrix.needsUpdate = true
-    }
-
-    prevStagesRef.current = nextPrev
-    if (stageLogs.length > 0) onAppendLogRef.current(stageLogs)
   }, [
-    instances,
     boxInstances,
     dummy,
     materiality,
     buildings.maxStories,
     halfExtent,
-    timelineT,
-    absenceClock,
-    vacateById,
   ])
+
+  // Wear attrs only — no mesh / city rebuild on scrub.
+  useLayoutEffect(() => {
+    const mesh = buildingMesh.current
+    if (!mesh) return
+
+    const n = boxInstances.length
+    const wears = new Float32Array(Math.max(n, 1))
+    const stages = new Float32Array(Math.max(n, 1))
+    const lit = new Float32Array(Math.max(n, 1))
+    const claimG = new Float32Array(Math.max(n, 1))
+    const claimM = new Float32Array(Math.max(n, 1))
+    const claimT = new Float32Array(Math.max(n, 1))
+    const stageLogs: string[] = []
+    const prev = prevStagesRef.current
+    const nextPrev = new Map<number, LotStage>()
+
+    for (const b of instances) {
+      if (b.part === 'accent' || b.part === 'unit') continue
+      const st = stageAtTime(b.plotId, timelineT, vacateById, absenceClock)
+      nextPrev.set(b.plotId, st.stage)
+      const was = prev.get(b.plotId)
+      if (was != null && was !== st.stage) {
+        stageLogs.push(formatStageLog(b.plotId, was, st.stage, st.rule, timelineT))
+      }
+    }
+
+    for (let i = 0; i < n; i++) {
+      const b = boxInstances[i]!
+      const st = stageAtTime(b.plotId, timelineT, vacateById, absenceClock)
+      const bands = claimBandAttrs(shellClaimById.get(b.plotId))
+      const isClaimed = bands.g + bands.m + bands.t > 0
+      wears[i] = isClaimed ? Math.min(st.wear, 1.35) : st.wear
+      stages[i] = stageIndex(st.stage)
+      lit[i] =
+        isClaimed || isReclaimedOccupied(b.plotId, st.wear) ? 1 : 0
+      claimG[i] = bands.g
+      claimM[i] = bands.m
+      claimT[i] = bands.t
+    }
+
+    const geo = mesh.geometry
+    geo.setAttribute('aWear', new InstancedBufferAttribute(wears, 1))
+    geo.setAttribute('aStage', new InstancedBufferAttribute(stages, 1))
+    geo.setAttribute('aReclaimLit', new InstancedBufferAttribute(lit, 1))
+    geo.setAttribute('aClaimG', new InstancedBufferAttribute(claimG, 1))
+    geo.setAttribute('aClaimM', new InstancedBufferAttribute(claimM, 1))
+    geo.setAttribute('aClaimT', new InstancedBufferAttribute(claimT, 1))
+
+    prevStagesRef.current = nextPrev
+    if (stageLogs.length > 0) onAppendLogRef.current(stageLogs)
+  }, [instances, boxInstances, timelineT, absenceClock, vacateById, shellClaimById])
 
   const heatGeo = useMemo(() => {
     if (!buildings.heatmap) return null
@@ -725,6 +911,44 @@ export function BuildingLayer({
       if (dist > CLICK_PX) return
       const w = worldHit(e.clientX, e.clientY)
       if (!w) return
+      if (claimModeRef.current && onShellClaimCommitRef.current) {
+        const info = lookupHover(hoverIndexRef.current, w.x, w.z)
+        if (info) {
+          const st = stageAtTime(
+            info.plotId,
+            timelineTRef.current,
+            vacateByIdRef.current,
+            clockRef.current,
+          )
+          const existing = shellClaimByIdRef.current.get(info.plotId)
+          if (existing || st.stage === 'abandoned' || st.stage === 'reclaimed') {
+            const shell = instancesRefForClaim.current.find(
+              (b) =>
+                b.plotId === info.plotId &&
+                b.part !== 'accent' &&
+                b.part !== 'unit',
+            )
+            if (shell) {
+              const form = shellFormOf(shell)
+              const fields = cityFieldsRef.current?.get(info.plotId)
+              const next = addBandUse(
+                form,
+                existing?.bands ?? [],
+                fields,
+                shell.sizeField,
+              )
+              if (!next) return
+              onShellClaimCommitRef.current({
+                plotId: info.plotId,
+                form,
+                bands: [...(existing?.bands ?? []), next],
+                claimTime: existing?.claimTime ?? timelineTRef.current,
+              })
+              return
+            }
+          }
+        }
+      }
       const plot = findClaimablePlot(plotsRef.current, w.x, w.z, claimByIdRef.current)
       if (plot) onClaimRef.current(plot.id)
     }
@@ -774,6 +998,14 @@ export function BuildingLayer({
       info.stage = st.stage
       info.age = st.age
       info.stageRule = st.rule
+      const sc = shellClaimByIdRef.current.get(info.plotId)
+      if (sc) info.reuseLabel = formatReuseTooltip(sc.form, sc.bands)
+      else if (
+        claimModeRef.current &&
+        (st.stage === 'abandoned' || st.stage === 'reclaimed')
+      ) {
+        info.reuseLabel = 'Claimable · adopt'
+      }
     } else if (claimEnabledRef.current) {
       const plot = findClaimablePlot(
         plotsRef.current,
@@ -801,16 +1033,49 @@ export function BuildingLayer({
         visible={view.showBuildings && showPartsKit}
         detailLevel={view.detailLevel ?? 'medium'}
         rowMeshRevision={rowMeshRevision}
+        wearMaterial={partsWearMaterial}
+        wearOf={wearOf}
+        stageOf={stageOf}
+        reclaimLitOf={reclaimLitOf}
+        claimBandsOf={claimBandsOf}
+        wearRevision={wearRevision}
       />
       <IndustryDetailLayer
         instances={instances}
         visible={view.showBuildings && showPartsKit}
+        wearMaterial={partsWearMaterial}
+        wearOf={wearOf}
+        stageOf={stageOf}
+        reclaimLitOf={reclaimLitOf}
+        claimBandsOf={claimBandsOf}
+        wearRevision={wearRevision}
       />
       <CommerceDetailLayer
         instances={instances}
         halfExtent={halfExtent}
         visible={view.showBuildings && showPartsKit}
         detailLevel={view.detailLevel ?? 'medium'}
+        wearMaterial={partsWearMaterial}
+        wearOf={wearOf}
+        stageOf={stageOf}
+        reclaimLitOf={reclaimLitOf}
+        claimBandsOf={claimBandsOf}
+        wearRevision={wearRevision}
+      />
+      <WearGeoOverlay
+        instances={instances}
+        timelineT={timelineT}
+        vacateById={vacateById}
+        absenceClock={absenceClock}
+        shellClaims={shellClaims}
+        visible={view.showBuildings}
+      />
+      <LifeLayer
+        instances={instances}
+        timelineT={timelineT}
+        vacateById={vacateById}
+        absenceClock={absenceClock}
+        visible={view.showBuildings}
       />
       <instancedMesh
         key={`b-${buildingCap}`}
@@ -831,28 +1096,6 @@ export function BuildingLayer({
       >
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial color="#5a5048" roughness={0.92} metalness={0.02} />
-      </instancedMesh>
-      <instancedMesh
-        key={`d-${buildingCap}`}
-        ref={debrisMesh}
-        args={[undefined, undefined, Math.max(4, Math.min(MAX_DEBRIS, buildingCap * 3))]}
-        frustumCulled={false}
-        raycast={() => null}
-        visible={materiality.debris.on}
-      >
-        <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#4a4038" roughness={0.95} metalness={0.02} />
-      </instancedMesh>
-      <instancedMesh
-        key={`t-${buildingCap}`}
-        ref={tarpMesh}
-        args={[undefined, undefined, Math.max(4, Math.min(MAX_TARP, buildingCap))]}
-        frustumCulled={false}
-        raycast={() => null}
-        visible={materiality.tarp.on}
-      >
-        <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#3a4838" roughness={0.9} metalness={0.05} />
       </instancedMesh>
       {heatGeo ? (
         <mesh geometry={heatGeo} raycast={() => null} renderOrder={2}>

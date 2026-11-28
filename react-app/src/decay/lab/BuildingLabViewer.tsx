@@ -18,8 +18,16 @@ import {
   Vector3,
 } from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
-import type { BuildingTypeParams } from '../buildingTypeTable.ts'
+import type { BuildingFormId, BuildingTypeParams } from '../buildingTypeTable.ts'
+import {
+  commerceGeometryCached,
+  commerceVariantFromInstance,
+} from '../commerceForms.ts'
 import { DebugPerfProbe } from '../debug/DebugPerfProbe.tsx'
+import {
+  officeTowerGeometryCached,
+  officeTowerVariantFromSeed,
+} from '../officeTowerForm.ts'
 import { buildLabRowHouseGeometry } from '../rowHouseForm.ts'
 import {
   labBuildParams,
@@ -31,6 +39,7 @@ import {
 type Props = {
   draft: BuildingTypeParams
   preview: LabPreview
+  formId?: BuildingFormId
   plotFrontage: number
   plotDepth: number
   storyHeight: number
@@ -107,6 +116,56 @@ function LabHouseMesh({
   )
   useEffect(() => () => mat.dispose(), [mat])
 
+  return (
+    <mesh
+      geometry={geo}
+      material={mat}
+      scale={[width, storyHeight, depth]}
+      castShadow
+      receiveShadow
+    />
+  )
+}
+
+function LabCommerceMesh({
+  formId,
+  preview,
+  width,
+  depth,
+  storyHeight,
+}: {
+  formId: 'officeTower' | 'downtownBlock'
+  preview: LabPreview
+  width: number
+  depth: number
+  storyHeight: number
+}) {
+  const stories = Math.max(2, preview.stories)
+  const geo = useMemo(() => {
+    if (formId === 'officeTower') {
+      const v = officeTowerVariantFromSeed(17, Math.max(8, stories))
+      return officeTowerGeometryCached(v, 'near')
+    }
+    const v = commerceVariantFromInstance(
+      17,
+      'downtownBlock',
+      Math.max(4, stories),
+      0.2,
+      0.7,
+    )
+    return commerceGeometryCached(v, 'near')
+  }, [formId, stories])
+  const mat = useMemo(
+    () =>
+      new MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.72,
+        metalness: 0.02,
+        side: DoubleSide,
+      }),
+    [],
+  )
+  useEffect(() => () => mat.dispose(), [mat])
   return (
     <mesh
       geometry={geo}
@@ -299,13 +358,23 @@ function LabScene(props: Props) {
       </mesh>
 
       <Turntable enabled={props.turntable} zCenter={zCenter}>
-        <LabHouseMesh
-          draft={props.draft}
-          preview={props.preview}
-          width={mass.width}
-          depth={mass.depth}
-          storyHeight={props.storyHeight}
-        />
+        {props.formId === 'officeTower' || props.formId === 'downtownBlock' ? (
+          <LabCommerceMesh
+            formId={props.formId}
+            preview={props.preview}
+            width={mass.width}
+            depth={mass.depth}
+            storyHeight={props.storyHeight}
+          />
+        ) : (
+          <LabHouseMesh
+            draft={props.draft}
+            preview={props.preview}
+            width={mass.width}
+            depth={mass.depth}
+            storyHeight={props.storyHeight}
+          />
+        )}
       </Turntable>
 
       <ScalePerson

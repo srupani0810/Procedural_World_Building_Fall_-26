@@ -56,12 +56,20 @@ attribute float aFailSide;
 attribute float aSeed;
 attribute float aStage;
 attribute float aLandUse;
+attribute float aReclaimLit;
+attribute float aClaimG;
+attribute float aClaimM;
+attribute float aClaimT;
 varying float vMatId;
 varying float vWear;
 varying float vFailSide;
 varying float vSeed;
 varying float vStage;
 varying float vLandUse;
+varying float vReclaimLit;
+varying float vClaimG;
+varying float vClaimM;
+varying float vClaimT;
 varying vec3 vLocal;
 varying vec3 vWorld;
 `
@@ -74,6 +82,10 @@ vFailSide = aFailSide;
 vSeed = aSeed;
 vStage = aStage;
 vLandUse = aLandUse;
+vReclaimLit = aReclaimLit;
+vClaimG = aClaimG;
+vClaimM = aClaimM;
+vClaimT = aClaimT;
 vLocal = position;
 #ifdef USE_INSTANCING
   vec4 decayWorld = instanceMatrix * vec4(transformed, 1.0);
@@ -91,6 +103,10 @@ varying float vFailSide;
 varying float vSeed;
 varying float vStage;
 varying float vLandUse;
+varying float vReclaimLit;
+varying float vClaimG;
+varying float vClaimM;
+varying float vClaimT;
 varying vec3 vLocal;
 varying vec3 vWorld;
 uniform vec4 uWearLayers;
@@ -140,13 +156,14 @@ float wear = clamp(vWear, 0.0, 3.0);
 float settled = smoothstep(0.15, 1.0, wear);
 float abandoned = smoothstep(0.95, 2.05, wear);
 float reclaim = smoothstep(2.1, 2.95, wear);
+float isIndustry = 1.0 - step(0.5, vLandUse);
 
 float grimeS = uWearLayers.x;
-float rainS = uWearLayers.y;
+float rainS = 0.0; // no black streaks
 float rustS = uWearLayers.z;
 float chalkS = uWearLayers.w;
 float saltS = uWearLayers2.x;
-float mossS = uWearLayers2.y;
+float mossS = 0.0; // no plants / moss / vegetation
 float panelAmt = uWearLayers2.z;
 float panesAmt = uWearLayers2.w;
 float panelStart = uGeoGate.x;
@@ -197,22 +214,25 @@ col = mix(col, col * 0.92, isClap * smoothstep(0.42, 0.48, clapLine) * 0.22);
 float blotch = decayValueNoise(vWorld.xz * 0.35 + vSeed * 3.1);
 float blotch2 = decayValueNoise(vWorld.xz * 0.9 + vSeed * 7.7);
 
-// Texture weathering response (shader mix gains — table strengths unchanged).
-// Wear 3 must read clearly darker / stained / rusted / mossed on the Lab house.
-float texGain = 1.85;
-float labBoost = 0.15 * step(0.5, uUseVertexBase);
+// Texture weathering — city-scale readable Before→After (0s vs 48s).
+float texGain = 2.35;
+float labBoost = 0.2 * step(0.5, uUseVertexBase);
+// Floor-band claim tint class (0 none · 1 amber · 2 cool · 3 orange).
+float bandTint = relY < 0.34 ? vClaimG : (relY < 0.67 ? vClaimM : vClaimT);
+float bandClaimed = step(0.5, bandTint);
+float anyClaimed = step(0.5, max(vClaimG, max(vClaimM, vClaimT)));
 
 // —— Paint loss / chalking (settled+) ——
 vec3 chalkCol = mix(col, vec3(0.78, 0.72, 0.66), 0.82);
 float chalkMask = face * (0.3 + 0.6 * blotch) * (1.0 - isMetal * 0.45);
-col = mix(col, chalkCol, clamp(settled * chalkS * chalkMask * (1.15 + labBoost) * texGain, 0.0, 0.96));
+col = mix(col, chalkCol, clamp(settled * chalkS * chalkMask * (1.25 + labBoost) * texGain, 0.0, 0.96));
 
-// —— Grime at base + under roof edges ——
-float baseGrime = (1.0 - smoothstep(0.0, 0.32, relY));
-float roofGrime = smoothstep(0.75, 0.98, relY);
-float grimeMask = max(baseGrime, roofGrime * 0.9) * (0.55 + 0.45 * blotch2);
-vec3 grimeCol = col * vec3(0.36, 0.34, 0.30);
-col = mix(col, grimeCol, clamp(settled * grimeS * grimeMask * (1.1 + labBoost) * texGain, 0.0, 0.95));
+// —— Grime at base + under roof edges (strong at city scale) ——
+float baseGrime = (1.0 - smoothstep(0.0, 0.42, relY));
+float roofGrime = smoothstep(0.7, 0.98, relY);
+float grimeMask = max(baseGrime, roofGrime * 0.95) * (0.5 + 0.5 * blotch2);
+vec3 grimeCol = col * vec3(0.28, 0.26, 0.22);
+col = mix(col, grimeCol, clamp(settled * grimeS * grimeMask * (1.45 + labBoost) * texGain, 0.0, 0.97));
 
 // —— Vertical rain streaks (process, not speckles) ——
 float streakId = floor((vWorld.x * cos(vSeed) + vWorld.z * sin(vSeed)) * 1.8 + vSeed * 11.0);
@@ -223,15 +243,33 @@ float streak = step(0.55, streakChance)
 vec3 streakCol = col * vec3(0.44, 0.40, 0.36);
 col = mix(col, streakCol, clamp(abandoned * rainS * streak * (1.0 + labBoost) * texGain, 0.0, 0.92));
 
-// —— Rust (metal heavy; Lab brick/clap faces get edge + light face bleed) ——
+// —— Before → After desaturation / cooling (reads from high camera) ——
+float afterAmt = smoothstep(0.15, 2.35, wear);
+col = mix(col, col * vec3(0.52, 0.46, 0.40), afterAmt * 0.82);
+float grey = dot(col, vec3(0.299, 0.587, 0.114));
+col = mix(col, vec3(grey * 0.92), afterAmt * 0.48);
+col = mix(col, col * vec3(0.78, 0.74, 0.68), afterAmt * face * 0.35);
+
+// —— Darker windows on unclaimed bands (large cells = high-camera dots) ——
+float winAlong = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
+float winCell = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong * 1.55 + vSeed) - 0.5));
+float winBand = smoothstep(0.12, 0.28, relY) * (1.0 - smoothstep(0.72, 0.92, relY));
+float winMask = face * winBand * winCell;
+vec3 winDark = col * vec3(0.1, 0.11, 0.13);
+float winDarkAmt = smoothstep(0.7, 1.9, wear) * (1.0 - bandClaimed);
+col = mix(col, winDark, clamp(winDarkAmt * winMask * 0.95, 0.0, 0.95));
+
+// —— Rust (industry + metal heavy) ——
 vec3 rustCol = vec3(0.52, 0.22, 0.08);
 float rustFace = step(0.5, uUseVertexBase) * face * (0.2 + 0.35 * blotch);
 float rustMask = max(edge, max(isMetal * (0.45 + 0.5 * blotch), rustFace));
+rustMask = max(rustMask, isIndustry * face * (0.4 + 0.45 * blotch));
 float drip = step(0.78, decayHash21(vec2(streakId, vSeed + 2.3)))
   * smoothstep(0.95, 0.25, relY)
   * max(edge, max(isMetal * 0.55, rustFace * 0.7));
-col = mix(col, rustCol, clamp(abandoned * rustS * rustMask * (0.65 + 0.4 * blotch) * texGain, 0.0, 0.96));
-col = mix(col, rustCol * 0.88, clamp(abandoned * rustS * drip * 0.9 * texGain, 0.0, 0.9));
+float rustGain = (0.75 + 0.5 * isIndustry) * texGain;
+col = mix(col, rustCol, clamp(abandoned * rustS * rustMask * (0.7 + 0.4 * blotch) * rustGain, 0.0, 0.97));
+col = mix(col, rustCol * 0.88, clamp(abandoned * rustS * drip * 0.8 * rustGain, 0.0, 0.88));
 
 // —— Salt stains (brick; Lab also on faces) ——
 float saltPatch = smoothstep(0.42, 0.85, blotch2) * face;
@@ -239,30 +277,50 @@ vec3 saltCol = mix(col, vec3(0.74, 0.72, 0.68), 0.78);
 float saltBrick = max(isBrick, step(0.5, uUseVertexBase) * face);
 col = mix(col, saltCol, clamp(abandoned * saltS * saltBrick * saltPatch * (0.95 + labBoost) * texGain, 0.0, 0.92));
 
-// —— Moss / weeds from base (weakest table strength → stronger shader mix) ——
-float mossBand = (1.0 - smoothstep(0.0, 0.28, relY)) * (0.5 + 0.5 * blotch);
-vec3 mossCol = vec3(0.18, 0.30, 0.12);
-col = mix(col, mix(col, mossCol, 0.9), clamp(reclaim * mossS * mossBand * (1.25 + labBoost) * texGain, 0.0, 0.97));
+// Soft darkening into reclaim — mass stays readable (no moss). Unclaimed bands only.
+col = mix(col, col * vec3(0.5, 0.48, 0.44), reclaim * face * 0.7 * (1.0 - bandClaimed));
+col = mix(col, col, mossS * 0.0);
 
-// Soft darkening into reclaim — mass stays readable.
-col = mix(col, col * vec3(0.62, 0.60, 0.56), reclaim * face * 0.55);
+// —— Sparse reoccupied lit (non-player) ——
+float litGate = step(0.5, vReclaimLit) * reclaim * (1.0 - anyClaimed);
+vec3 warmWin = vec3(1.0, 0.72, 0.28);
+float litWinMask = face * winBand * winCell;
+col = mix(col, mix(col, warmWin, 0.9), litGate * litWinMask);
 
-// —— Missing wall panel (shaded void, not vertex dissolve). Late + capped. ——
-float along = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
+// —— Claim-and-adopt (shader only): clean band + tinted warm windows ——
+vec3 cleanCol = mix(col, vec3(0.82, 0.78, 0.7), 0.78);
+col = mix(col, cleanCol, bandClaimed * (0.62 + 0.28 * face));
+// Per-use window tint: 1 amber housing · 2 cool workshop · 3 orange market.
+vec3 adoptWin = vec3(1.0, 0.78, 0.35);
+adoptWin = mix(adoptWin, vec3(0.82, 0.9, 1.0), step(1.5, bandTint) * (1.0 - step(2.5, bandTint)));
+adoptWin = mix(adoptWin, vec3(1.0, 0.55, 0.18), step(2.5, bandTint));
+col = mix(col, mix(col, adoptWin, 0.95), bandClaimed * litWinMask);
+
+// —— Lit open door on ground when ground band claimed ——
+float doorMask = face * (1.0 - step(0.5, abs(winAlong - (vSeed - 0.5) * 0.3)))
+  * smoothstep(0.0, 0.05, relY) * (1.0 - smoothstep(0.28, 0.36, relY))
+  * step(0.42, 1.0 - abs(side - 0.0)); // street-ish front cue via fail-independent face
+doorMask = face * smoothstep(0.0, 0.06, relY) * (1.0 - smoothstep(0.3, 0.4, relY))
+  * (1.0 - smoothstep(0.08, 0.22, abs(winAlong - (vSeed - 0.5) * 0.25)));
+vec3 doorLit = vec3(1.0, 0.82, 0.45);
+col = mix(col, mix(col, doorLit, 0.9), step(0.5, vClaimG) * doorMask);
+
+// —— Missing wall panel — suppressed on claimed bands (boards → open). ——
+float along = winAlong;
 float bay = 1.0 - smoothstep(0.12, 0.32, abs(along));
 float storyBand = smoothstep(0.12, 0.22, relY) * (1.0 - smoothstep(0.38, 0.5, relY));
 float panelMask = onFail * bay * storyBand;
 float holeGate = smoothstep(panelStart, panelStart + 0.25, wear);
-float hole = panelAmt * min(panelCap, holeGate) * panelMask;
+float hole = panelAmt * min(panelCap, holeGate) * panelMask * (1.0 - bandClaimed);
 vec3 voidCol = vec3(0.05, 0.055, 0.06);
 col = mix(col, voidCol, hole * 0.9);
 col = mix(col, rustCol, hole * edge * 0.4);
 
-// —— Broken panes (shader void on fail bay windows — no vertex delete). ——
+// —— Broken panes — open (no void) on claimed bands. ——
 float paneBand = smoothstep(0.28, 0.35, relY) * (1.0 - smoothstep(0.55, 0.62, relY));
 float paneCell = 1.0 - smoothstep(0.08, 0.16, abs(fract(along * 3.2 + vSeed) - 0.5));
 float paneGate = smoothstep(panelStart, panelStart + 0.3, wear);
-float paneHole = panesAmt * paneGate * onFail * paneBand * paneCell * face;
+float paneHole = panesAmt * paneGate * onFail * paneBand * paneCell * face * (1.0 - bandClaimed);
 col = mix(col, voidCol, paneHole * 0.85);
 
 // —— Gutter damage (roof-edge dark streak, shader only). ——
@@ -445,7 +503,7 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
       FRAG_CHUNK,
     )
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v8-era-tex'
+  material.customProgramCacheKey = () => 'decay-building-wear-v11-adopt'
   material.needsUpdate = true
   return { material, uniforms }
 }
@@ -464,7 +522,7 @@ export function createLabBuildingWearMaterial(mat: MaterialityParams): {
   bundle.material.roughness = 0.72
   bundle.material.metalness = 0.02
   bundle.material.side = DoubleSide
-  bundle.material.customProgramCacheKey = () => 'decay-building-wear-v8-lab-era-tex'
+  bundle.material.customProgramCacheKey = () => 'decay-building-wear-v11-lab-adopt'
   bundle.material.needsUpdate = true
   return bundle
 }

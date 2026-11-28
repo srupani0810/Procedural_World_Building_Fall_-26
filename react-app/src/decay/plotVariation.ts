@@ -210,6 +210,17 @@ export function applyPlotVariation(
   }))
   const land = new Map(landById)
 
+  // Stage B2 add-only: empty→building promotes open lots so they get a shell.
+  for (const p of plots) {
+    const lu = land.get(p.id)
+    if (!lu || isGroundOnly(lu.use)) continue
+    if (!p.open) continue
+    p.open = false
+    if (!p.buildingLine || p.buildingLine.length < 3) {
+      p.buildingLine = p.ring.map((q) => ({ x: q.x, z: q.z }))
+    }
+  }
+
   // —— 1. Per-plot frontage/depth from land-use table + seed/block/position jitter ——
   for (const p of plots) {
     const lu = land.get(p.id)
@@ -267,7 +278,9 @@ export function applyPlotVariation(
     }
   }
 
-  // —— 2. Merge neighbors for large forms (factory / warehouse / civic school-hospital) ——
+  // —— 2. Merge neighbors for large forms (factory / warehouse / civic) ——
+  // Stage B2 add-only: never absorb a building plot into another — that would
+  // delete a building and drop the city shell count below the baseline.
   const byBlock = new Map<number, MorphPlot[]>()
   for (const p of plots) {
     let list = byBlock.get(p.blockId)
@@ -280,8 +293,12 @@ export function applyPlotVariation(
 
   const drop = new Set<number>()
   let merged = 0
+  const allowAbsorb =
+    // Kept for tooling; default off so zoning can switch uses without losing shells.
+    false
 
   for (const [, list] of byBlock) {
+    if (!allowAbsorb) break
     const candidates = list
       .filter((p) => {
         if (drop.has(p.id) || p.open) return false

@@ -55,6 +55,14 @@ export type PlotCutter = 'old' | 'new'
 /** Building facade LOD detail. Changes band distances only — no city rebuild. */
 export type DetailLevel = 'low' | 'medium' | 'high'
 
+/** Stage A city-field debug overlay. Recolors plots only — no building rebuild. */
+export type CityFieldOverlay =
+  | 'off'
+  | 'centrality'
+  | 'roadAccess'
+  | 'flatness'
+  | 'districtNoise'
+
 export type DecayViewParams = {
   fogDensity: number
   editTool: RoadEditTool
@@ -70,6 +78,27 @@ export type DecayViewParams = {
   showBuildings: boolean
   /** Facade LOD: Low shortens near/mid; High extends. Default Medium = 45 / 130 m. */
   detailLevel: DetailLevel
+  /** Debug: tint plots by a Stage A city field. */
+  cityFieldOverlay: CityFieldOverlay
+  /** Centrality falloff tightness (0 soft … 1 tight). Fields only. */
+  centerStrength: number
+  /** District noise patch size (0 fine … 1 broad). Fields only. */
+  districtSize: number
+  /**
+   * Stage C height character (buildings only — no graph/plot rebuild).
+   * 0 = flat heights; 1 = strong core→edge falloff via centrality.
+   */
+  heightRange: number
+  /** Stage C: downtown office tower count target (0–12). Buildings only. */
+  towerCount: number
+  /** Stage B land-use mix weights (quotas follow these). */
+  weightHousing: number
+  weightIndustry: number
+  weightCommerce: number
+  weightPark: number
+  weightFarm: number
+  weightCivic: number
+  weightYard: number
 }
 
 export const defaultDecayView: DecayViewParams = {
@@ -85,6 +114,18 @@ export const defaultDecayView: DecayViewParams = {
   showOpenPlots: true,
   showBuildings: true,
   detailLevel: 'medium',
+  cityFieldOverlay: 'off',
+  centerStrength: 0.55,
+  districtSize: 0.5,
+  heightRange: 0.55,
+  towerCount: 4,
+  weightHousing: 1,
+  weightIndustry: 1,
+  weightCommerce: 1,
+  weightPark: 1,
+  weightFarm: 1,
+  weightCivic: 1,
+  weightYard: 1,
 }
 
 /** Floor level from footprint corner samples. */

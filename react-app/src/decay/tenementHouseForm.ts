@@ -107,7 +107,7 @@ export function tenementVariantFromSeed(
   }
 }
 
-/** Compact key — fewer draw calls; rhythm + body carry the readable variation. */
+/** Key includes tank / FE so props stay tied to the variant that owns them. */
 export function tenementArchetypeKey(v: TenementVariant): string {
   return [
     'tenement',
@@ -115,6 +115,8 @@ export function tenementArchetypeKey(v: TenementVariant): string {
     `b${v.bodyToneIndex % 3}`,
     v.rhythm,
     v.corner ? 'c' : 'm',
+    v.hasTank ? 'tank' : v.hasMech ? 'mech' : 'bare',
+    v.fireEscapeSide < 0 ? 'feL' : 'feR',
   ].join('|')
 }
 

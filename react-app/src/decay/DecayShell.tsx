@@ -24,10 +24,14 @@ import {
 } from './fields.ts'
 import type { LabPage } from './lab/BuildingLab.tsx'
 import {
+  formatStageCountsLine,
+  frontierStageLabel,
   INTRO_DURATION,
+  stageLabelTitle,
   type AbsenceClockParams,
   type StageCounts,
 } from './timeline.ts'
+import type { ClaimStats } from './reuse.ts'
 import {
   LAND_USE_COLORS,
   LAND_USE_ORDER,
@@ -287,6 +291,10 @@ export function DecayShell({
   onLeaveApp,
   fields,
   onHeightNoise,
+  claimMode = false,
+  onClaimMode,
+  onClaimByRule,
+  claimStats,
 }: {
   screen: DecayScreen
   onScreen: (s: DecayScreen) => void
@@ -326,6 +334,10 @@ export function DecayShell({
   onLeaveApp: () => void
   fields: FieldMaps
   onHeightNoise: (patch: Partial<HeightNoiseSpec>) => void
+  claimMode?: boolean
+  onClaimMode?: (on: boolean) => void
+  onClaimByRule?: () => void
+  claimStats?: ClaimStats
 }) {
   const [logFilter, setLogFilter] = useState<DecayLogFilter>('all')
   const filteredLog = useMemo(() => filterLog(roadLog, logFilter), [roadLog, logFilter])
@@ -450,6 +462,25 @@ export function DecayShell({
               </div>
             ) : null}
           </div>
+          {screen === 'phase1' || screen === 'phase2' ? (
+            <div className="decay-claim-bar" role="group" aria-label="Claim reuse">
+              <button
+                type="button"
+                className={claimMode ? 'is-active' : undefined}
+                onClick={() => onClaimMode?.(!claimMode)}
+              >
+                Claim mode
+              </button>
+              <button type="button" onClick={() => onClaimByRule?.()}>
+                Claim by rule
+              </button>
+              {claimStats ? (
+                <span className="decay-stage-counts">
+                  claimed {claimStats.claimed} · stacks {claimStats.stacks}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -546,9 +577,16 @@ export function DecayShell({
               <p className="decay-panel-kicker">
                 Phase 1 · Timeline intro · {timelineT.toFixed(1)}s / {INTRO_DURATION}s
               </p>
+              <p className="decay-stage-label" aria-live="polite">
+                Frontier · {stageLabelTitle(frontierStageLabel(stageCounts))}
+                <span className="decay-stage-counts">
+                  {' '}
+                  · {formatStageCountsLine(stageCounts)}
+                </span>
+              </p>
               <p className="decay-hint">
-                Uneven vacating: rim / steep / small plots start earlier; core lasts longest.
-                Stage flips one building at a time by onset rank.
+                Uneven vacating: industry and outer plots first; some core lots stay new longer.
+                Wear 0–3 per building from the absence clock.
               </p>
               <p className="decay-hint">View</p>
               <div className="decay-tools decay-tools-4" role="group" aria-label="View mode">
@@ -717,6 +755,9 @@ export function DecayShell({
               }
             >
               <div>plot p{buildingHover.info.plotId}</div>
+              {buildingHover.info.reuseLabel ? (
+                <div>{buildingHover.info.reuseLabel}</div>
+              ) : null}
               <div>stage {buildingHover.info.stage ?? '—'}</div>
               <div>age {(buildingHover.info.age ?? 0).toFixed(1)}s</div>
               <div>
@@ -1684,6 +1725,116 @@ export function DecayShell({
                 Facade LOD only — near / mid / far by camera distance. Does not rebuild the city.
                 Medium = full under 45 m, strip windows to 130 m, boxes beyond.
               </p>
+              {debugEnabled ? (
+                <>
+                  <p className="decay-hint" style={{ marginTop: 8 }}>
+                    City field overlay
+                  </p>
+                  <div
+                    className="decay-tools decay-tools-3"
+                    role="group"
+                    aria-label="City field overlay"
+                  >
+                    {(
+                      [
+                        ['off', 'Off'],
+                        ['centrality', 'Centrality'],
+                        ['roadAccess', 'Road'],
+                        ['flatness', 'Flatness'],
+                        ['districtNoise', 'District'],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className={
+                          (view.cityFieldOverlay ?? 'off') === id
+                            ? 'is-active'
+                            : undefined
+                        }
+                        onClick={() => onView({ cityFieldOverlay: id })}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="decay-hint" style={{ marginTop: 4 }}>
+                    Tints plots dark→bright by field value. Does not rebuild
+                    buildings or change land use. Min / mean / max are in Debug →
+                    City fields.
+                  </p>
+                  <p className="decay-hint" style={{ marginTop: 8 }}>
+                    City character
+                  </p>
+                  <Slider
+                    label="Center strength"
+                    value={view.centerStrength ?? 0.55}
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    display={(view.centerStrength ?? 0.55).toFixed(2)}
+                    onChange={(centerStrength) => onView({ centerStrength })}
+                  />
+                  <Slider
+                    label="District size"
+                    value={view.districtSize ?? 0.5}
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    display={(view.districtSize ?? 0.5).toFixed(2)}
+                    onChange={(districtSize) => onView({ districtSize })}
+                  />
+                  <Slider
+                    label="Height range"
+                    value={view.heightRange ?? 0.55}
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    display={(view.heightRange ?? 0.55).toFixed(2)}
+                    onChange={(heightRange) => onView({ heightRange })}
+                  />
+                  <Slider
+                    label="Tower count"
+                    value={view.towerCount ?? 4}
+                    min={0}
+                    max={12}
+                    step={1}
+                    display={String(Math.round(view.towerCount ?? 4))}
+                    onChange={(towerCount) =>
+                      onView({ towerCount: Math.round(towerCount) })
+                    }
+                  />
+                  <p className="decay-hint" style={{ marginTop: 4 }}>
+                    Height range and Tower count rebuild building massing only —
+                    streets and plots stay put.
+                  </p>
+                  <p className="decay-hint" style={{ marginTop: 6 }}>
+                    Land-use weights (quotas follow these)
+                  </p>
+                  {(
+                    [
+                      ['weightHousing', 'Housing', view.weightHousing ?? 1],
+                      ['weightIndustry', 'Industry', view.weightIndustry ?? 1],
+                      ['weightCommerce', 'Commerce', view.weightCommerce ?? 1],
+                      ['weightPark', 'Park', view.weightPark ?? 1],
+                      ['weightFarm', 'Farm', view.weightFarm ?? 1],
+                      ['weightCivic', 'Civic', view.weightCivic ?? 1],
+                      ['weightYard', 'Yard', view.weightYard ?? 1],
+                    ] as const
+                  ).map(([key, label, val]) => (
+                    <Slider
+                      key={key}
+                      label={label}
+                      value={val}
+                      min={0.05}
+                      max={3}
+                      step={0.05}
+                      display={val.toFixed(2)}
+                      onChange={(v) => onView({ [key]: v })}
+                    />
+                  ))}
+                </>
+              ) : null}
               <Slider
                 label="Fog density"
                 value={view.fogDensity}

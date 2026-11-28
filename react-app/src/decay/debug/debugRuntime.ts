@@ -88,6 +88,16 @@ export type StreetVariationDebugInfo = {
   districts: StreetDistrictDebug[]
 }
 
+export type CityFieldDebugStats = {
+  centrality: { min: number; mean: number; max: number }
+  roadAccess: { min: number; mean: number; max: number }
+  flatness: { min: number; mean: number; max: number }
+  districtNoise: { min: number; mean: number; max: number }
+  inRange: boolean
+  plotCount: number
+  seed: number
+}
+
 export type DebugLive = {
   perf: PerfSample | null
   keysDown: string[]
@@ -97,6 +107,7 @@ export type DebugLive = {
   rebuilds: RebuildEntry[]
   plotCutter: PlotCutterDebug | null
   streetVariation: StreetVariationDebugInfo | null
+  cityFields: CityFieldDebugStats | null
 }
 
 const emptyForms = (): FormInstanceCounts => ({
@@ -121,6 +132,7 @@ let perf: PerfSample | null = null
 let keysDown: string[] = []
 let plotCutter: PlotCutterDebug | null = null
 let streetVariation: StreetVariationDebugInfo | null = null
+let cityFields: CityFieldDebugStats | null = null
 /** Ring of last 60 frame times (ms). */
 const frameMs: number[] = []
 const FRAME_CAP = 60
@@ -136,8 +148,14 @@ export function setDebugRuntimeEnabled(on: boolean): void {
     keysDown = []
     plotCutter = null
     streetVariation = null
+    cityFields = null
     frameMs.length = 0
   }
+}
+
+export function recordCityFieldDebug(next: CityFieldDebugStats): void {
+  if (!enabled) return
+  cityFields = next
 }
 
 export function recordPlotCutterDebug(next: PlotCutterDebug): void {
@@ -244,5 +262,6 @@ export function readDebugLive(): DebugLive {
           districts: streetVariation.districts.map((d) => ({ ...d })),
         }
       : null,
+    cityFields: cityFields ? { ...cityFields } : null,
   }
 }

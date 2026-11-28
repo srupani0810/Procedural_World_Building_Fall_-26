@@ -8,7 +8,8 @@ import { BufferGeometry } from 'three'
 import type { BuildingInstance } from './buildings.ts'
 import { getBuildingType } from './buildingTypeTable.ts'
 import { COMMERCE_BEFORE } from './commercePalette.ts'
-import { storiesFromField } from './formHeight.ts'
+import { storiesFromField, storiesFromFormFields } from './formHeight.ts'
+import type { BuildingFormId } from './buildingTypeTable.ts'
 import {
   COM_FLUSH,
   comAwning,
@@ -24,13 +25,19 @@ import {
   pickIndex,
 } from './commerceParts.ts'
 
-export type CommerceKind = 'cornerShop' | 'mainBlock'
+export type CommerceKind =
+  | 'cornerShop'
+  | 'mainBlock'
+  | 'downtownBlock'
+  | 'officeTower'
 
 export type CommerceCounts = Record<CommerceKind, number>
 
 export const emptyCommerceCounts = (): CommerceCounts => ({
   cornerShop: 0,
   mainBlock: 0,
+  downtownBlock: 0,
+  officeTower: 0,
 })
 
 export type CommerceVariant = {
@@ -100,14 +107,47 @@ export function commerceArchetypeKey(v: CommerceVariant): string {
   ].join('|')
 }
 
+function formIdForKind(kind: CommerceKind): BuildingFormId {
+  if (kind === 'cornerShop') return 'cornerShop'
+  if (kind === 'downtownBlock') return 'downtownBlock'
+  if (kind === 'officeTower') return 'officeTower'
+  return 'mainBlock'
+}
+
 /** Rebuild variant from a massed instance (colors by plot id; floors from height). */
 export function commerceVariantFromInstance(
   plotId: number,
   kind: CommerceKind,
-  _heightH: number,
+  stories: number,
   rim: number,
   heightField = 0.5,
 ): CommerceVariant {
+  if (kind === 'officeTower') {
+    const seed = plotId * 29 + Math.floor(rim * 80)
+    const t = getBuildingType('officeTower')
+    return {
+      kind: 'officeTower',
+      heightH: Math.max(t.size.storyMin, Math.round(stories)),
+      floors: Math.max(t.size.storyMin, Math.round(stories)),
+      brickToneIndex: pickIndex(seed + 3, t.colors.wallTones.length),
+      awningToneIndex: 0,
+    }
+  }
+  if (kind === 'downtownBlock') {
+    const seed = plotId * 29 + Math.floor(rim * 80)
+    const t = getBuildingType('downtownBlock')
+    const floors = Math.max(
+      t.size.storyMin,
+      Math.min(t.size.storyMax, Math.round(stories)),
+    )
+    return {
+      kind: 'downtownBlock',
+      heightH: floors <= 1 ? 1 : 1.3 + (floors - 1),
+      floors,
+      brickToneIndex: pickIndex(seed + 3, t.colors.wallTones.length),
+      awningToneIndex: pickIndex(seed + 7, Math.max(1, t.colors.awningTones.length)),
+    }
+  }
   return commerceVariantFromSeed(plotId, rim, kind === 'cornerShop', heightField)
 }
 
@@ -238,6 +278,13 @@ export function commerceGeometryCached(
 ): BufferGeometry {
   const key = commerceArchetypeKey(v)
   // Corner shops stay near-detail only (already light); mid/far = wall mass.
+  if (v.kind === 'officeTower') {
+    // Towers use officeTowerForm LOD meshes — placeholder mass if asked here.
+    const brick =
+      getBuildingType('officeTower').colors.wallTones[v.brickToneIndex] ??
+      COMMERCE_BEFORE.bricks[0]!
+    return mergeComParts([comWallMass(0, v.heightH, brick)])
+  }
   if (v.kind === 'cornerShop') {
     let g = nearCache.get(key)
     if (!g) {
@@ -255,6 +302,7 @@ export function commerceGeometryCached(
     }
     return simple
   }
+  // mainBlock + downtownBlock share the main-street massing kit.
   const cache = band === 'near' ? nearCache : band === 'mid' ? midCache : farCache
   let g = cache.get(key)
   if (!g) {
@@ -269,53 +317,147 @@ export function commerceGeometryCached(
   return g
 }
 
-/** Massing for low-rise commerce — Height field → form range (+ soft edge taper). */
+export type CommerceMassOpts = {
+  kind?: CommerceKind
+  centrality?: number
+  heightRange?: number
+}
+
+/** Massing for commerce — assigned kind + Stage C height fields. */
 export function massCommerce(
   inst: BuildingInstance,
   rule: string,
   halfExtent: number,
   corner: boolean,
+  opts: CommerceMassOpts = {},
 ): BuildingInstance[] {
-  const rim = Math.min(1, Math.hypot(inst.x, inst.z) / Math.max(1, halfExtent))
-  const variant = commerceVariantFromSeed(
-    inst.plotId,
-    rim,
-    corner,
-    inst.heightField,
-  )
-  const t = getBuildingType(variant.kind)
+  const kind =
+    opts.kind ?? (corner ? 'cornerShop' : 'mainBlock')
+  const formId = formIdForKind(kind)
+  const t = getBuildingType(formId)
   const width = Math.max(t.size.minWidth, inst.width * t.size.widthMult)
   const depth = Math.max(t.size.minDepth, inst.depth * t.size.depthMult)
+  // Cap uses the massed shaft (no minWidth inflate) so tiny lots aren't rated as fat.
+  const shaftW = Math.max(0.5, inst.width * t.size.widthMult)
+  const shaftD = Math.max(0.5, inst.depth * t.size.depthMult)
+  const stories = storiesFromFormFields(formId, {
+    heightField: inst.heightField,
+    centrality: opts.centrality ?? clampCentrality(inst.x, inst.z, halfExtent),
+    heightRange: opts.heightRange ?? 0.55,
+    plotId: inst.plotId,
+    width: shaftW,
+    depth: shaftD,
+    storyHeight: inst.storyHeight,
+  })
+  // mainBlock keeps the short visual proportion; downtown/tower use real stories.
+  const heightH =
+    kind === 'mainBlock'
+      ? stories <= 1
+        ? 1
+        : 1.3 + (stories - 1)
+      : stories
   return [
     {
       ...inst,
       foundations: [...inst.foundations],
       width,
       depth,
-      stories: variant.heightH,
+      stories: heightH,
       landUse: 'commerce',
-      landUseRule: `${rule}·${variant.kind}`,
-      commerceKind: variant.kind,
+      landUseRule: `${rule}·${kind}`,
+      commerceKind: kind,
       housingCorner: corner,
       part: 'shell',
     },
   ]
 }
 
+function clampCentrality(x: number, z: number, half: number) {
+  const rim = Math.min(1, Math.hypot(x, z) / Math.max(1, half))
+  return Math.max(0, 1 - rim)
+}
+
+export type CommerceSite = {
+  plotId: number
+  corner: boolean
+  centrality: number
+  nearMain: boolean
+  area: number
+}
+
+/**
+ * Stage C commerce pick:
+ * officeTower — few largest very-central plots (towerCount),
+ * downtownBlock — remaining high-centrality,
+ * cornerShop — corners,
+ * mainBlock — main-road remainder.
+ */
 export function assignCommerceKinds(
-  sites: { plotId: number; corner: boolean }[],
+  sites: CommerceSite[],
+  towerCount = 4,
 ): { byId: Map<number, CommerceKind>; counts: CommerceCounts; summary: string } {
   const byId = new Map<number, CommerceKind>()
   const counts = emptyCommerceCounts()
+  const taken = new Set<number>()
+  const towerCap = Math.max(0, Math.min(12, Math.round(towerCount)))
+
+  const towerRanked = [...sites].sort((a, b) => {
+    if (b.centrality !== a.centrality) return b.centrality - a.centrality
+    if (b.area !== a.area) return b.area - a.area
+    return a.plotId - b.plotId
+  })
+  let towers = 0
+  for (const s of towerRanked) {
+    if (towers >= towerCap) break
+    // Very center + largest plots (area gate ≈ shaft for mid tower under ratio 4).
+    if (s.centrality < 0.78 || s.area < 90) continue
+    byId.set(s.plotId, 'officeTower')
+    counts.officeTower += 1
+    taken.add(s.plotId)
+    towers += 1
+  }
+
+  // Prefer larger central plots for downtown so 5–8 stories can clear the shaft cap.
+  const downtownRanked = [...sites]
+    .filter((s) => !taken.has(s.plotId) && !s.corner && s.centrality >= 0.62)
+    .sort((a, b) => {
+      if (b.centrality !== a.centrality) return b.centrality - a.centrality
+      if (b.area !== a.area) return b.area - a.area
+      return a.plotId - b.plotId
+    })
+  for (const s of downtownRanked) {
+    // ~4 m shaft after massing needs plot area well above strip lots.
+    if (s.area < 55) continue
+    byId.set(s.plotId, 'downtownBlock')
+    counts.downtownBlock += 1
+    taken.add(s.plotId)
+  }
+
   for (const s of sites) {
-    const kind: CommerceKind = s.corner ? 'cornerShop' : 'mainBlock'
+    if (taken.has(s.plotId)) continue
+    if (s.corner) {
+      byId.set(s.plotId, 'cornerShop')
+      counts.cornerShop += 1
+      taken.add(s.plotId)
+    }
+  }
+
+  for (const s of sites) {
+    if (taken.has(s.plotId)) continue
+    const kind: CommerceKind = s.nearMain ? 'mainBlock' : 'mainBlock'
     byId.set(s.plotId, kind)
     counts[kind] += 1
   }
+
   const summary = [
-    `[commerce] cornerShop ${counts.cornerShop} (corner plots)`,
-    `mainBlock ${counts.mainBlock} (main-road)`,
-    `· low-rise only · n=${sites.length}`,
+    `[commerce] tower ${counts.officeTower}`,
+    `downtown ${counts.downtownBlock}`,
+    `cornerShop ${counts.cornerShop}`,
+    `mainBlock ${counts.mainBlock}`,
+    `· n=${sites.length}`,
   ].join(' · ')
   return { byId, counts, summary }
 }
+
+// silence unused when storiesFromField only used in legacy path
+void storiesFromField
