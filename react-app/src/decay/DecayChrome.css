@@ -1839,9 +1839,7 @@
   pointer-events: auto;
   background: #000;
   overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
 }
 
 .decay-welcome-letterbox {
@@ -1885,7 +1883,8 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 38%;
+  /* Bias the still so sky fills the upper band behind the CTA column. */
+  object-position: center 22%;
   transform: scale(1);
   animation: decay-kenburns 24s ease-in-out infinite alternate;
   display: block;
@@ -1936,9 +1935,21 @@
 }
 
 .decay-welcome-stage {
-  position: relative;
+  /* Upper-middle column: below top letterbox, ending ~62vh so CTAs sit on sky/vignette. */
+  position: absolute;
+  left: 50%;
+  top: 10vh;
+  bottom: auto;
+  transform: translateX(-50%);
   z-index: 5;
-  width: min(720px, calc(100% - 48px));
+  width: min(900px, calc(100% - 40px));
+  max-height: calc(58vh - 10vh);
+  padding: 8px 28px 28px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
   text-align: center;
   pointer-events: auto;
 }
@@ -1946,18 +1957,32 @@
 .decay-welcome-title-shade {
   position: absolute;
   left: 50%;
-  top: 8%;
-  transform: translateX(-50%);
-  width: min(640px, 100%);
-  height: 58%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 900px;
+  max-width: 120%;
+  height: calc(100% + 60px);
   pointer-events: none;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(0, 0, 0, 0.55) 0%,
-    rgba(0, 0, 0, 0.28) 48%,
-    transparent 72%
-  );
   z-index: 0;
+  /* Soft vignette — no hard box edges. */
+  background: radial-gradient(
+    ellipse 70% 78% at 50% 40%,
+    rgba(20, 10, 14, 0.65) 0%,
+    rgba(20, 10, 14, 0.42) 28%,
+    rgba(20, 10, 14, 0.18) 52%,
+    rgba(20, 10, 14, 0.05) 68%,
+    transparent 82%
+  );
+  -webkit-mask-image: radial-gradient(
+    ellipse 72% 80% at 50% 42%,
+    #000 20%,
+    transparent 78%
+  );
+  mask-image: radial-gradient(
+    ellipse 72% 80% at 50% 42%,
+    #000 20%,
+    transparent 78%
+  );
 }
 
 .decay-welcome-stage > *:not(.decay-welcome-title-shade) {
@@ -2034,97 +2059,141 @@
 }
 
 .decay-welcome-course {
-  margin: 0 0 18px;
-  font-size: 10px;
-  letter-spacing: 0.22em;
+  margin: 0 0 14px;
+  font-family: var(--d-font);
+  font-size: 13px;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--d-bone-dim);
+  color: rgba(246, 235, 210, 0.85);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
 }
 
 .decay-welcome-title {
   margin: 0;
-  font-size: clamp(48px, 9vw, 92px);
+  font-size: clamp(44px, 8vw, 88px);
   font-weight: 700;
   letter-spacing: 0.28em;
   text-indent: 0.28em;
-  color: #fff;
+  color: #fff4dc;
   line-height: 1;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
 }
 
 .decay-welcome-subtitle {
-  margin: 18px 0 0;
-  font-size: 14px;
-  letter-spacing: 0.06em;
-  color: var(--d-bone);
+  margin: 14px 0 0;
+  font-size: 15px;
+  letter-spacing: 0.05em;
+  color: #f6ebd2;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
 }
 
+/* Keep intro in the title sequence timing, but out of the final column order. */
 .decay-welcome-intro {
-  margin: 28px auto 0;
+  display: none;
+  margin: 0;
   max-width: 420px;
+  height: 0;
+  overflow: hidden;
 }
 
 .decay-welcome-line {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 13px;
   letter-spacing: 0.04em;
-  color: var(--d-bone-dim);
+  color: #f6ebd2;
   opacity: 0;
 }
 
 .decay-welcome-actions {
-  margin-top: 36px;
+  margin-top: 32px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 18px;
+  width: 100%;
 }
 
 .decay-welcome-action {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  width: 360px;
+  gap: 8px;
+  width: 400px;
   max-width: calc(100vw - 48px);
 }
 
 .decay-welcome-actions .decay-btn {
-  width: 100%;
+  width: 400px;
+  max-width: 100%;
   min-width: 0;
+  height: 52px;
+  margin-top: 0;
   box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
   flex: 0 0 auto;
+  font-family: var(--d-font);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.decay-welcome-actions .decay-btn-fill {
+  background: #d12e1f;
+  border: 2px solid #d12e1f;
+  color: #fff4dc;
+}
+
+.decay-welcome-actions .decay-btn-fill:hover {
+  background: #e24333;
+  border-color: #e24333;
+  color: #fff4dc;
+}
+
+.decay-welcome-actions .decay-btn-ghost {
+  background: rgba(20, 10, 14, 0.45);
+  border: 2px solid #f6ebd2;
+  color: #f6ebd2;
+}
+
+.decay-welcome-actions .decay-btn-ghost:hover {
+  background: rgba(20, 10, 14, 0.62);
+  border-color: #fff4dc;
+  color: #fff4dc;
 }
 
 .decay-welcome-hint {
   margin: 0;
-  max-width: 36ch;
-  font-size: 11px;
-  line-height: 1.4;
+  max-width: 420px;
+  font-family: var(--d-font);
+  font-size: 15px;
+  line-height: 1.45;
   letter-spacing: 0.02em;
-  color: #f0e4c8;
+  color: #f6ebd2;
   text-align: center;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
 }
 
 .decay-welcome-skip-direct {
-  margin-top: 4px;
+  margin-top: 2px;
   border: 0;
   background: transparent;
-  color: #f0e4c8;
+  color: #f6ebd2;
   font-family: var(--d-font);
-  font-size: 10px;
-  letter-spacing: 0.08em;
+  font-size: 14px;
+  letter-spacing: 0.06em;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
   padding: 6px;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
 }
 
 .decay-welcome-skip-direct:hover {
-  color: #f0e4c8;
-  opacity: 0.92;
+  color: #fff4dc;
+  opacity: 1;
 }
 
 .decay-welcome-skip-intro {
@@ -2152,24 +2221,95 @@
 
 .decay-welcome-foot {
   position: absolute;
-  left: 50%;
-  bottom: calc(9vh + 14px);
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 5;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  padding: 56px 24px calc(9vh + 14px);
+  box-sizing: border-box;
   pointer-events: auto;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(20, 10, 14, 0.35) 42%,
+    rgba(20, 10, 14, 0.7) 100%
+  );
+}
+
+.decay-welcome-foot .decay-legend {
+  justify-content: center;
+}
+
+.decay-welcome-foot .decay-legend-item {
+  color: #f6ebd2;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
 }
 
 .decay-welcome-phase {
   margin: 0;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #f0e4c8;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+  color: #f6ebd2;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+}
+
+@media (max-height: 740px) {
+  .decay-welcome-stage {
+    top: 9vh;
+    max-height: calc(62vh - 9vh);
+    padding: 6px 20px 20px;
+    justify-content: flex-start;
+  }
+
+  .decay-welcome-title {
+    font-size: clamp(36px, 7vw, 56px);
+  }
+
+  .decay-welcome-course {
+    margin-bottom: 8px;
+  }
+
+  .decay-welcome-subtitle {
+    margin-top: 8px;
+    font-size: 13px;
+  }
+
+  .decay-welcome-actions {
+    margin-top: 20px;
+    gap: 12px;
+  }
+
+  .decay-welcome-actions .decay-btn {
+    height: 44px;
+  }
+
+  .decay-welcome-hint {
+    font-size: 13px;
+  }
+
+  .decay-welcome-foot {
+    padding-top: 36px;
+    padding-bottom: calc(9vh + 8px);
+    gap: 6px;
+  }
+}
+
+@media (max-width: 1280px) {
+  .decay-welcome-stage {
+    width: min(860px, calc(100% - 32px));
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .decay-welcome-action,
+  .decay-welcome-actions .decay-btn {
+    width: min(400px, calc(100vw - 48px));
+  }
 }
 
 .decay-welcome.is-reduced .decay-welcome-still-img,
