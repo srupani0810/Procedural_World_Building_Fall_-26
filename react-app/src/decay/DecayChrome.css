@@ -2061,7 +2061,7 @@
 .decay-welcome-course {
   margin: 0 0 14px;
   font-family: var(--d-font);
-  font-size: 13px;
+  font-size: clamp(0.6875rem, 0.95vw, 0.75rem); /* 11–12px, max 12 */
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: rgba(246, 235, 210, 0.85);
@@ -2070,7 +2070,7 @@
 
 .decay-welcome-title {
   margin: 0;
-  font-size: clamp(44px, 8vw, 88px);
+  font-size: clamp(56px, 7vw, 96px);
   font-weight: 700;
   letter-spacing: 0.28em;
   text-indent: 0.28em;
@@ -2081,7 +2081,7 @@
 
 .decay-welcome-subtitle {
   margin: 14px 0 0;
-  font-size: 15px;
+  font-size: clamp(0.875rem, 1.15vw, 1rem); /* 14–16px, max 16 */
   letter-spacing: 0.05em;
   color: #f6ebd2;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
@@ -2118,15 +2118,15 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: 400px;
+  width: 360px;
   max-width: calc(100vw - 48px);
 }
 
 .decay-welcome-actions .decay-btn {
-  width: 400px;
+  width: 360px;
   max-width: 100%;
   min-width: 0;
-  height: 52px;
+  height: 46px;
   margin-top: 0;
   box-sizing: border-box;
   display: inline-flex;
@@ -2134,8 +2134,8 @@
   justify-content: center;
   flex: 0 0 auto;
   font-family: var(--d-font);
-  font-size: 12px;
-  letter-spacing: 0.12em;
+  font-size: clamp(0.75rem, 1vw, 0.8125rem); /* 12–13px, max 13 */
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   cursor: pointer;
 }
@@ -2166,10 +2166,10 @@
 
 .decay-welcome-hint {
   margin: 0;
-  max-width: 420px;
+  max-width: 360px;
   font-family: var(--d-font);
-  font-size: 15px;
-  line-height: 1.45;
+  font-size: clamp(0.6875rem, 0.95vw, 0.75rem); /* 11–12px, max 12 */
+  line-height: 1.5;
   letter-spacing: 0.02em;
   color: #f6ebd2;
   text-align: center;
@@ -2182,7 +2182,7 @@
   background: transparent;
   color: #f6ebd2;
   font-family: var(--d-font);
-  font-size: 14px;
+  font-size: clamp(0.6875rem, 0.95vw, 0.75rem); /* max 12 */
   letter-spacing: 0.06em;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -2205,7 +2205,7 @@
   background: transparent;
   color: rgba(255, 255, 255, 0.7);
   font-family: var(--d-font);
-  font-size: 12px;
+  font-size: clamp(0.625rem, 0.9vw, 0.6875rem); /* max 11 */
   letter-spacing: 0.12em;
   text-transform: uppercase;
   cursor: pointer;
@@ -2245,14 +2245,15 @@
 }
 
 .decay-welcome-foot .decay-legend-item {
+  font-size: clamp(0.625rem, 0.9vw, 0.6875rem); /* max 11 */
   color: #f6ebd2;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
 }
 
 .decay-welcome-phase {
   margin: 0;
-  font-size: 11px;
-  letter-spacing: 0.14em;
+  font-size: clamp(0.625rem, 0.9vw, 0.6875rem); /* max 11 */
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #f6ebd2;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
@@ -2266,30 +2267,17 @@
     justify-content: flex-start;
   }
 
-  .decay-welcome-title {
-    font-size: clamp(36px, 7vw, 56px);
-  }
-
   .decay-welcome-course {
     margin-bottom: 8px;
   }
 
   .decay-welcome-subtitle {
     margin-top: 8px;
-    font-size: 13px;
   }
 
   .decay-welcome-actions {
     margin-top: 20px;
-    gap: 12px;
-  }
-
-  .decay-welcome-actions .decay-btn {
-    height: 44px;
-  }
-
-  .decay-welcome-hint {
-    font-size: 13px;
+    gap: 14px;
   }
 
   .decay-welcome-foot {
@@ -2308,7 +2296,7 @@
 
   .decay-welcome-action,
   .decay-welcome-actions .decay-btn {
-    width: min(400px, calc(100vw - 48px));
+    width: min(360px, calc(100vw - 48px));
   }
 }
 
