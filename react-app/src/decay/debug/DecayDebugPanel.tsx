@@ -397,8 +397,20 @@ export function DecayDebugPanel({
           <Section title="Claims">
             {claimStats ? (
               <>
-                <Row k="claimed shells" v={claimStats.claimed} />
-                <Row k="extra stacks" v={claimStats.stacks} />
+                <Row k="claimed buildings" v={claimStats.claimed} />
+                <Row k="uses total" v={claimStats.stacks} />
+                <Row
+                  k="uses / band"
+                  v={`G ${claimStats.byBand.ground} · M ${claimStats.byBand.middle} · T ${claimStats.byBand.top}`}
+                />
+                <Row
+                  k="stacks"
+                  v={`1×${claimStats.with1} · 2×${claimStats.with2} · 3×${claimStats.with3}`}
+                />
+                <Row
+                  k="abandoned unclaimed"
+                  v={claimStats.abandonedUnclaimed}
+                />
               </>
             ) : (
               <Row k="Claims" v="—" />

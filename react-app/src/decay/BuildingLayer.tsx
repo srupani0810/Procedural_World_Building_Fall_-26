@@ -62,6 +62,7 @@ import {
   formatReuseTooltip,
   pickClaimsByRule,
   shellFormOf,
+  stackCountForForm,
   type ShellClaim,
 } from './reuse.ts'
 import { WearGeoOverlay } from './WearGeoOverlay.tsx'
@@ -186,6 +187,7 @@ export function BuildingLayer({
   onStageCensus,
   onStageSeries,
   onWearStats,
+  onAbandonedUnclaimed,
   claims = [],
   claimEnabled = false,
   onClaim,
@@ -218,16 +220,18 @@ export function BuildingLayer({
   onStageCensus: (counts: StageCounts) => void
   onStageSeries: (series: { t: number; counts: StageCounts }[]) => void
   onWearStats?: (stats: WearStats) => void
-  /** Phase 2 open-lot claims (empty plots). */
+  /** Abandoned (wear ≥ 2) shells with no adoption claim. */
+  onAbandonedUnclaimed?: (n: number) => void
+  /** Phase 2 open-lot claims (empty plots) — disabled for adoption-only. */
   claims?: PlayerClaim[]
   /** When true, click empty open lot to claim; hover shows claimable. */
   claimEnabled?: boolean
   onClaim?: (plotId: number) => void
-  /** Phase 2 shell reuse claims (abandoned / reclaimed). */
+  /** Phase 2 shell reuse claims (abandoned shells, wear ≥ 2). */
   shellClaims?: ShellClaim[]
-  /** Claim mode: click abandoned/reclaimed shell to claim or stack. */
+  /** Claim mode: click abandoned shell to claim, stack, or unclaim. */
   claimMode?: boolean
-  /** Commit a new or stacked shell claim (App merges into state). */
+  /** Commit a new, stacked, or empty (unclaim) shell claim. */
   onShellClaimCommit?: (claim: ShellClaim) => void
   /** Bump to run seeded Claim-by-rule. */
   claimByRuleNonce?: number
@@ -504,7 +508,7 @@ export function BuildingLayer({
   const instancesRefForClaim = useRef(instances)
   instancesRefForClaim.current = instances
 
-  // Claim by rule — seeded center + main-road favor among abandoned/reclaimed.
+  // Claim by rule — nearest center + already-lit shells; stack 1–3 by form.
   useEffect(() => {
     if (!claimByRuleNonce || !onShellClaimCommit) return
     const shells = instances.filter(
@@ -518,13 +522,17 @@ export function BuildingLayer({
       centrality: number
       roadAccess: number
     }[] = []
+    const litSeeds: { x: number; z: number }[] = []
     const seen = new Set<number>()
     for (const b of shells) {
       if (seen.has(b.plotId)) continue
       seen.add(b.plotId)
-      if (shellClaimById.has(b.plotId)) continue
       const st = stageAtTime(b.plotId, timelineT, vacateById, absenceClock)
-      if (st.stage !== 'abandoned' && st.stage !== 'reclaimed') continue
+      if (shellClaimById.has(b.plotId) || isReclaimedOccupied(b.plotId, st.wear)) {
+        litSeeds.push({ x: b.x, z: b.z })
+      }
+      if (shellClaimById.has(b.plotId)) continue
+      if (st.wear < 2) continue
       const cf = cityFieldsById?.get(b.plotId)
       candidates.push({
         plotId: b.plotId,
@@ -535,24 +543,32 @@ export function BuildingLayer({
         roadAccess: cf?.roadAccess ?? 0.4,
       })
     }
-    const picks = pickClaimsByRule(candidates, halfExtent, 48)
+    const picks = pickClaimsByRule(candidates, halfExtent, 48, litSeeds)
     const byPlot = new Map(shells.map((b) => [b.plotId, b]))
+    let stackedUses = 0
     for (const plotId of picks) {
       const b = byPlot.get(plotId)
       if (!b) continue
       const form = shellFormOf(b)
       const fields = cityFieldsById?.get(plotId)
-      const band = addBandUse(form, [], fields, b.sizeField)
-      if (!band) continue
+      const n = stackCountForForm(form, plotId)
+      const bands = []
+      for (let i = 0; i < n; i++) {
+        const band = addBandUse(form, bands, fields, b.sizeField)
+        if (!band) break
+        bands.push(band)
+      }
+      if (bands.length === 0) continue
+      stackedUses += bands.length
       onShellClaimCommit({
         plotId,
         form,
-        bands: [band],
+        bands,
         claimTime: timelineT,
       })
     }
     onAppendLog([
-      `[claim] by-rule · ${picks.length} shells · t=${timelineT.toFixed(1)}s`,
+      `[claim] by-rule · ${picks.length} shells · ${stackedUses} uses · t=${timelineT.toFixed(1)}s`,
     ])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [claimByRuleNonce])
@@ -594,6 +610,15 @@ export function BuildingLayer({
     onStageSeries(sampleStageSeries(seedShells, profileMap(seedVacateProfiles), absenceClock))
     onStageCensus(countStages(censusInstances, timelineT, vacateById, absenceClock))
     onWearStats?.(wearStatsFor(censusInstances, timelineT, vacateById, absenceClock))
+    let abandonedUnclaimed = 0
+    const seen = new Set<number>()
+    for (const b of censusInstances) {
+      if (seen.has(b.plotId)) continue
+      seen.add(b.plotId)
+      const { wear } = stageAtTime(b.plotId, timelineT, vacateById, absenceClock)
+      if (wear >= 2 && !shellClaimById.has(b.plotId)) abandonedUnclaimed += 1
+    }
+    onAbandonedUnclaimed?.(abandonedUnclaimed)
   }, [
     seedShells,
     seedVacateProfiles,
@@ -601,9 +626,11 @@ export function BuildingLayer({
     vacateById,
     absenceClock,
     timelineT,
+    shellClaimById,
     onStageSeries,
     onStageCensus,
     onWearStats,
+    onAbandonedUnclaimed,
   ])
 
   const wearOf = useMemo(
@@ -911,7 +938,8 @@ export function BuildingLayer({
             clockRef.current,
           )
           const existing = shellClaimByIdRef.current.get(info.plotId)
-          if (existing || st.stage === 'abandoned' || st.stage === 'reclaimed') {
+          // Adoption only: wear ≥ 2, or already claimed (stack / unclaim).
+          if (existing || st.wear >= 2) {
             const shell = instancesRefForClaim.current.find(
               (b) =>
                 b.plotId === info.plotId &&
@@ -921,23 +949,31 @@ export function BuildingLayer({
             if (shell) {
               const form = shellFormOf(shell)
               const fields = cityFieldsRef.current?.get(info.plotId)
-              const next = addBandUse(
-                form,
-                existing?.bands ?? [],
-                fields,
-                shell.sizeField,
-              )
+              const bands = existing?.bands ?? []
+              // Full stack → unclaim. Else add next free band.
+              if (bands.length >= 3) {
+                onShellClaimCommitRef.current({
+                  plotId: info.plotId,
+                  form,
+                  bands: [],
+                  claimTime: existing?.claimTime ?? timelineTRef.current,
+                })
+                return
+              }
+              const next = addBandUse(form, bands, fields, shell.sizeField)
               if (!next) return
               onShellClaimCommitRef.current({
                 plotId: info.plotId,
                 form,
-                bands: [...(existing?.bands ?? []), next],
+                bands: [...bands, next],
                 claimTime: existing?.claimTime ?? timelineTRef.current,
               })
               return
             }
           }
         }
+        // Claim mode: never spawn new geometry on open plots.
+        return
       }
       const plot = findClaimablePlot(plotsRef.current, w.x, w.z, claimByIdRef.current)
       if (plot) onClaimRef.current(plot.id)
@@ -990,10 +1026,7 @@ export function BuildingLayer({
       info.stageRule = st.rule
       const sc = shellClaimByIdRef.current.get(info.plotId)
       if (sc) info.reuseLabel = formatReuseTooltip(sc.form, sc.bands)
-      else if (
-        claimModeRef.current &&
-        (st.stage === 'abandoned' || st.stage === 'reclaimed')
-      ) {
+      else if (claimModeRef.current && st.wear >= 2) {
         info.reuseLabel = 'Claimable · adopt'
       }
     } else if (claimEnabledRef.current) {

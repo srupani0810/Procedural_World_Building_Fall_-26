@@ -26,9 +26,9 @@ import {
 import type { BuildingHoverInfo } from './decay/buildings.ts'
 import type { PlayerClaim } from './decay/claims.ts'
 import {
+  addBandUse,
   claimStatsOf,
   MAX_STACKS,
-  nextStackUse,
   type ShellClaim,
 } from './decay/reuse.ts'
 import type { LandUseViewMode } from './decay/landUse.ts'
@@ -201,10 +201,11 @@ function App() {
   const [decayShellClaims, setDecayShellClaims] = useState<ShellClaim[]>([])
   const [decayClaimMode, setDecayClaimMode] = useState(false)
   const [decayClaimByRuleNonce, setDecayClaimByRuleNonce] = useState(0)
+  const [decayAbandonedUnclaimed, setDecayAbandonedUnclaimed] = useState(0)
   const [decayTintMode, setDecayTintMode] = useState<LandUseViewMode>('normal')
   const decayClaimStats = useMemo(
-    () => claimStatsOf(decayShellClaims),
-    [decayShellClaims],
+    () => claimStatsOf(decayShellClaims, decayAbandonedUnclaimed),
+    [decayShellClaims, decayAbandonedUnclaimed],
   )
   const decayTimelineTRef = useRef(0)
   decayTimelineTRef.current = decayTimelineT
@@ -277,8 +278,10 @@ function App() {
     ).__decayStackOnce = () => {
       setDecayShellClaims((prev) =>
         prev.map((c) => {
-          if (c.uses.length >= MAX_STACKS) return c
-          return { ...c, uses: [...c.uses, nextStackUse(c.form, c.uses)] }
+          if (c.bands.length >= MAX_STACKS) return c
+          const next = addBandUse(c.form, c.bands)
+          if (!next) return c
+          return { ...c, bands: [...c.bands, next] }
         }),
       )
     }
@@ -300,31 +303,37 @@ function App() {
     })
   }, [])
   const onDecayClaim = useCallback((plotId: number) => {
-    setDecayClaims((prev) => {
-      if (prev.some((c) => c.plotId === plotId)) return prev
-      return [
-        ...prev,
-        { plotId, stories: 1, claimTime: decayTimelineTRef.current },
-      ]
-    })
+    // Adoption-only claim: never spawn new geometry on open plots.
+    void plotId
   }, [])
   const onShellClaimCommit = useCallback(
     (claim: ShellClaim) => {
       setDecayShellClaims((prev) => {
         const i = prev.findIndex((c) => c.plotId === claim.plotId)
+        if (claim.bands.length === 0) {
+          if (i < 0) return prev
+          const next = prev.slice()
+          next.splice(i, 1)
+          return next
+        }
+        if (claim.bands.length > MAX_STACKS) return prev
         if (i >= 0) {
-          if (claim.uses.length > MAX_STACKS) return prev
           const next = prev.slice()
           next[i] = claim
           return next
         }
         return [...prev, claim]
       })
-      const stacked = claim.uses.length > 1
+      if (claim.bands.length === 0) {
+        appendDecayLog([`[claim] p${claim.plotId} unclaimed · ${claim.form}`])
+        return
+      }
+      const stacked = claim.bands.length > 1
+      const last = claim.bands[claim.bands.length - 1]!
       appendDecayLog([
         stacked
-          ? `[claim] p${claim.plotId} stack ${claim.uses.length}/${MAX_STACKS} · ${claim.form}`
-          : `[claim] p${claim.plotId} ${claim.form} → ${claim.uses[0] ?? '?'}`,
+          ? `[claim] p${claim.plotId} stack ${claim.bands.length}/${MAX_STACKS} · ${claim.form}`
+          : `[claim] p${claim.plotId} ${claim.form} → ${last.use} (${last.band})`,
       ])
     },
     [appendDecayLog],
@@ -651,9 +660,10 @@ function App() {
               onAppendLog={appendDecayLog}
               onStageCensus={setDecayStageCounts}
               onWearStats={setDecayWearStats}
+              onAbandonedUnclaimed={setDecayAbandonedUnclaimed}
               onStageSeries={setDecayStageSeries}
               claims={decayClaims}
-              claimEnabled={decayScreen === 'phase2'}
+              claimEnabled={false}
               onClaim={onDecayClaim}
               shellClaims={decayShellClaims}
               claimMode={decayClaimMode}

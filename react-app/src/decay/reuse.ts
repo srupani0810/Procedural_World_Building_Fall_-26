@@ -37,6 +37,7 @@ export type ReuseUse =
   | 'familyHome'
   | 'popupMarket'
   | 'clinicRoom'
+  | 'schoolRoom'
   | 'communityCenter'
   | 'railMarket'
   | 'freightDepot'
@@ -50,19 +51,20 @@ export const MAX_STACKS = 3
 
 export const USE_LABEL: Record<ReuseUse, string> = {
   makerSpace: 'Maker space',
-  artistStudios: 'Studios',
+  artistStudios: 'Artist studios',
   communityWorkshop: 'Workshop',
   marketHall: 'Market hall',
   storageCoop: 'Storage co-op',
   loftHousing: 'Loft housing',
   salvageYard: 'Salvage yard',
-  solarHub: 'Solar hub',
+  solarHub: 'Solar and energy hub',
   sharedHousing: 'Shared housing',
   communityKitchen: 'Community kitchen',
   homeRepair: 'Home repair',
   familyHome: 'Family home',
   popupMarket: 'Pop-up market',
-  clinicRoom: 'Clinic / school',
+  clinicRoom: 'Clinic',
+  schoolRoom: 'School room',
   communityCenter: 'Community center',
   railMarket: 'Market',
   freightDepot: 'Freight depot',
@@ -98,9 +100,9 @@ export const USES_FOR_FORM: Record<ShellForm, ReuseUse[]> = {
   tenement: ['sharedHousing', 'communityKitchen'],
   walkup: ['sharedHousing', 'communityKitchen'],
   row: ['homeRepair', 'familyHome'],
-  cornerShop: ['popupMarket', 'clinicRoom'],
-  mainBlock: ['popupMarket', 'clinicRoom'],
-  downtownBlock: ['popupMarket', 'clinicRoom'],
+  cornerShop: ['popupMarket', 'clinicRoom', 'schoolRoom'],
+  mainBlock: ['popupMarket', 'clinicRoom', 'schoolRoom'],
+  downtownBlock: ['popupMarket', 'clinicRoom', 'schoolRoom'],
   officeTower: ['sharedHousing', 'communityCenter'],
   civic: ['communityCenter'],
   other: ['makerSpace', 'popupMarket', 'sharedHousing'],
@@ -124,6 +126,7 @@ export function useTintClass(use: ReuseUse): UseTintClass {
     use === 'railMarket' ||
     use === 'communityKitchen' ||
     use === 'clinicRoom' ||
+    use === 'schoolRoom' ||
     use === 'communityCenter'
   ) {
     return 3
@@ -210,10 +213,9 @@ export function addBandUse(
 export function formatReuseTooltip(form: ShellForm, bands: BandUse[]): string {
   if (bands.length === 0) return FORM_LABEL[form]
   const parts = bands.map(
-    (b, i) =>
-      `${i === 0 ? '' : ''}${USE_LABEL[b.use]} (${BAND_LABEL[b.band]})`,
+    (b) => `${USE_LABEL[b.use].toLowerCase()} (${BAND_LABEL[b.band]})`,
   )
-  return `${FORM_LABEL[form]} → ${parts.join(', ')}`
+  return `${FORM_LABEL[form]}: ${parts.join(', ')}`
 }
 
 /** Per-instance shader attrs: tint class 0–3 for ground/middle/top. */
@@ -250,27 +252,57 @@ export function isBandClaimed(
 
 export type ClaimStats = {
   claimed: number
+  /** Total stacked uses across all claimed shells. */
+  stacks: number
   with1: number
   with2: number
   with3: number
   byBand: { ground: number; middle: number; top: number }
+  /** Abandoned (wear ≥ 2) shells with no claim. */
+  abandonedUnclaimed: number
 }
 
-export function claimStatsOf(claims: ShellClaim[]): ClaimStats {
+export function claimStatsOf(
+  claims: ShellClaim[],
+  abandonedUnclaimed = 0,
+): ClaimStats {
   const byBand = { ground: 0, middle: 0, top: 0 }
   let with1 = 0
   let with2 = 0
   let with3 = 0
+  let stacks = 0
   for (const c of claims) {
     const n = c.bands.length
+    stacks += n
     if (n === 1) with1 += 1
     else if (n === 2) with2 += 1
     else if (n >= 3) with3 += 1
     for (const b of c.bands) byBand[b.band] += 1
   }
-  return { claimed: claims.length, with1, with2, with3, byBand }
+  return {
+    claimed: claims.length,
+    stacks,
+    with1,
+    with2,
+    with3,
+    byBand,
+    abandonedUnclaimed,
+  }
 }
 
+/** Stack depth 1–3 for claim-by-rule, deterministic per form + plot. */
+export function stackCountForForm(form: ShellForm, plotId: number): number {
+  const opts = USES_FOR_FORM[form]
+  const maxN = Math.min(MAX_STACKS, Math.max(1, opts.length))
+  if (maxN <= 1) return 1
+  const n = 1 + Math.floor(vacateNoise01(plotId, 47) * maxN)
+  return Math.min(maxN, Math.max(1, n))
+}
+
+/**
+ * Prefer center, then spread toward already-lit / claimed shells.
+ * Iterative greedy — each pick updates the lit set.
+ */
 export function pickClaimsByRule(
   candidates: {
     plotId: number
@@ -282,24 +314,45 @@ export function pickClaimsByRule(
   }[],
   halfExtent: number,
   count = 48,
+  litSeeds: { x: number; z: number }[] = [],
 ): number[] {
   if (candidates.length === 0) return []
-  const ranked = candidates.map((c) => {
-    const rim = Math.min(1, Math.hypot(c.x, c.z) / Math.max(1, halfExtent))
-    const noise = vacateNoise01(c.plotId, 91)
-    const score =
-      c.centrality * 0.4 +
-      c.roadAccess * 0.35 +
-      (1 - rim) * 0.18 +
-      noise * 0.07
-    return { plotId: c.plotId, score }
-  })
-  ranked.sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score
-    return a.plotId - b.plotId
-  })
-  const n = Math.min(count, ranked.length)
+  const remaining = candidates.slice()
+  const lit = litSeeds.slice()
   const out: number[] = []
-  for (let i = 0; i < n; i++) out.push(ranked[i]!.plotId)
+  const n = Math.min(count, remaining.length)
+  const he = Math.max(1, halfExtent)
+
+  for (let k = 0; k < n; k++) {
+    let bestI = 0
+    let bestScore = -1
+    for (let i = 0; i < remaining.length; i++) {
+      const c = remaining[i]!
+      const rim = Math.min(1, Math.hypot(c.x, c.z) / he)
+      let nearLit = 0
+      if (lit.length > 0) {
+        let minD = Infinity
+        for (const L of lit) {
+          const d = Math.hypot(c.x - L.x, c.z - L.z)
+          if (d < minD) minD = d
+        }
+        nearLit = 1 - Math.min(1, minD / (he * 0.35))
+      }
+      const noise = vacateNoise01(c.plotId, 91)
+      const score =
+        c.centrality * 0.32 +
+        (1 - rim) * 0.28 +
+        nearLit * 0.28 +
+        c.roadAccess * 0.08 +
+        noise * 0.04
+      if (score > bestScore) {
+        bestScore = score
+        bestI = i
+      }
+    }
+    const pick = remaining.splice(bestI, 1)[0]!
+    out.push(pick.plotId)
+    lit.push({ x: pick.x, z: pick.z })
+  }
   return out
 }

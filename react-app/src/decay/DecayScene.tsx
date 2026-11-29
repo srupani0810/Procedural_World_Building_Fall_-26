@@ -63,6 +63,7 @@ export type DecaySceneProps = {
   onAppendLog: (lines: string[]) => void
   onStageCensus: (counts: StageCounts) => void
   onWearStats?: (stats: import('./timeline.ts').WearStats) => void
+  onAbandonedUnclaimed?: (n: number) => void
   onStageSeries: (series: { t: number; counts: StageCounts }[]) => void
   claims?: PlayerClaim[]
   claimEnabled?: boolean
@@ -104,6 +105,7 @@ export default function DecayScene({
   onAppendLog,
   onStageCensus,
   onWearStats,
+  onAbandonedUnclaimed,
   onStageSeries,
   claims = [],
   claimEnabled = false,
@@ -184,6 +186,7 @@ export default function DecayScene({
         onAppendLog={onAppendLog}
         onStageCensus={onStageCensus}
         onWearStats={onWearStats}
+        onAbandonedUnclaimed={onAbandonedUnclaimed}
         onStageSeries={onStageSeries}
         claims={claims}
         claimEnabled={claimEnabled && !jumpIn}

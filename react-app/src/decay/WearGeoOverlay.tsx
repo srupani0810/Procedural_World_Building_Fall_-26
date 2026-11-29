@@ -1,6 +1,6 @@
 /**
- * Geometry weathering overlays — prebuilt parts, shown by wear threshold.
- * Boarded windows ≥ 2.5 · missing roof section + debris ≥ 3.0.
+ * Geometry weathering overlays — prebuilt boards / roof void / debris by wear.
+ * Claimed floor bands: boards come off (shader adoption only — no annex geometry).
  * Local, capped, late. Never removes the building. Deterministic.
  */
 
@@ -15,7 +15,6 @@ import {
   type ShellClaim,
 } from './reuse.ts'
 import {
-  isReclaimedOccupied,
   stageAtTime,
   type AbsenceClockParams,
   type BuildingVacateProfile,
@@ -23,7 +22,6 @@ import {
 
 const MAX_BOARD = 2400
 const MAX_ROOF = 800
-const MAX_PATCH = 600
 
 function failFace(fail: number) {
   if (fail === 1) return { x: 0.52, z: 0, yaw: Math.PI * 0.5 }
@@ -42,9 +40,9 @@ function worldFromLocal(
   const s = Math.sin(b.yaw)
   const h = Math.max(0.2, b.stories * b.storyHeight)
   return {
-    x: b.x + (lx * b.width) * c + (lz * b.depth) * s,
+    x: b.x + lx * b.width * c + lz * b.depth * s,
     y: b.floorY + (ly + 0.5) * h,
-    z: b.z - (lx * b.width) * s + (lz * b.depth) * c,
+    z: b.z - lx * b.width * s + lz * b.depth * c,
   }
 }
 
@@ -65,7 +63,6 @@ export function WearGeoOverlay({
 }) {
   const boardRef = useRef<InstancedMesh>(null)
   const roofRef = useRef<InstancedMesh>(null)
-  const patchRef = useRef<InstancedMesh>(null)
   const debrisRef = useRef<InstancedMesh>(null)
   const dummy = useMemo(() => new Object3D(), [])
 
@@ -74,16 +71,20 @@ export function WearGeoOverlay({
     [instances],
   )
 
+  const claimById = useMemo(() => {
+    const m = new Map<number, ShellClaim>()
+    for (const c of shellClaims) m.set(c.plotId, c)
+    return m
+  }, [shellClaims])
+
   useLayoutEffect(() => {
     const board = boardRef.current
     const roof = roofRef.current
-    const patch = patchRef.current
     const debris = debrisRef.current
-    if (!board || !roof || !patch || !debris) return
+    if (!board || !roof || !debris) return
 
     let bi = 0
     let ri = 0
-    let pi = 0
     let di = 0
 
     for (const b of shells) {
@@ -91,14 +92,15 @@ export function WearGeoOverlay({
       const fail = exposedFailSide(b.x, b.z, b.yaw)
       const face = failFace(fail)
       const h = Math.max(0.2, b.stories * b.storyHeight)
-      const occupied = isReclaimedOccupied(b.plotId, wear)
+      const claim = claimById.get(b.plotId)
 
-      // Boarded windows — wear ≥ 2.5, few panels on fail façade.
+      // Boarded windows — wear ≥ 2.5; skip bands that are claimed (boards come off).
       if (wear >= 2.5 && bi < MAX_BOARD) {
         const nBoard = Math.min(3, 1 + Math.floor(seedFromPlot(b.plotId + 5) * 2.5))
         for (let k = 0; k < nBoard && bi < MAX_BOARD; k++) {
           const along = (seedFromPlot(b.plotId * 13 + k) - 0.5) * 0.55
           const story = 0.15 + seedFromPlot(b.plotId + k * 9) * 0.55
+          if (isBandClaimed(claim, bandAtRelY(story))) continue
           const w = worldFromLocal(
             b,
             face.x * 0.98 + (fail === 1 || fail === 3 ? 0 : along),
@@ -111,20 +113,13 @@ export function WearGeoOverlay({
           dummy.rotation.set(0, b.yaw + face.yaw, 0)
           dummy.scale.set(bw, bh, 0.04)
           dummy.updateMatrix()
-          // Patched / re-boarded at reclaim for occupied share.
-          if (occupied && wear >= 2.85 && pi < MAX_PATCH && k === 0) {
-            dummy.scale.set(bw * 1.05, bh * 1.05, 0.05)
-            dummy.updateMatrix()
-            patch.setMatrixAt(pi++, dummy.matrix)
-          } else {
-            board.setMatrixAt(bi++, dummy.matrix)
-          }
+          board.setMatrixAt(bi++, dummy.matrix)
         }
       }
 
-      // Missing roof section + ground debris — wear ≥ 3.0, one local cut.
+      // Missing roof section + ground debris — wear ≥ 3.0 (wear only, not claim props).
       if (wear >= 3.0) {
-        if (ri < MAX_ROOF) {
+        if (ri < MAX_ROOF && !isBandClaimed(claim, 'top')) {
           const along = (seedFromPlot(b.plotId + 41) - 0.5) * 0.35
           dummy.position.set(
             b.x + Math.cos(b.yaw) * along * b.width * 0.4,
@@ -159,11 +154,9 @@ export function WearGeoOverlay({
     board.instanceMatrix.needsUpdate = true
     roof.count = ri
     roof.instanceMatrix.needsUpdate = true
-    patch.count = pi
-    patch.instanceMatrix.needsUpdate = true
     debris.count = di
     debris.instanceMatrix.needsUpdate = true
-  }, [shells, timelineT, vacateById, absenceClock, dummy])
+  }, [shells, timelineT, vacateById, absenceClock, claimById, dummy])
 
   if (!visible) return null
 
@@ -177,15 +170,6 @@ export function WearGeoOverlay({
       >
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial color="#C99A6B" roughness={0.92} metalness={0.02} />
-      </instancedMesh>
-      <instancedMesh
-        ref={patchRef}
-        args={[undefined, undefined, MAX_PATCH]}
-        frustumCulled={false}
-        raycast={() => null}
-      >
-        <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#F0D5B0" roughness={0.88} metalness={0.04} />
       </instancedMesh>
       <instancedMesh
         ref={roofRef}

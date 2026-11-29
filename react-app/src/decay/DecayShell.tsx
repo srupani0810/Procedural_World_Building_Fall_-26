@@ -476,7 +476,8 @@ export function DecayShell({
               </button>
               {claimStats ? (
                 <span className="decay-stage-counts">
-                  claimed {claimStats.claimed} · stacks {claimStats.stacks}
+                  claimed {claimStats.claimed} · uses {claimStats.stacks} · open{' '}
+                  {claimStats.abandonedUnclaimed}
                 </span>
               ) : null}
             </div>
