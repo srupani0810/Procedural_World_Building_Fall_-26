@@ -52,7 +52,12 @@ import type {
 } from './params.ts'
 import { DECAY_STAGE } from './params.ts'
 import { DecayWelcome } from './DecayWelcome.tsx'
-import { DecayTutorial, TutorialReplayChip } from './tutorial/index.ts'
+import {
+  DecayTutorial,
+  TutorialReplayChip,
+  type TutorialFlow,
+} from './tutorial/index.ts'
+import './tutorial/DecayTutorial.css'
 import { minBuildableSpacing, regularStreetVariation } from './streetVariation.ts'
 
 type FoldProps = {
@@ -245,10 +250,17 @@ export function DecayShell({
   claimStats,
   tutorialOpen = false,
   tutorialEpoch = 0,
-  tutorialAutoEnter = true,
+  tutorialFlow = 'guided' as TutorialFlow,
+  tutorialPhase2Ready = false,
+  tutorialFading = false,
   onTutorialOpen,
   onTutorialToggle,
   onTutorialClose,
+  onTutorialPauseToggle,
+  onGuidedReachEnd,
+  onWatchTimeline,
+  onSkipToPhase2,
+  onSkipTutorialDirect,
   onWelcomeTitleReady,
 }: {
   screen: DecayScreen
@@ -296,15 +308,25 @@ export function DecayShell({
   tutorialOpen?: boolean
   /** Remount key so each Enter / Replay starts at step 1. */
   tutorialEpoch?: number
-  /** When false (?tutorial=0), Enter the field does not auto-open the walkthrough. */
-  tutorialAutoEnter?: boolean
+  tutorialFlow?: TutorialFlow
+  /** Guided flow: true after 48s → Phase 2 fade completes. */
+  tutorialPhase2Ready?: boolean
+  /** 1.5s fade overlay during guided Phase 2 handoff. */
+  tutorialFading?: boolean
   onTutorialOpen?: () => void
-  /** Top-bar TUTORIAL control — open at step 1, or close if already open. */
+  /** Top-bar TUTORIAL — open at step 1, or close if already open. */
   onTutorialToggle?: () => void
   onTutorialClose?: (reason: 'skip' | 'done') => void
+  onTutorialPauseToggle?: () => void
+  onGuidedReachEnd?: () => void
+  onWatchTimeline?: () => void
+  onSkipToPhase2?: () => void
+  /** Phase 2, no tutorial cards. */
+  onSkipTutorialDirect?: () => void
   /** After title sequence (~6s) or skip — safe to idle-warm the city cache. */
   onWelcomeTitleReady?: () => void
 }) {
+  const [tutorialSeen, setTutorialSeen] = useState(false)
   const [logFilter, setLogFilter] = useState<DecayLogFilter>('all')
   const filteredLog = useMemo(() => filterLog(roadLog, logFilter), [roadLog, logFilter])
   const fieldTab = buildings.activeField
@@ -375,13 +397,13 @@ export function DecayShell({
           <button
             type="button"
             role="tab"
-            className={tutorialOpen ? 'is-active' : undefined}
+            className={`decay-tutorial-tab${tutorialOpen ? ' is-active' : ''}`}
             aria-selected={tutorialOpen}
             aria-label="Tutorial"
             title="Tutorial (?)"
             onClick={() => onTutorialToggle?.()}
           >
-            Tutorial ?
+            TUTORIAL
           </button>
           <div className="decay-lab-tab-wrap" ref={labMenuRef}>
             <button
@@ -489,15 +511,9 @@ export function DecayShell({
 
       {screen === 'entry' ? (
         <DecayWelcome
-          onEnterField={() => {
-            onScreen('phase1')
-            if (tutorialAutoEnter) onTutorialOpen?.()
-          }}
-          onWatchTimeline={() => {
-            onScreen('phase1')
-            onTimelinePlaying(true)
-          }}
-          onSkipTutorial={() => onScreen('roads')}
+          onWatchTimeline={() => onWatchTimeline?.()}
+          onSkipToPhase2={() => onSkipToPhase2?.()}
+          onSkipTutorial={() => onSkipTutorialDirect?.()}
           onTitleReady={onWelcomeTitleReady}
         />
       ) : null}
@@ -506,10 +522,10 @@ export function DecayShell({
         <>
           <aside className="decay-left" aria-label="Timeline">
             <Fold title="Timeline" defaultOpen>
-              <p className="decay-panel-kicker">
+              <p className="decay-panel-kicker" data-tour="phase1-label">
                 Phase 1 · Timeline intro · {timelineT.toFixed(1)}s / {INTRO_DURATION}s
               </p>
-              {!tutorialOpen ? (
+              {tutorialSeen && !tutorialOpen ? (
                 <TutorialReplayChip
                   onReplay={() => {
                     onScreen('phase1')
@@ -720,6 +736,9 @@ export function DecayShell({
         <>
           <aside className="decay-left" aria-label="Claim">
             <Fold title="Claim" defaultOpen>
+              <p className="decay-panel-kicker" data-tour="phase2-label">
+                Phase 2 · Adoption
+              </p>
               <p className="decay-hint">
                 Click an empty open lot to claim it. Starts at stage new · 1 story. Add only —
                 nothing can be cleared or restored.
@@ -772,7 +791,7 @@ export function DecayShell({
             </Fold>
           </aside>
           <div className="decay-dock">
-            <div className="decay-chart">
+            <div className="decay-chart" data-tour="stage-chart">
               <p className="decay-chart-title">Lots by stage</p>
               <StageLegend />
               <p className="decay-na" style={{ marginBottom: 0 }}>
@@ -2074,11 +2093,21 @@ export function DecayShell({
         </>
       ) : null}
 
+      {tutorialFading ? (
+        <div className="decay-tutorial-fade is-on" aria-hidden />
+      ) : null}
+
       <DecayTutorial
-        key={tutorialEpoch}
+        key={`${tutorialEpoch}-${tutorialFlow}`}
         open={tutorialOpen && screen !== 'entry'}
+        flow={tutorialFlow}
+        timelineT={timelineT}
         timelinePlaying={timelinePlaying}
+        phase2Ready={tutorialPhase2Ready}
+        onTogglePause={onTutorialPauseToggle}
+        onGuidedReachEnd={onGuidedReachEnd}
         onClose={(reason) => {
+          setTutorialSeen(true)
           onTutorialClose?.(reason)
         }}
       />

@@ -134,6 +134,20 @@
   color: #8f1d14;
 }
 
+.decay-tutorial-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+  background: #0a0809;
+  opacity: 0;
+  transition: opacity 1.5s ease;
+}
+
+.decay-tutorial-fade.is-on {
+  opacity: 0.55;
+}
+
 .decay-tutorial-replay {
   display: block;
   width: 100%;
