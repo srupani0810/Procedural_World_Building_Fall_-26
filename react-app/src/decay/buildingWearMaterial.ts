@@ -220,6 +220,7 @@ float isLavG = 0.0;
 float isCreamG = 0.0;
 float wallKeepMask = 0.0;
 vec3 wallKeepOut = vec3(0.0);
+float wallKeepShade = 1.0;
 `
 
 const FRAG_CHUNK = /* glsl */ `
@@ -273,7 +274,10 @@ float creamWall = step(2.5, vMatId) * (1.0 - step(3.5, vMatId));
 
 // Kit: baked Before vertex colors. City boxes / far shells: wall-family tone.
 vec3 vertBase = diffuseColor.rgb * vBakeColor;
-vec3 col = mix(baseTone, vertBase, step(0.5, uUseVertexBase));
+// Brick-family boxes: seed picks base maroon vs light rust so orbit still reads walkup.
+float isBrick0 = 1.0 - step(0.5, vMatId);
+vec3 boxTone = mix(baseTone, lightTone, isBrick0 * step(0.5, vSeed));
+vec3 col = mix(boxTone, vertBase, step(0.5, uUseVertexBase));
 col *= 1.0 + 0.0 * uEra;
 
 // City boxes: slate roof, storyboard trim, lilac glass (no new attrs).
@@ -361,11 +365,12 @@ claimWinMask = bandClaimed * step(0.45, adoptWinMask);
 
 // Remember wall albedo for post-fog restore (keeps per-form bake through atmosphere).
 {
-  float isWallFace = face * (1.0 - winMask0 * 0.85) * (1.0 - claimWinMask);
-  wallKeepMask = isWallFace * max(step(0.5, uUseVertexBase), isBox);
-  // Prefer pure bake / family wall over wear-stained col at wear 0.
-  // Display restore target = baked wall (or family tone for boxes), not double-multiplied.
-  wallKeepOut = mix(baseTone, vBakeColor, step(0.5, uUseVertexBase));
+  // Kits: local part coords make face unreliable — keep all non-window kit frags.
+  // Boxes: still gate on face so roofs/edges do not steal wall restores.
+  float kitWall = step(0.5, uUseVertexBase) * (1.0 - winMask0 * 0.55) * (1.0 - claimWinMask);
+  float boxWall = isBox * face * (1.0 - winMask0 * 0.85) * (1.0 - claimWinMask);
+  wallKeepMask = max(kitWall, boxWall);
+  wallKeepOut = mix(boxTone, vBakeColor, step(0.5, uUseVertexBase));
 }
 
 // Ground doors on claimed industry / warehouse / plant — open, warm lit (readable from orbit).
@@ -644,7 +649,7 @@ totalEmissiveRadiance += claimEmitCol * claimEmitAmt;
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       /* glsl */ `
-// Soft same-hue shadow floors only — do not crush per-form bake variety.
+// Soft same-hue shadow floors + capture pre-fog shade for wall restore.
 {
   float outL = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
   if (isIndBrickG > 0.5) {
@@ -653,6 +658,14 @@ totalEmissiveRadiance += claimEmitCol * claimEmitAmt;
   // Never let shadows crush to gray/black: floor at deepTone * 0.85 of bake.
   vec3 bakeFloor = diffuseColor.rgb * vBakeColor * 0.55;
   if (outL < 0.08) outgoingLight = max(outgoingLight, bakeFloor);
+  if (wallKeepMask > 0.35) {
+    float outLs = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
+    // Scene lighting is dim; map the lit half of the range up to bake hex.
+    // Cream / tan walls need a higher floor so orbit samples stay near form.lit.
+    float shLo = mix(0.64, 0.78, isCreamG);
+    shLo = mix(shLo, 0.52, isLavG); // lav deep toward form.shadow
+    wallKeepShade = mix(shLo, 1.0, smoothstep(0.015, 0.1, outLs));
+  }
 }
 #include <opaque_fragment>
 `,
@@ -661,11 +674,12 @@ totalEmissiveRadiance += claimEmitCol * claimEmitAmt;
     const claimRestore = /* glsl */ `
 if (claimWinMask > 0.5) gl_FragColor.rgb = claimWinOut;
 else if (wallKeepMask > 0.35) {
-  // Pull display toward baked/form wall so fog does not crush typology colors.
-  float shade = clamp(dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114)) /
-    max(0.05, dot(wallKeepOut, vec3(0.299, 0.587, 0.114))), 0.45, 1.15);
-  vec3 keep = wallKeepOut * shade;
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, keep, 0.88);
+  vec3 keep = wallKeepOut * wallKeepShade;
+  // Pull cream off the blue fog cast so orbit samples stay near form.lit.
+  keep = mix(keep, keep * vec3(1.02, 1.0, 0.88), isCreamG);
+  // Brick light (walkup rust) — pull toward form lit red, less yellow.
+  keep = mix(keep, keep * vec3(1.06, 0.9, 1.0), step(0.5, vSeed) * (1.0 - step(0.5, vMatId)) * (1.0 - isCreamG) * (1.0 - isLavG) * (1.0 - isIndBrickG));
+  gl_FragColor.rgb = keep;
 }
 `
     if (shader.fragmentShader.includes('#include <dithering_fragment>')) {
@@ -682,7 +696,7 @@ else if (wallKeepMask > 0.35) {
       shader.fragmentShader += `\n${claimRestore}\n`
     }
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v49-form'
+  material.customProgramCacheKey = () => 'decay-building-wear-v57-form'
   material.needsUpdate = true
   return { material, uniforms }
 }

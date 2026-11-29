@@ -7,7 +7,7 @@
 import { BufferGeometry } from 'three'
 import { getBuildingType } from './buildingTypeTable.ts'
 import { HOUSE_BEFORE } from './housePalette.ts'
-import { jitterHexValue, pickFormToneIndex } from './formPalette.ts'
+import { FORM_PALETTE_REV, jitterHexValue, pickFormToneIndex } from './formPalette.ts'
 import {
   mergeParts,
   partBaseBand,
@@ -118,7 +118,7 @@ export function tenementVariantFromSeed(
 /** Key includes tank / FE so props stay tied to the variant that owns them. */
 export function tenementArchetypeKey(v: TenementVariant): string {
   return [
-    'f1',
+    FORM_PALETTE_REV,
     'tenement',
     `s${v.stories}`,
     `b${v.bodyToneIndex}`,

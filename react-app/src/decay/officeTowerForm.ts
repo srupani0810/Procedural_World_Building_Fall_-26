@@ -6,7 +6,7 @@
 import { BufferGeometry } from 'three'
 import { getBuildingType } from './buildingTypeTable.ts'
 import { COMMERCE_BEFORE } from './commercePalette.ts'
-import { jitterHexValue, pickFormToneIndex } from './formPalette.ts'
+import { FORM_PALETTE_REV, jitterHexValue, pickFormToneIndex } from './formPalette.ts'
 import {
   mergeComParts,
   comBox,
@@ -43,7 +43,7 @@ export function officeTowerVariantFromSeed(
 }
 
 export function officeTowerArchetypeKey(v: OfficeTowerVariant): string {
-  return `f1|tower|s${v.stories}|b${v.bodyToneIndex}|${v.wallHex}|p${v.pierCount}`
+  return `${FORM_PALETTE_REV}|tower|s${v.stories}|b${v.bodyToneIndex}|${v.wallHex}|p${v.pierCount}`
 }
 
 function bodyHex(v: OfficeTowerVariant): string {

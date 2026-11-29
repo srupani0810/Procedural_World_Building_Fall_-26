@@ -28,7 +28,7 @@ import {
   partWindow,
   pickIndex,
 } from './houseParts.ts'
-import { jitterHexValue, pickFormToneIndex } from './formPalette.ts'
+import { FORM_PALETTE_REV, jitterHexValue, pickFormToneIndex } from './formPalette.ts'
 
 export type WalkupVariant = {
   stories: 4 | 5 | 6
@@ -100,7 +100,7 @@ export function walkupVariantFromSeed(
 /** Key includes FE side so fire escapes stay on the owning façade. */
 export function walkupArchetypeKey(v: WalkupVariant): string {
   return [
-    'f1',
+    FORM_PALETTE_REV,
     'walkup',
     `s${v.stories}`,
     `b${v.bodyToneIndex}`,

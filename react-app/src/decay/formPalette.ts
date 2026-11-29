@@ -31,7 +31,7 @@ export type FormPalette = {
 }
 
 /** Bump with bake when form wall hexes change. */
-export const FORM_PALETTE_REV = 'f1'
+export const FORM_PALETTE_REV = 'f4'
 
 export const FORM_PALETTES: Record<FormId, FormPalette> = {
   row: {
@@ -164,12 +164,12 @@ function hash01(seed: number): number {
 
 /**
  * Tone index with weights 50/30/20 intent, capped so no tone exceeds 40%:
- * 40 / 35 / 25 (primary / secondary / tertiary).
+ * seed % 10 → 40 / 30 / 30 (stable under arithmetic plot-id seeds).
  */
 export function pickFormToneIndex(seed: number): 0 | 1 | 2 {
-  const u = hash01(seed * 17 + 91)
-  if (u < 0.4) return 0
-  if (u < 0.75) return 1
+  const slot = Math.abs(seed | 0) % 10
+  if (slot < 4) return 0
+  if (slot < 7) return 1
   return 2
 }
 

@@ -10,7 +10,7 @@ import { getBuildingType } from './buildingTypeTable.ts'
 import { COMMERCE_BEFORE } from './commercePalette.ts'
 import { storiesFromField, storiesFromFormFields } from './formHeight.ts'
 import type { BuildingFormId } from './buildingTypeTable.ts'
-import { jitterHexValue, pickFormToneIndex } from './formPalette.ts'
+import { FORM_PALETTE_REV, jitterHexValue, pickFormToneIndex } from './formPalette.ts'
 import {
   COM_FLUSH,
   COM_MIN,
@@ -110,7 +110,7 @@ export function commerceVariantFromSeed(
 /** Compact key — fewer LOD draw calls. */
 export function commerceArchetypeKey(v: CommerceVariant): string {
   return [
-    'f1',
+    FORM_PALETTE_REV,
     'com',
     v.kind,
     `f${v.floors}`,

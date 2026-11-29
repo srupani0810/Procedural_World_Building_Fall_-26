@@ -12,7 +12,7 @@ export type Ramp = {
 }
 
 /** Bump when Before bake hexes change so archetype caches rebuild. */
-export const PALETTE_BAKE_REV = 'f1'
+export const PALETTE_BAKE_REV = 'f4'
 
 /** Brick (row) — maroon #8F3028 / #5A1F1C. */
 export const RAMP_BRICK: Ramp = {

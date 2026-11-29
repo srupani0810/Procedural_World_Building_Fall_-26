@@ -11,7 +11,7 @@ import {
   type WindowLayoutId,
 } from './buildingTypeTable.ts'
 import { HOUSE_BEFORE } from './housePalette.ts'
-import { jitterHexValue, pickFormToneIndex } from './formPalette.ts'
+import { FORM_PALETTE_REV, jitterHexValue, pickFormToneIndex } from './formPalette.ts'
 import {
   mergeParts,
   partBackExtension,
@@ -131,7 +131,7 @@ export function rowVariantFromSeed(
 export function rowArchetypeKey(v: RowVariant, params?: BuildingTypeParams): string {
   const t = typeOr(params)
   return [
-    'f1',
+    FORM_PALETTE_REV,
     'row',
     `s${v.stories}`,
     v.roof,

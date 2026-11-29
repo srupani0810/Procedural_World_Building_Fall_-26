@@ -15,7 +15,7 @@ import {
 } from './buildingTypeTable.ts'
 import { storiesFromFormFields } from './formHeight.ts'
 import { INDUSTRY_BEFORE } from './industryPalette.ts'
-import { jitterHexValue, pickFormToneIndex } from './formPalette.ts'
+import { FORM_PALETTE_REV, jitterHexValue, pickFormToneIndex } from './formPalette.ts'
 import {
   indBoxTrimBelt,
   indEndWindows,
@@ -311,7 +311,7 @@ export function industryVariantFromSeed(
 
 export function industryArchetypeKey(v: IndustryVariant): string {
   // g5: smokestacks bake industrial brick ramp (lit/shadow, floor #4E1E1C).
-  return `f1|ind|${v.kind}|b${v.bodyToneIndex}|${v.wallHex}|st${v.stacks}|h${v.stories}|g5`
+  return `${FORM_PALETTE_REV}|ind|${v.kind}|b${v.bodyToneIndex}|${v.wallHex}|st${v.stacks}|h${v.stories}|g5`
 }
 
 export function buildIndustryGeometry(v: IndustryVariant): BufferGeometry {
