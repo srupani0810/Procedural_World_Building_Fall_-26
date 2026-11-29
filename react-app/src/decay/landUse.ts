@@ -764,7 +764,7 @@ export function landUseHoldsBuilding(use: LandUse): boolean {
  */
 function smoothLandUse(
   byId: Map<number, PlotLandUse>,
-  feats: PlotFeat[],
+  _feats: PlotFeat[],
   neighbors: Map<number, number[]>,
   builtIds: ReadonlySet<number>,
 ): void {

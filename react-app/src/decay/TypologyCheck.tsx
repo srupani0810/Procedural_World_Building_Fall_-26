@@ -35,8 +35,6 @@ import {
   RAMP_LAV,
   RAMP_SLATE,
   trimBaseHex,
-  wallBaseHex,
-  wallFamilyFromForm,
 } from './decayPalette.ts'
 import { HOUSE_BEFORE } from './housePalette.ts'
 import {
@@ -231,6 +229,7 @@ export function geosForForm(form: BuildingFormId): {
           : floors,
       floors,
       brickToneIndex: 0,
+      wallHex: t.colors.wallTones[0] ?? t.colors.wall,
       awningToneIndex: 0,
     }
     return {

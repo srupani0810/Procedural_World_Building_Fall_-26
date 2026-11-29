@@ -29,7 +29,6 @@ import {
 } from './decayPalette.ts'
 import {
   DECAY_FIELD_SIZE,
-  DECAY_FOG,
   JUMP_FOG,
   JUMP_SKY,
   JUMP_SKY_ZENITH,

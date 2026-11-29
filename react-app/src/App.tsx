@@ -375,24 +375,6 @@ function App() {
     return () => cancelAnimationFrame(raf)
   }, [decayTimelinePlaying, mode])
 
-  // After Skip mid-guided (or timeline end with no card), hand off to Phase 2 at 48s.
-  useEffect(() => {
-    if (mode !== 'decay' || decayScreen !== 'phase1') return
-    if (!decayGuidedSession.current || decayPhase2Handoff.current) return
-    if (decayTimelineT < DECAY_INTRO_DURATION - 1e-3) return
-    decayPhase2Handoff.current = true
-    decayGuidedSession.current = false
-    setDecayTimelinePlaying(false)
-    setDecayTimelineT(DECAY_INTRO_DURATION)
-    setDecayTutorialFading(true)
-    const id = window.setTimeout(() => {
-      setDecayScreen('phase2')
-      setDecayTutorialFading(false)
-      setDecayTutorialPhase2Ready(true)
-    }, 1500)
-    return () => window.clearTimeout(id)
-  }, [mode, decayScreen, decayTimelineT])
-
   const [decayCensus, setDecayCensus] = useState<RoadCensus>(emptyRoadCensus)
   const [decayGraphReset, setDecayGraphReset] = useState(0)
   const [decayScreen, setDecayScreen] = useState<DecayScreen>('entry')
@@ -416,6 +398,24 @@ function App() {
   const [decayLoading, setDecayLoading] = useState(false)
   const [decayLoadingFade, setDecayLoadingFade] = useState(false)
   const decayEnterLock = useRef(false)
+
+  // After Skip mid-guided (or timeline end with no card), hand off to Phase 2 at 48s.
+  useEffect(() => {
+    if (mode !== 'decay' || decayScreen !== 'phase1') return
+    if (!decayGuidedSession.current || decayPhase2Handoff.current) return
+    if (decayTimelineT < DECAY_INTRO_DURATION - 1e-3) return
+    decayPhase2Handoff.current = true
+    decayGuidedSession.current = false
+    setDecayTimelinePlaying(false)
+    setDecayTimelineT(DECAY_INTRO_DURATION)
+    setDecayTutorialFading(true)
+    const id = window.setTimeout(() => {
+      setDecayScreen('phase2')
+      setDecayTutorialFading(false)
+      setDecayTutorialPhase2Ready(true)
+    }, 1500)
+    return () => window.clearTimeout(id)
+  }, [mode, decayScreen, decayTimelineT])
 
   const openDecayTutorial = useCallback(
     (flow: TutorialFlow = decayTutorialFlow, opts?: { pauseGuided?: boolean }) => {

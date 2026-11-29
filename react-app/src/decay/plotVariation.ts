@@ -112,9 +112,10 @@ function cornerAngle(ring: Vec2[], i: number): number {
 }
 
 /** True when a ring has a street corner far from 90° (odd junction). */
-function hasOddStreetAngle(ring: Vec2[]): boolean {
+function _hasOddStreetAngle(ring: Vec2[]): boolean {
   return oddnessScore(ring) > 0.15
 }
+void _hasOddStreetAngle
 
 /** How far corners deviate from right angles — higher = better irregular candidate. */
 function oddnessScore(ring: Vec2[]): number {
