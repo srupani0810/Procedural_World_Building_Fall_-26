@@ -210,6 +210,9 @@ float decayValueNoise(vec2 p) {
 // Claim warm-window emissive (set in color_fragment; consumed in emissive_fragment).
 vec3 claimEmitCol = vec3(0.0);
 float claimEmitAmt = 0.0;
+// Post-fog / post-tonemap restore for claimed windows (display-space #FFC36B).
+vec3 claimWinOut = vec3(0.0);
+float claimWinMask = 0.0;
 // Brick family gates for post-light floor (opaque_fragment).
 float brickFamG = 0.0;
 float isIndBrickG = 0.0;
@@ -344,6 +347,9 @@ col = mix(col, adoptWin, bandClaimed * adoptWinMask);
 col = mix(col, mix(col, adoptWin, 0.55), bandClaimed * face * winBandClaim * 0.55);
 claimEmitCol = adoptWin;
 claimEmitAmt = bandClaimed * max(adoptWinMask, face * winBandClaim * 0.45) * 1.85;
+// Orbit-readable window: restore after fog + tonemap to display #FFC36B.
+claimWinOut = vec3(1.0, 0.765, 0.420);
+claimWinMask = bandClaimed * step(0.45, adoptWinMask);
 
 // Ground doors on claimed industry / warehouse / plant — open, warm lit (readable from orbit).
 float doorMask = face * smoothstep(0.0, 0.08, relY) * (1.0 - smoothstep(0.34, 0.48, relY))
@@ -630,8 +636,11 @@ totalEmissiveRadiance += claimEmitCol * claimEmitAmt;
   float shL = dot(brickShKeep, vec3(0.299, 0.587, 0.114));
   if (brickFamG > 0.5) {
     if (outL < shL) outgoingLight = mix(outgoingLight, brickShKeep, 0.9);
-    else if (outL > litL * 0.92 && outL < litL * 1.15)
-      outgoingLight = mix(outgoingLight, brickLitKeep, 0.35);
+    else {
+      // Lit only: raise green toward #B8481F (was sampling too red / low-G).
+      outgoingLight.g = mix(outgoingLight.g, brickLitKeep.g, 0.9);
+      outgoingLight = mix(outgoingLight, brickLitKeep, 0.62);
+    }
   }
   if (isIndBrickG > 0.5) {
     outgoingLight = max(outgoingLight, uDeepPlaster);
@@ -647,8 +656,25 @@ totalEmissiveRadiance += claimEmitCol * claimEmitAmt;
 #include <opaque_fragment>
 `,
     )
+    // After tonemap + colorspace + fog + dither — force display #FFC36B (skip atmosphere).
+    const claimRestore = /* glsl */ `
+if (claimWinMask > 0.5) gl_FragColor.rgb = claimWinOut;
+`
+    if (shader.fragmentShader.includes('#include <dithering_fragment>')) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `#include <dithering_fragment>\n${claimRestore}`,
+      )
+    } else if (shader.fragmentShader.includes('#include <fog_fragment>')) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <fog_fragment>',
+        `#include <fog_fragment>\n${claimRestore}`,
+      )
+    } else {
+      shader.fragmentShader += `\n${claimRestore}\n`
+    }
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v32-claim-emit'
+  material.customProgramCacheKey = () => 'decay-building-wear-v35-claim-fog'
   material.needsUpdate = true
   return { material, uniforms }
 }
@@ -686,7 +712,7 @@ export function createLabBuildingWearMaterial(mat: MaterialityParams): {
   bundle.material.roughness = 0.72
   bundle.material.metalness = 0.02
   bundle.material.side = DoubleSide
-  bundle.material.customProgramCacheKey = () => 'decay-building-wear-v32-lab-claim-emit'
+  bundle.material.customProgramCacheKey = () => 'decay-building-wear-v35-lab-claim-fog'
   bundle.material.roughness = 0.7
   bundle.material.needsUpdate = true
   return bundle
