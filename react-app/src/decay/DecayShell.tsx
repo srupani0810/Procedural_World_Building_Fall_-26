@@ -52,11 +52,7 @@ import type {
 } from './params.ts'
 import { DECAY_STAGE } from './params.ts'
 import { DecayWelcome } from './DecayWelcome.tsx'
-import {
-  DecayTutorial,
-  readTutorialSeen,
-  TutorialReplayChip,
-} from './DecayTutorial.tsx'
+import { DecayTutorial, TutorialReplayChip } from './DecayTutorial.tsx'
 import { minBuildableSpacing, regularStreetVariation } from './streetVariation.ts'
 
 type FoldProps = {
@@ -248,6 +244,7 @@ export function DecayShell({
   onClaimByRule,
   claimStats,
   tutorialOpen = false,
+  tutorialEpoch = 0,
   onTutorialOpen,
   onTutorialClose,
   onWelcomeTitleReady,
@@ -295,12 +292,13 @@ export function DecayShell({
   onClaimByRule?: () => void
   claimStats?: ClaimStats
   tutorialOpen?: boolean
+  /** Remount key so each Enter / Replay starts at step 1. */
+  tutorialEpoch?: number
   onTutorialOpen?: () => void
   onTutorialClose?: (reason: 'skip' | 'done') => void
   /** After title sequence (~6s) or skip — safe to idle-warm the city cache. */
   onWelcomeTitleReady?: () => void
 }) {
-  const [tutorialSeen, setTutorialSeen] = useState(() => readTutorialSeen())
   const [logFilter, setLogFilter] = useState<DecayLogFilter>('all')
   const filteredLog = useMemo(() => filterLog(roadLog, logFilter), [roadLog, logFilter])
   const fieldTab = buildings.activeField
@@ -476,8 +474,7 @@ export function DecayShell({
         <DecayWelcome
           onEnterField={() => {
             onScreen('phase1')
-            if (!readTutorialSeen()) onTutorialOpen?.()
-            else setTutorialSeen(true)
+            onTutorialOpen?.()
           }}
           onWatchTimeline={() => {
             onScreen('phase1')
@@ -495,7 +492,7 @@ export function DecayShell({
               <p className="decay-panel-kicker">
                 Phase 1 · Timeline intro · {timelineT.toFixed(1)}s / {INTRO_DURATION}s
               </p>
-              {tutorialSeen && !tutorialOpen ? (
+              {!tutorialOpen ? (
                 <TutorialReplayChip
                   onReplay={() => {
                     onScreen('phase1')
@@ -2061,10 +2058,10 @@ export function DecayShell({
       ) : null}
 
       <DecayTutorial
+        key={tutorialEpoch}
         open={tutorialOpen && screen !== 'entry'}
         timelinePlaying={timelinePlaying}
         onClose={(reason) => {
-          setTutorialSeen(true)
           onTutorialClose?.(reason)
         }}
       />

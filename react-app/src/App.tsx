@@ -380,6 +380,10 @@ function App() {
   /** City canvas mounts on first Enter/Watch and stays until Leave DECAY (reuse on Exit field). */
   const [decayCityLive, setDecayCityLive] = useState(false)
   const [decayTutorialOpen, setDecayTutorialOpen] = useState(false)
+  /** Bumps so DecayTutorial remounts at step 1 on every Enter / Replay. */
+  const [decayTutorialEpoch, setDecayTutorialEpoch] = useState(0)
+  /** Enter queued a walkthrough — open only after the loading overlay is fully gone. */
+  const [decayTutorialQueued, setDecayTutorialQueued] = useState(false)
   const [decayLoading, setDecayLoading] = useState(false)
   const [decayLoadingFade, setDecayLoadingFade] = useState(false)
   const decayEnterLock = useRef(false)
@@ -452,6 +456,22 @@ function App() {
       setDecayLoadingFade(false)
     }, 420)
   }, [decayLoading])
+
+  // Open the tutorial as soon as the field is showing — never under the loading overlay.
+  useEffect(() => {
+    if (!decayTutorialQueued) return
+    if (decayLoading || decayLoadingFade) return
+    if (decayScreen === 'entry' || !decayCityLive) return
+    setDecayTutorialEpoch((n) => n + 1)
+    setDecayTutorialOpen(true)
+    setDecayTutorialQueued(false)
+  }, [
+    decayTutorialQueued,
+    decayLoading,
+    decayLoadingFade,
+    decayScreen,
+    decayCityLive,
+  ])
   const [decayViewTab, setDecayViewTab] = useState<DecayViewTab>('3d')
   const [decayLabPage, setDecayLabPage] = useState<LabPage>(() => {
     try {
@@ -877,6 +897,7 @@ function App() {
           }}
           onLeaveApp={() => {
             setDecayTutorialOpen(false)
+            setDecayTutorialQueued(false)
             setDecayCityLive(false)
             setDecayLoading(false)
             setDecayLoadingFade(false)
@@ -884,8 +905,22 @@ function App() {
             handleMode('3d')
           }}
           tutorialOpen={decayTutorialOpen}
-          onTutorialOpen={() => setDecayTutorialOpen(true)}
-          onTutorialClose={() => setDecayTutorialOpen(false)}
+          tutorialEpoch={decayTutorialEpoch}
+          onTutorialOpen={() => {
+            // Always restart at step 1. If the city is still loading, wait for overlay fade.
+            setDecayTutorialOpen(false)
+            if (decayLoading || decayLoadingFade || !decayCityLive) {
+              setDecayTutorialQueued(true)
+            } else {
+              setDecayTutorialQueued(false)
+              setDecayTutorialEpoch((n) => n + 1)
+              setDecayTutorialOpen(true)
+            }
+          }}
+          onTutorialClose={() => {
+            setDecayTutorialOpen(false)
+            setDecayTutorialQueued(false)
+          }}
           onWelcomeTitleReady={onDecayTitleReady}
         />
       ) : null}

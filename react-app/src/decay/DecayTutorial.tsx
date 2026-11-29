@@ -1,5 +1,6 @@
 /**
  * DECAY walkthrough tutorial — overlay only. Never blocks the 3D view.
+ * Always starts at step 1 on Enter the field (no localStorage / session gate).
  */
 
 import {
@@ -81,20 +82,18 @@ export const DECAY_TUTORIAL_STEPS: TutorialStep[] = [
   },
 ]
 
-const STORAGE_KEY = 'decay-tutorial-seen'
+/** Legacy key — cleared so a stale "seen" flag never suppresses the walkthrough. */
+const LEGACY_STORAGE_KEY = 'decay-tutorial-seen'
 
-export function readTutorialSeen(): boolean {
+function clearLegacyTutorialFlags() {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === '1'
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY)
   } catch {
-    return false
+    /* blocked storage */
   }
-}
-
-export function writeTutorialSeen(seen: boolean) {
   try {
-    if (seen) window.localStorage.setItem(STORAGE_KEY, '1')
-    else window.localStorage.removeItem(STORAGE_KEY)
+    window.sessionStorage.removeItem(LEGACY_STORAGE_KEY)
+    window.sessionStorage.removeItem('decay-tutorial-started')
   } catch {
     /* blocked storage */
   }
@@ -118,14 +117,24 @@ function targetRect(tour: string | null): Rect | null {
 function cardStyle(
   placement: TutorialStep['placement'],
   rect: Rect | null,
+  centeredFallback: boolean,
 ): CSSProperties {
   const pad = 14
   const cardW = 300
+  if (centeredFallback) {
+    return {
+      left: '50%',
+      top: '50%',
+      right: 'auto',
+      bottom: 'auto',
+      transform: 'translate(-50%, -50%)',
+    }
+  }
   if (!rect) {
-    return { left: pad, bottom: pad, top: 'auto', right: 'auto' }
+    return { left: pad, bottom: pad, top: 'auto', right: 'auto', transform: 'none' }
   }
   if (placement === 'lower-left') {
-    return { left: pad, bottom: pad, top: 'auto', right: 'auto' }
+    return { left: pad, bottom: pad, top: 'auto', right: 'auto', transform: 'none' }
   }
   if (placement === 'right') {
     return {
@@ -133,6 +142,7 @@ function cardStyle(
       top: Math.max(pad, rect.top),
       bottom: 'auto',
       right: 'auto',
+      transform: 'none',
     }
   }
   if (placement === 'left') {
@@ -141,6 +151,7 @@ function cardStyle(
       top: Math.max(pad, rect.top),
       bottom: 'auto',
       right: 'auto',
+      transform: 'none',
     }
   }
   if (placement === 'top') {
@@ -149,6 +160,7 @@ function cardStyle(
       top: Math.max(pad, rect.top - 140),
       bottom: 'auto',
       right: 'auto',
+      transform: 'none',
     }
   }
   // bottom
@@ -157,6 +169,7 @@ function cardStyle(
     top: Math.min(window.innerHeight - 160, rect.top + rect.height + pad),
     bottom: 'auto',
     right: 'auto',
+    transform: 'none',
   }
 }
 
@@ -169,24 +182,75 @@ type DecayTutorialProps = {
 export function DecayTutorial({ open, timelinePlaying = false, onClose }: DecayTutorialProps) {
   const [index, setIndex] = useState(0)
   const [rect, setRect] = useState<Rect | null>(null)
+  const [targetGaveUp, setTargetGaveUp] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
   const steps = DECAY_TUTORIAL_STEPS
   const step = steps[index] ?? steps[0]!
   const last = index >= steps.length - 1
 
   useEffect(() => {
-    if (!open) setIndex(0)
+    clearLegacyTutorialFlags()
+  }, [])
+
+  useEffect(() => {
+    if (!open) {
+      setIndex(0)
+      setRect(null)
+      setTargetGaveUp(false)
+    }
   }, [open])
 
   useLayoutEffect(() => {
     if (!open) return
-    const measure = () => setRect(targetRect(step.target))
-    measure()
-    const id = window.setInterval(measure, 400)
-    window.addEventListener('resize', measure)
+    setTargetGaveUp(false)
+    setRect(null)
+
+    // No target: place immediately (lower-left).
+    if (!step.target) {
+      setRect(null)
+      return
+    }
+
+    const started = performance.now()
+    let cancelled = false
+    let intervalId = 0
+
+    const measure = () => {
+      if (cancelled) return
+      const found = targetRect(step.target)
+      if (found) {
+        setRect(found)
+        setTargetGaveUp(false)
+        return true
+      }
+      if (performance.now() - started >= 3000) {
+        setRect(null)
+        setTargetGaveUp(true)
+        return true
+      }
+      return false
+    }
+
+    if (!measure()) {
+      intervalId = window.setInterval(() => {
+        if (measure()) window.clearInterval(intervalId)
+      }, 100)
+    }
+
+    const onResize = () => {
+      if (cancelled) return
+      const found = targetRect(step.target)
+      if (found) {
+        setRect(found)
+        setTargetGaveUp(false)
+      }
+    }
+    window.addEventListener('resize', onResize)
+
     return () => {
-      window.clearInterval(id)
-      window.removeEventListener('resize', measure)
+      cancelled = true
+      window.clearInterval(intervalId)
+      window.removeEventListener('resize', onResize)
     }
   }, [open, step.target, index])
 
@@ -202,16 +266,13 @@ export function DecayTutorial({ open, timelinePlaying = false, onClose }: DecayT
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
-        writeTutorialSeen(true)
         onClose('skip')
         return
       }
       if (e.key === 'ArrowRight' || e.key === 'Enter') {
         e.preventDefault()
-        if (last) {
-          writeTutorialSeen(true)
-          onClose('done')
-        } else setIndex((i) => i + 1)
+        if (last) onClose('done')
+        else setIndex((i) => i + 1)
         return
       }
       if (e.key === 'ArrowLeft') {
@@ -227,8 +288,22 @@ export function DecayTutorial({ open, timelinePlaying = false, onClose }: DecayT
     if (open) cardRef.current?.focus()
   }, [open, index])
 
-  const style = useMemo(() => cardStyle(step.placement, rect), [step.placement, rect])
-  const highlight = step.target ? rect : null
+  useEffect(() => {
+    return () => {
+      clearLegacyTutorialFlags()
+      setIndex(0)
+      setRect(null)
+      setTargetGaveUp(false)
+    }
+  }, [])
+
+  // While a named target is missing, keep the card visible (lower-left); after 3s, center with no highlight.
+  const style = useMemo(() => {
+    if (targetGaveUp) return cardStyle(step.placement, null, true)
+    if (step.target && !rect) return cardStyle('lower-left', null, false)
+    return cardStyle(step.placement, rect, false)
+  }, [step.placement, step.target, rect, targetGaveUp])
+  const highlight = step.target && rect && !targetGaveUp ? rect : null
 
   if (!open) return null
 
@@ -273,10 +348,8 @@ export function DecayTutorial({ open, timelinePlaying = false, onClose }: DecayT
             type="button"
             className="decay-btn decay-btn-fill"
             onClick={() => {
-              if (last) {
-                writeTutorialSeen(true)
-                onClose('done')
-              } else setIndex((i) => i + 1)
+              if (last) onClose('done')
+              else setIndex((i) => i + 1)
             }}
           >
             {last ? 'Done' : 'Next'}
@@ -284,10 +357,7 @@ export function DecayTutorial({ open, timelinePlaying = false, onClose }: DecayT
           <button
             type="button"
             className="decay-tutorial-skip"
-            onClick={() => {
-              writeTutorialSeen(true)
-              onClose('skip')
-            }}
+            onClick={() => onClose('skip')}
           >
             Skip tutorial
           </button>
