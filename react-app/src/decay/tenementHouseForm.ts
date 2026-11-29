@@ -7,6 +7,7 @@
 import { BufferGeometry } from 'three'
 import { getBuildingType } from './buildingTypeTable.ts'
 import { HOUSE_BEFORE } from './housePalette.ts'
+import { jitterHexValue, pickFormToneIndex } from './formPalette.ts'
 import {
   mergeParts,
   partBaseBand,
@@ -34,6 +35,7 @@ import {
 export type TenementVariant = {
   stories: 4 | 5 | 6
   bodyToneIndex: number
+  wallHex: string
   doorColorIndex: number
   trimToneIndex: number
   /** Window rhythm: single columns / paired / bay stack. */
@@ -78,7 +80,11 @@ export function tenementVariantFromSeed(
         ? 5
         : t.size.storyMin
   ) as 4 | 5 | 6
-  const bodyToneIndex = pickIndex(seed + 3, Math.max(1, t.colors.wallTones.length))
+  const bodyToneIndex = pickFormToneIndex(seed + 3)
+  const wallHex = jitterHexValue(
+    t.colors.wallTones[bodyToneIndex] ?? t.colors.wall,
+    seed + 3,
+  )
   const doorColorIndex = pickIndex(seed + 7, Math.max(1, t.colors.doorTones.length))
   const trimToneIndex = pickIndex(seed + 9, 3)
   const rhythmPick = pickIndex(seed + 11 + (plotId % 7), 3)
@@ -94,6 +100,7 @@ export function tenementVariantFromSeed(
   return {
     stories,
     bodyToneIndex,
+    wallHex,
     doorColorIndex,
     trimToneIndex,
     rhythm,
@@ -111,10 +118,11 @@ export function tenementVariantFromSeed(
 /** Key includes tank / FE so props stay tied to the variant that owns them. */
 export function tenementArchetypeKey(v: TenementVariant): string {
   return [
-    'b5h',
+    'f1',
     'tenement',
     `s${v.stories}`,
-    `b${v.bodyToneIndex % 3}`,
+    `b${v.bodyToneIndex}`,
+    v.wallHex,
     v.rhythm,
     v.corner ? 'c' : 'm',
     v.hasTank ? 'tank' : v.hasMech ? 'mech' : 'bare',
@@ -196,7 +204,7 @@ const TRIM_TONES = [HOUSE_BEFORE.trim, HOUSE_BEFORE.stone, HOUSE_BEFORE.cornice]
 export function buildTenementHouseGeometry(v: TenementVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
   const t = getBuildingType('tenement')
-  const body = t.colors.wallTones[v.bodyToneIndex] ?? t.colors.wall
+  const body = v.wallHex || t.colors.wallTones[v.bodyToneIndex] || t.colors.wall
   const doorHex = t.colors.doorTones[v.doorColorIndex] ?? t.colors.doorTones[0]!
   const trimHex = TRIM_TONES[v.trimToneIndex] ?? HOUSE_BEFORE.trim
   const stories = v.stories
@@ -243,14 +251,14 @@ export function buildTenementHouseGeometry(v: TenementVariant): BufferGeometry {
 /** Mid LOD — strip windows + cream bands + cornice (no fire escape / micro parts). */
 export function buildTenementMidGeometry(v: TenementVariant): BufferGeometry {
   const t = getBuildingType('tenement')
-  const body = t.colors.wallTones[v.bodyToneIndex] ?? t.colors.wall
+  const body = v.wallHex || t.colors.wallTones[v.bodyToneIndex] || t.colors.wall
   return mergeParts(partMidFacade(v.stories, body, { flatRoof: true }))
 }
 
 /** Far LOD — wall + slate roof cap. */
 export function buildTenementFarGeometry(v: TenementVariant): BufferGeometry {
   const body =
-    getBuildingType('tenement').colors.wallTones[v.bodyToneIndex] ??
+    v.wallHex || getBuildingType('tenement').colors.wallTones[v.bodyToneIndex] ||
     HOUSE_BEFORE.brickDeep
   return mergeParts(partFarTwoTone(v.stories, body, HOUSE_BEFORE.roof))
 }

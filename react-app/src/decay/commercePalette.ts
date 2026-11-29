@@ -1,44 +1,39 @@
 /**
- * Commerce Before — cream wall, brick trim, slate roof, rust/ochre awnings.
+ * Commerce Before — cream / tan / lav walls per form (see formPalette).
  */
 
-import {
-  RAMP_BRICK,
-  RAMP_CREAM,
-  RAMP_GLASS,
-  RAMP_LAV,
-  RAMP_OCHRE,
-  RAMP_RUST,
-  RAMP_SLATE,
-} from './decayPalette.ts'
+import { RAMP_GLASS } from './decayPalette.ts'
+import { FORM_PALETTES } from './formPalette.ts'
 
 export const COMMERCE_BEFORE = {
-  brickTan: RAMP_CREAM.shadow,
-  brickRedBrown: RAMP_BRICK.base,
+  brickTan: FORM_PALETTES.mainBlock.shadow,
+  brickRedBrown: FORM_PALETTES.cornerShop.trim,
   bricks: [
-    RAMP_CREAM.base,
-    RAMP_CREAM.shadow,
-    RAMP_BRICK.base,
-    RAMP_BRICK.shadow,
+    FORM_PALETTES.cornerShop.lit,
+    FORM_PALETTES.mainBlock.lit,
+    FORM_PALETTES.cornerShop.trim,
+    FORM_PALETTES.row.lit,
   ] as const,
-  cream: RAMP_CREAM.base,
-  stone: RAMP_CREAM.base,
-  glass: RAMP_GLASS.base,
+  cream: FORM_PALETTES.cornerShop.lit,
+  stone: FORM_PALETTES.mainBlock.lit,
+  glass: FORM_PALETTES.cornerShop.extras.glass!,
   glassBright: RAMP_GLASS.light,
   glassBlue: RAMP_GLASS.shadow,
   glassGreen: '#5A8A68',
-  glassRed: RAMP_RUST.base,
-  roof: RAMP_SLATE.base,
-  cornice: RAMP_CREAM.base,
+  glassRed: FORM_PALETTES.cornerShop.extras.awning!,
+  roof: FORM_PALETTES.mainBlock.roof,
+  cornice: FORM_PALETTES.cornerShop.trim,
   /** Brick accents on cream commerce walls. */
-  trim: RAMP_BRICK.base,
-  base: RAMP_CREAM.deep,
-  lav: RAMP_LAV.base,
+  trim: FORM_PALETTES.cornerShop.trim,
+  base: FORM_PALETTES.mainBlock.shadow,
+  lav: FORM_PALETTES.downtownBlock.lit,
   awnings: [
-    RAMP_RUST.base,
-    RAMP_OCHRE.base,
-    RAMP_RUST.deep,
-    RAMP_OCHRE.deep,
-    RAMP_RUST.shadow,
+    FORM_PALETTES.cornerShop.extras.awning!,
+    FORM_PALETTES.mainBlock.extras.awning!,
+    '#8A3A1E',
+    '#7A4F25',
+    '#9A7040',
   ] as const,
+  downtownRoof: FORM_PALETTES.downtownBlock.roof,
+  pier: FORM_PALETTES.downtownBlock.trim,
 } as const

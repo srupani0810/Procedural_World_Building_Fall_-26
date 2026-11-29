@@ -15,6 +15,7 @@ import {
 } from './buildingTypeTable.ts'
 import { storiesFromFormFields } from './formHeight.ts'
 import { INDUSTRY_BEFORE } from './industryPalette.ts'
+import { jitterHexValue, pickFormToneIndex } from './formPalette.ts'
 import {
   indBoxTrimBelt,
   indEndWindows,
@@ -284,6 +285,7 @@ export function massIndustry(
 export type IndustryVariant = {
   kind: IndustryKind
   bodyToneIndex: number
+  wallHex: string
   stacks: 2 | 3
   stories: number
 }
@@ -297,9 +299,11 @@ export function industryVariantFromSeed(
   const t = getBuildingType(industryKindToFormId(kind))
   const tones = t.colors.wallTones.length > 0 ? t.colors.wallTones : INDUSTRY_BEFORE.bodies
   const stackMax = Math.max(2, Math.min(3, t.entrance.chimneyCount || 2))
+  const bodyToneIndex = pickFormToneIndex(seed + 3)
   return {
     kind,
-    bodyToneIndex: pickIndex(seed + 3, tones.length),
+    bodyToneIndex,
+    wallHex: jitterHexValue(tones[bodyToneIndex] ?? tones[0]!, seed + 3),
     stacks: (pickIndex(seed + 7, 2) === 0 ? 2 : Math.min(3, stackMax)) as 2 | 3,
     stories: Math.max(1, stories),
   }
@@ -307,13 +311,13 @@ export function industryVariantFromSeed(
 
 export function industryArchetypeKey(v: IndustryVariant): string {
   // g5: smokestacks bake industrial brick ramp (lit/shadow, floor #4E1E1C).
-  return `b5h|ind|${v.kind}|b${v.bodyToneIndex}|st${v.stacks}|h${v.stories}|g5`
+  return `f1|ind|${v.kind}|b${v.bodyToneIndex}|${v.wallHex}|st${v.stacks}|h${v.stories}|g5`
 }
 
 export function buildIndustryGeometry(v: IndustryVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
   const t = getBuildingType(industryKindToFormId(v.kind))
-  const body = t.colors.wallTones[v.bodyToneIndex] ?? t.colors.wall
+  const body = v.wallHex || t.colors.wallTones[v.bodyToneIndex] || t.colors.wall
   const stories = v.stories
 
   if (v.kind === 'rail') {

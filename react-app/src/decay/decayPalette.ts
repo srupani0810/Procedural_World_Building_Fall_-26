@@ -12,43 +12,43 @@ export type Ramp = {
 }
 
 /** Bump when Before bake hexes change so archetype caches rebuild. */
-export const PALETTE_BAKE_REV = 'b5h'
+export const PALETTE_BAKE_REV = 'f1'
 
-/** Brick (housing) — deep red-maroon (ref lit #8F3028 / shadow #5A1F1C). */
+/** Brick (row) — maroon #8F3028 / #5A1F1C. */
 export const RAMP_BRICK: Ramp = {
-  light: '#A84838',
+  light: '#A04A32',
   base: '#8F3028',
   shadow: '#5A1F1C',
   deep: '#3E1512',
 }
 
-/** Deep brick (tenement) — slightly darker maroon. */
+/** Deep brick (tenement) — oxblood #6E2A24 / #4A1A1A. */
 export const RAMP_BRICK_DEEP: Ramp = {
   light: '#8F3028',
-  base: '#7A2820',
-  shadow: '#4A1A18',
+  base: '#6E2A24',
+  shadow: '#4A1A1A',
   deep: '#2E100E',
 }
 
-/** Industry brick / smokestacks — dark brown (lit #3A2420 / shadow #2A1A18). */
+/** Industry brick / stacks — factory #733524 / #4E1E1C; stack #402C27. */
 export const RAMP_IND_BRICK: Ramp = {
-  light: '#4A3028',
-  base: '#3A2420',
-  shadow: '#2A1A18',
-  deep: '#281812',
+  light: '#8A3A1E',
+  base: '#733524',
+  shadow: '#4E1E1C',
+  deep: '#2A1A18',
 }
 /** @deprecated alias */
 export const RAMP_INDUSTRY_BRICK = RAMP_IND_BRICK
 
-/** Cream trim / stone / civic walls (#C9A06A–#D9B98A). */
+/** Cream / tan commerce + civic. */
 export const RAMP_CREAM: Ramp = {
-  light: '#FFE8C0',
-  base: '#E8C898',
-  shadow: '#A87848',
-  deep: '#7A5530',
+  light: '#F0D5B0',
+  base: '#E0BB84',
+  shadow: '#9A7040',
+  deep: '#8F5E3E',
 }
 
-/** Roofs — deep plum-brown (#4A3028) with tan edge from cream trim. */
+/** Roofs — plum-brown #4A3028; downtown crown uses #3A4468 via bake. */
 export const RAMP_SLATE: Ramp = {
   light: '#6A4840',
   base: '#4A3028',
@@ -56,11 +56,11 @@ export const RAMP_SLATE: Ramp = {
   deep: '#2A1A18',
 }
 
-/** Lavender stone (warehouse / downtown / rail) — dusty indigo. */
+/** Lavender — downtown / warehouse. */
 export const RAMP_LAV: Ramp = {
   light: '#9A8EC0',
   base: '#6F6296',
-  shadow: '#4A3F7A',
+  shadow: '#4A3F6E',
   deep: '#3A2F6E',
 }
 /** @deprecated alias */
@@ -259,7 +259,7 @@ export const FORM_WALL_FAMILY: Record<string, WallFamilyId> = {
   warehouse: WallFamily.lav,
   heavyPlant: WallFamily.indBrick,
   heavy: WallFamily.indBrick,
-  railYard: WallFamily.lav,
+  railYard: WallFamily.lav, // mauve bake; family keep soft
   rail: WallFamily.lav,
   civic: WallFamily.cream,
   housing: WallFamily.brick,

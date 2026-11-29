@@ -1,6 +1,6 @@
 /**
  * Housing Before / After — storyboard typology bake hexes into vertex color.
- * Row/walk-up: brick / cream / slate. Tenement: brickDeep. Metal: mauve→rust.
+ * Per-form wall tones live in formPalette.ts; this file holds shared extras.
  */
 
 import {
@@ -14,43 +14,41 @@ import {
   RAMP_RUST,
   RAMP_SLATE,
 } from './decayPalette.ts'
+import { FORM_PALETTES } from './formPalette.ts'
 
 export const HOUSE_BEFORE = {
-  brick: RAMP_BRICK.base,
-  brickDeep: RAMP_BRICK_DEEP.base,
-  plaster: RAMP_CREAM.base,
-  concrete: RAMP_CREAM.shadow,
-  stone: RAMP_CREAM.base,
+  brick: FORM_PALETTES.row.lit,
+  brickDeep: FORM_PALETTES.tenement.lit,
+  plaster: FORM_PALETTES.civic.lit,
+  concrete: FORM_PALETTES.civic.shadow,
+  stone: FORM_PALETTES.civic.trim,
   glassAmber: GLASS_LIT,
   glassDay: RAMP_GLASS.base,
-  roof: RAMP_SLATE.base,
-  cornice: RAMP_CREAM.base,
-  parapet: RAMP_CREAM.light,
-  stoop: RAMP_CREAM.base,
-  trim: RAMP_CREAM.base,
-  fence: RAMP_MAUVE.shadow,
-  chimney: RAMP_IND_BRICK.base,
-  waterTank: RAMP_RUST.base,
-  /** Fire escape / iron — mauve deep when New (shader ages via dust/grime). */
-  iron: RAMP_MAUVE.deep,
-  walkupBodies: [
-    RAMP_BRICK.light,
-    RAMP_BRICK.base,
-    RAMP_BRICK.shadow,
-    RAMP_BRICK_DEEP.base,
-  ] as const,
+  roof: FORM_PALETTES.row.roof,
+  cornice: FORM_PALETTES.row.trim,
+  parapet: FORM_PALETTES.row.trim,
+  stoop: FORM_PALETTES.row.trim,
+  trim: FORM_PALETTES.row.trim,
+  fence: FORM_PALETTES.row.extras.door!,
+  chimney: FORM_PALETTES.tenement.extras.chimney!,
+  waterTank: FORM_PALETTES.walkup.extras.tank!,
+  /** Fire escape / iron — plum. */
+  iron: FORM_PALETTES.walkup.extras.fireEscape!,
+  walkupBodies: FORM_PALETTES.walkup.wallTones,
+  rowBodies: FORM_PALETTES.row.wallTones,
+  tenementBodies: FORM_PALETTES.tenement.wallTones,
   doors: [
+    FORM_PALETTES.row.extras.door!,
     RAMP_MAUVE.base,
-    RAMP_MAUVE.shadow,
     RAMP_BRICK.shadow,
     RAMP_MAUVE.deep,
   ] as const,
 } as const
 
 export const HOUSE_AFTER = {
-  brick: RAMP_BRICK.shadow,
-  brickDeep: RAMP_BRICK_DEEP.shadow,
-  plaster: RAMP_CREAM.shadow,
+  brick: FORM_PALETTES.row.shadow,
+  brickDeep: FORM_PALETTES.tenement.shadow,
+  plaster: FORM_PALETTES.civic.shadow,
   concrete: RAMP_CREAM.deep,
   stone: RAMP_CREAM.deep,
   glassAmber: RAMP_GLASS.deep,
@@ -65,10 +63,9 @@ export const HOUSE_AFTER = {
   waterTank: RAMP_RUST.deep,
   iron: RAMP_RUST.base,
   walkupBodies: [
-    RAMP_BRICK.shadow,
-    RAMP_BRICK.deep,
-    RAMP_BRICK_DEEP.shadow,
-    RAMP_BRICK_DEEP.deep,
+    FORM_PALETTES.walkup.shadow,
+    FORM_PALETTES.row.shadow,
+    RAMP_RUST.shadow,
   ] as const,
   doors: [
     RAMP_MAUVE.shadow,
@@ -99,7 +96,6 @@ const HOUSE_ERA_PAIRS: ReadonlyArray<readonly [string, string]> = [
   [HOUSE_BEFORE.walkupBodies[0], HOUSE_AFTER.walkupBodies[0]],
   [HOUSE_BEFORE.walkupBodies[1], HOUSE_AFTER.walkupBodies[1]],
   [HOUSE_BEFORE.walkupBodies[2], HOUSE_AFTER.walkupBodies[2]],
-  [HOUSE_BEFORE.walkupBodies[3], HOUSE_AFTER.walkupBodies[3]],
   [HOUSE_BEFORE.doors[0], HOUSE_AFTER.doors[0]],
   [HOUSE_BEFORE.doors[1], HOUSE_AFTER.doors[1]],
   [HOUSE_BEFORE.doors[2], HOUSE_AFTER.doors[2]],

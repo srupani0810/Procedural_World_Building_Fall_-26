@@ -11,7 +11,6 @@ import {
   Matrix4,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { RAMP_IND_BRICK } from './decayPalette.ts'
 import { INDUSTRY_BEFORE } from './industryPalette.ts'
 
 const _m = new Matrix4()
@@ -75,15 +74,15 @@ export function indShedRoof(stories: number): BufferGeometry {
   return indBox(1.04, 0.08, 0.78, INDUSTRY_BEFORE.roof, 0, stories + 0.04, -0.05)
 }
 
-/** Paint industrial brick ramp: lit #9A4A30 · shadow #733524 · never below deep #4E1E1C. */
+/** Paint stack ramp: lit #402C27 · shadow #2A1A18 (same-hue, never gray). */
 function paintIndBrickRamp(geo: BufferGeometry): BufferGeometry {
   const pos = geo.getAttribute('position')
   const nor = geo.getAttribute('normal')
   const n = pos.count
   const col = new Float32BufferAttribute(n * 3, 3)
-  const lit = new Color(RAMP_IND_BRICK.base) // #9A4A30
-  const shadow = new Color(RAMP_IND_BRICK.shadow) // #733524
-  const deep = new Color(RAMP_IND_BRICK.deep) // #4E1E1C
+  const lit = new Color(INDUSTRY_BEFORE.stack) // #402C27
+  const shadow = new Color(INDUSTRY_BEFORE.stackSh) // #2A1A18
+  const deep = new Color(INDUSTRY_BEFORE.stackSh)
   for (let i = 0; i < n; i++) {
     const nx = nor.getX(i)
     const nz = nor.getZ(i)

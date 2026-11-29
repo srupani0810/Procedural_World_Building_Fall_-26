@@ -28,10 +28,13 @@ import {
   partWindow,
   pickIndex,
 } from './houseParts.ts'
+import { jitterHexValue, pickFormToneIndex } from './formPalette.ts'
 
 export type WalkupVariant = {
   stories: 4 | 5 | 6
   bodyToneIndex: number
+  /** Jittered wall hex (tone + ±6% value). */
+  wallHex: string
   doorColorIndex: number
   /** Stacked bay windows on the front. */
   hasBay: boolean
@@ -63,9 +66,11 @@ export function walkupVariantFromSeed(
         ? 5
         : t.size.storyMin
   ) as 4 | 5 | 6
-  const bodyToneIndex = pickIndex(
+  const bodyToneIndex = pickFormToneIndex(seed + 3)
+  const tones = t.colors.wallTones
+  const wallHex = jitterHexValue(
+    tones[bodyToneIndex] ?? t.colors.wall,
     seed + 3,
-    Math.max(1, t.colors.wallTones.length),
   )
   const doorColorIndex = pickIndex(
     seed + 7,
@@ -82,6 +87,7 @@ export function walkupVariantFromSeed(
   return {
     stories,
     bodyToneIndex,
+    wallHex,
     doorColorIndex,
     hasBay,
     hasChimney,
@@ -94,10 +100,11 @@ export function walkupVariantFromSeed(
 /** Key includes FE side so fire escapes stay on the owning façade. */
 export function walkupArchetypeKey(v: WalkupVariant): string {
   return [
-    'b5h',
+    'f1',
     'walkup',
     `s${v.stories}`,
-    `b${v.bodyToneIndex % 2}`,
+    `b${v.bodyToneIndex}`,
+    v.wallHex,
     v.hasBay ? 'bay' : 'flat',
     v.corner ? 'c' : 'm',
     v.fireEscapeSide < 0 ? 'feL' : 'feR',
@@ -154,7 +161,7 @@ export function buildWalkupHouseGeometry(v: WalkupVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
   const t = getBuildingType('walkup')
   const stories = v.stories
-  const body = t.colors.wallTones[v.bodyToneIndex] ?? t.colors.wall
+  const body = v.wallHex || t.colors.wallTones[v.bodyToneIndex] || t.colors.wall
   const doorHex = t.colors.doorTones[v.doorColorIndex] ?? t.colors.doorTones[0]!
 
   parts.push(partWallMass(stories, body))
@@ -189,7 +196,7 @@ export function buildWalkupHouseGeometry(v: WalkupVariant): BufferGeometry {
 
 export function buildWalkupMidGeometry(v: WalkupVariant): BufferGeometry {
   const t = getBuildingType('walkup')
-  const body = t.colors.wallTones[v.bodyToneIndex] ?? t.colors.wall
+  const body = v.wallHex || t.colors.wallTones[v.bodyToneIndex] || t.colors.wall
   return mergeParts(
     partMidFacade(v.stories, body, { flatRoof: t.roof.kind === 'flatCornice' }),
   )
@@ -197,7 +204,7 @@ export function buildWalkupMidGeometry(v: WalkupVariant): BufferGeometry {
 
 export function buildWalkupFarGeometry(v: WalkupVariant): BufferGeometry {
   const body =
-    getBuildingType('walkup').colors.wallTones[v.bodyToneIndex] ??
+    v.wallHex || getBuildingType('walkup').colors.wallTones[v.bodyToneIndex] ||
     HOUSE_BEFORE.brick
   return mergeParts(partFarTwoTone(v.stories, body, HOUSE_BEFORE.roof))
 }

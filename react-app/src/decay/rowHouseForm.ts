@@ -11,6 +11,7 @@ import {
   type WindowLayoutId,
 } from './buildingTypeTable.ts'
 import { HOUSE_BEFORE } from './housePalette.ts'
+import { jitterHexValue, pickFormToneIndex } from './formPalette.ts'
 import {
   mergeParts,
   partBackExtension,
@@ -33,12 +34,7 @@ export type RowRoof = 'gable' | 'flat'
 export type RowWindowLayout = WindowLayoutId
 
 /** Before palette brick family only (storyboard housing). */
-export const ROW_BRICK_TONES: readonly string[] = [
-  HOUSE_BEFORE.brick,
-  HOUSE_BEFORE.walkupBodies[0]!,
-  HOUSE_BEFORE.walkupBodies[1]!,
-  HOUSE_BEFORE.walkupBodies[2]!,
-]
+export const ROW_BRICK_TONES: readonly string[] = [...HOUSE_BEFORE.rowBodies]
 
 export type RowVariant = {
   stories: 2 | 3 | 4
@@ -114,10 +110,10 @@ export function rowVariantFromSeed(
   const chimneySide: -1 | 1 = i === 0 ? 1 : i === n - 1 ? -1 : doorSide
 
   const tones =
-    t.colors.wallTones.length > 1 ? t.colors.wallTones : ROW_BRICK_TONES
-  const wallHex =
-    tones[pickIndex(seed + 19 + Math.floor(distToCenter * 5), tones.length)] ??
-    ROW_BRICK_TONES[0]!
+    t.colors.wallTones.length >= 3 ? t.colors.wallTones : ROW_BRICK_TONES
+  const toneSeed = seed + 19 + Math.floor(distToCenter * 5)
+  const ti = pickFormToneIndex(toneSeed)
+  const wallHex = jitterHexValue(tones[ti] ?? ROW_BRICK_TONES[0]!, toneSeed)
 
   return {
     stories,
@@ -135,7 +131,7 @@ export function rowVariantFromSeed(
 export function rowArchetypeKey(v: RowVariant, params?: BuildingTypeParams): string {
   const t = typeOr(params)
   return [
-    'b5h',
+    'f1',
     'row',
     `s${v.stories}`,
     v.roof,

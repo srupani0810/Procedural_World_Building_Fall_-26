@@ -218,10 +218,8 @@ float brickFamG = 0.0;
 float isIndBrickG = 0.0;
 float isLavG = 0.0;
 float isCreamG = 0.0;
-float creamTrimG = 0.0;
-vec3 creamOut = vec3(0.0);
-float brickLitMask = 0.0;
-float brickShMask = 0.0;
+float wallKeepMask = 0.0;
+vec3 wallKeepOut = vec3(0.0);
 `
 
 const FRAG_CHUNK = /* glsl */ `
@@ -288,8 +286,6 @@ vec3 trimTone = mix(uToneCream, uToneBrick, creamWall); // brick accents on crea
 col = mix(col, uToneSlate, isBox * roofCap);
 float trimAmt = isBox * max(max(corniceBand, stoopBand * 0.55), beltBand);
 col = mix(col, trimTone, trimAmt);
-creamTrimG = max(creamTrimG, trimAmt * (1.0 - creamWall)); // cream trim on non-cream walls
-creamOut = mix(uToneCream, vec3(0.851, 0.725, 0.541), 0.35); // ~#C9A06A–#D9B98A
 float winAlong0 = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
 float winCell0 = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong0 * 1.55 + vSeed) - 0.5));
 float winBand0 = smoothstep(0.12, 0.28, relY) * (1.0 - smoothstep(0.72, 0.92, relY));
@@ -363,14 +359,13 @@ claimEmitAmt = bandClaimed * max(adoptWinMask, face * winBandClaim * 0.45) * 1.8
 claimWinOut = vec3(1.0, 0.765, 0.420);
 claimWinMask = bandClaimed * step(0.45, adoptWinMask);
 
-// Cream commerce / cream-family verts only — never brickFam (avoids maroon→tan wash).
+// Remember wall albedo for post-fog restore (keeps per-form bake through atmosphere).
 {
-  float creamVert = step(0.5, uUseVertexBase) * isCreamG *
-    step(0.55, vertBase.r) * step(0.48, vertBase.g) * step(0.25, vertBase.b) *
-    step(vertBase.b + 0.04, vertBase.g) * step(vertBase.g + 0.02, vertBase.r) *
-    (1.0 - step(0.28, vertBase.r - vertBase.g));
-  creamTrimG = max(isCreamG, creamVert);
-  creamOut = vec3(0.788, 0.627, 0.416); // #C9A06A
+  float isWallFace = face * (1.0 - winMask0 * 0.85) * (1.0 - claimWinMask);
+  wallKeepMask = isWallFace * max(step(0.5, uUseVertexBase), isBox);
+  // Prefer pure bake / family wall over wear-stained col at wear 0.
+  // Display restore target = baked wall (or family tone for boxes), not double-multiplied.
+  wallKeepOut = mix(baseTone, vBakeColor, step(0.5, uUseVertexBase));
 }
 
 // Ground doors on claimed industry / warehouse / plant — open, warm lit (readable from orbit).
@@ -649,58 +644,29 @@ totalEmissiveRadiance += claimEmitCol * claimEmitAmt;
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       /* glsl */ `
-// Post-light floors: housing maroon #8F3028/#5A1F1C; stacks dark brown ≥ #2A1A18;
-// lav walls toward #6F6296/#3A2F6E (same-hue shadows).
+// Soft same-hue shadow floors only — do not crush per-form bake variety.
 {
-  vec3 brickLitKeep = vec3(0.561, 0.188, 0.157); // #8F3028
-  vec3 brickShKeep = vec3(0.353, 0.122, 0.110); // #5A1F1C
   float outL = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
-  float shL = dot(brickShKeep, vec3(0.299, 0.587, 0.114));
-  if (brickFamG > 0.5 && isIndBrickG < 0.5) {
-    if (outL < shL * 1.08) {
-      outgoingLight = mix(outgoingLight, brickShKeep, 0.95);
-      brickShMask = 1.0;
-    } else {
-      outgoingLight = mix(outgoingLight, brickLitKeep, 0.78);
-      brickLitMask = 1.0;
-    }
-  }
   if (isIndBrickG > 0.5) {
     outgoingLight = max(outgoingLight, uDeepPlaster);
-    vec3 indLit = uTonePlaster; // #3A2420
-    vec3 indSh = mix(uTonePlaster, uDeepPlaster, 0.55); // ~#2A1A18
-    if (outL < dot(indSh, vec3(0.299, 0.587, 0.114)))
-      outgoingLight = mix(outgoingLight, max(indSh, uDeepPlaster), 0.8);
-    else if (outL < dot(indLit, vec3(0.299, 0.587, 0.114)) * 1.05)
-      outgoingLight = mix(outgoingLight, indLit, 0.45);
   }
-  if (isLavG > 0.5) {
-    vec3 lavLit = uToneClapboard; // #6F6296
-    vec3 lavSh = mix(uToneClapboard, uDeepClapboard, 0.7); // ~#3A2F6E family
-    if (outL < dot(lavSh, vec3(0.299, 0.587, 0.114)))
-      outgoingLight = mix(outgoingLight, lavSh, 0.85);
-    else outgoingLight = mix(outgoingLight, lavLit, 0.78);
-  }
-  if (isCreamG > 0.5) {
-    vec3 creamLit = vec3(0.788, 0.627, 0.416); // #C9A06A
-    vec3 creamSh = mix(creamLit, uDeepMetal, 0.45);
-    if (outL < dot(creamSh, vec3(0.299, 0.587, 0.114)))
-      outgoingLight = mix(outgoingLight, creamSh, 0.8);
-    else outgoingLight = mix(outgoingLight, creamLit, 0.85);
-  }
+  // Never let shadows crush to gray/black: floor at deepTone * 0.85 of bake.
+  vec3 bakeFloor = diffuseColor.rgb * vBakeColor * 0.55;
+  if (outL < 0.08) outgoingLight = max(outgoingLight, bakeFloor);
 }
 #include <opaque_fragment>
 `,
     )
-    // After tonemap + colorspace + fog + dither — force display claim windows + cream.
+    // After tonemap + fog — claim windows + per-form wall bake restore.
     const claimRestore = /* glsl */ `
 if (claimWinMask > 0.5) gl_FragColor.rgb = claimWinOut;
-if (creamTrimG > 0.55 && brickFamG < 0.5 && isIndBrickG < 0.5)
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, creamOut, 0.78);
-if (brickLitMask > 0.5)
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.561, 0.188, 0.157), 0.82); // #8F3028
-if (brickShMask > 0.5)
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.353, 0.122, 0.110), 0.88); // #5A1F1C
+else if (wallKeepMask > 0.35) {
+  // Pull display toward baked/form wall so fog does not crush typology colors.
+  float shade = clamp(dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114)) /
+    max(0.05, dot(wallKeepOut, vec3(0.299, 0.587, 0.114))), 0.45, 1.15);
+  vec3 keep = wallKeepOut * shade;
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, keep, 0.88);
+}
 `
     if (shader.fragmentShader.includes('#include <dithering_fragment>')) {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -716,7 +682,7 @@ if (brickShMask > 0.5)
       shader.fragmentShader += `\n${claimRestore}\n`
     }
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v45-maroon'
+  material.customProgramCacheKey = () => 'decay-building-wear-v49-form'
   material.needsUpdate = true
   return { material, uniforms }
 }

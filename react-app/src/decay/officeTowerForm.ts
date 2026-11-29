@@ -6,6 +6,7 @@
 import { BufferGeometry } from 'three'
 import { getBuildingType } from './buildingTypeTable.ts'
 import { COMMERCE_BEFORE } from './commercePalette.ts'
+import { jitterHexValue, pickFormToneIndex } from './formPalette.ts'
 import {
   mergeComParts,
   comBox,
@@ -15,6 +16,7 @@ import {
 export type OfficeTowerVariant = {
   stories: number
   bodyToneIndex: number
+  wallHex: string
   pierCount: 3 | 4
 }
 
@@ -28,20 +30,25 @@ export function officeTowerVariantFromSeed(
     t.size.storyMin,
     Math.min(t.size.storyMax, Math.round(baseStories)),
   )
+  const bodyToneIndex = pickFormToneIndex(seed + 3)
   return {
     stories,
-    bodyToneIndex: pickIndex(seed + 3, Math.max(1, t.colors.wallTones.length)),
+    bodyToneIndex,
+    wallHex: jitterHexValue(
+      t.colors.wallTones[bodyToneIndex] ?? t.colors.wall,
+      seed + 3,
+    ),
     pierCount: pickIndex(seed + 7, 2) === 0 ? 3 : 4,
   }
 }
 
 export function officeTowerArchetypeKey(v: OfficeTowerVariant): string {
-  return `b5h|tower|s${v.stories}|b${v.bodyToneIndex % 3}|p${v.pierCount}`
+  return `f1|tower|s${v.stories}|b${v.bodyToneIndex}|${v.wallHex}|p${v.pierCount}`
 }
 
 function bodyHex(v: OfficeTowerVariant): string {
   const t = getBuildingType('officeTower')
-  return t.colors.wallTones[v.bodyToneIndex] ?? t.colors.wall
+  return v.wallHex || t.colors.wallTones[v.bodyToneIndex] || t.colors.wall
 }
 
 /** Near: base + piers + setbacks + crown box. */

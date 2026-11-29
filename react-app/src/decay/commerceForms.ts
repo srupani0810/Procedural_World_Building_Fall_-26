@@ -10,6 +10,7 @@ import { getBuildingType } from './buildingTypeTable.ts'
 import { COMMERCE_BEFORE } from './commercePalette.ts'
 import { storiesFromField, storiesFromFormFields } from './formHeight.ts'
 import type { BuildingFormId } from './buildingTypeTable.ts'
+import { jitterHexValue, pickFormToneIndex } from './formPalette.ts'
 import {
   COM_FLUSH,
   COM_MIN,
@@ -49,6 +50,7 @@ export type CommerceVariant = {
   /** Floors for main block (3|4) or corner (1|2). */
   floors: number
   brickToneIndex: number
+  wallHex: string
   awningToneIndex: number
 }
 
@@ -65,7 +67,11 @@ export function commerceVariantFromSeed(
   const seed = plotId * 29 + Math.floor(rim * 80)
   const typeId = corner ? 'cornerShop' : 'mainBlock'
   const t = getBuildingType(typeId)
-  const brickToneIndex = pickIndex(seed + 3, t.colors.wallTones.length)
+  const brickToneIndex = pickFormToneIndex(seed + 3)
+  const wallHex = jitterHexValue(
+    t.colors.wallTones[brickToneIndex] ?? t.colors.wall,
+    seed + 3,
+  )
   const awningToneIndex = pickIndex(
     seed + 7,
     Math.max(1, t.colors.awningTones.length),
@@ -80,6 +86,7 @@ export function commerceVariantFromSeed(
       heightH: floors,
       floors,
       brickToneIndex,
+      wallHex,
       awningToneIndex,
     }
   }
@@ -95,6 +102,7 @@ export function commerceVariantFromSeed(
     heightH,
     floors,
     brickToneIndex,
+    wallHex,
     awningToneIndex,
   }
 }
@@ -102,11 +110,12 @@ export function commerceVariantFromSeed(
 /** Compact key — fewer LOD draw calls. */
 export function commerceArchetypeKey(v: CommerceVariant): string {
   return [
-    'b5h',
+    'f1',
     'com',
     v.kind,
     `f${v.floors}`,
-    `b${v.brickToneIndex % 2}`,
+    `b${v.brickToneIndex}`,
+    v.wallHex ?? '',
   ].join('|')
 }
 
@@ -128,11 +137,16 @@ export function commerceVariantFromInstance(
   if (kind === 'officeTower') {
     const seed = plotId * 29 + Math.floor(rim * 80)
     const t = getBuildingType('officeTower')
+    const brickToneIndex = pickFormToneIndex(seed + 3)
     return {
       kind: 'officeTower',
       heightH: Math.max(t.size.storyMin, Math.round(stories)),
       floors: Math.max(t.size.storyMin, Math.round(stories)),
-      brickToneIndex: pickIndex(seed + 3, t.colors.wallTones.length),
+      brickToneIndex,
+      wallHex: jitterHexValue(
+        t.colors.wallTones[brickToneIndex] ?? t.colors.wall,
+        seed + 3,
+      ),
       awningToneIndex: 0,
     }
   }
@@ -143,11 +157,16 @@ export function commerceVariantFromInstance(
       t.size.storyMin,
       Math.min(t.size.storyMax, Math.round(stories)),
     )
+    const brickToneIndex = pickFormToneIndex(seed + 3)
     return {
       kind: 'downtownBlock',
       heightH: floors <= 1 ? 1 : 1.3 + (floors - 1),
       floors,
-      brickToneIndex: pickIndex(seed + 3, t.colors.wallTones.length),
+      brickToneIndex,
+      wallHex: jitterHexValue(
+        t.colors.wallTones[brickToneIndex] ?? t.colors.wall,
+        seed + 3,
+      ),
       awningToneIndex: pickIndex(seed + 7, Math.max(1, t.colors.awningTones.length)),
     }
   }
@@ -157,7 +176,7 @@ export function commerceVariantFromInstance(
 function buildCornerShop(v: CommerceVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
   const t = getBuildingType('cornerShop')
-  const brick = t.colors.wallTones[v.brickToneIndex] ?? t.colors.wall
+  const brick = v.wallHex || t.colors.wallTones[v.brickToneIndex] || t.colors.wall
   const awning =
     t.colors.awningTones[v.awningToneIndex] ?? t.colors.awningTones[0] ?? brick
   const top = v.heightH
@@ -199,7 +218,7 @@ function columnXs(n: number): number[] {
 function buildMainBlock(v: CommerceVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
   const t = getBuildingType(formIdForKind(v.kind))
-  const brick = t.colors.wallTones[v.brickToneIndex] ?? t.colors.wall
+  const brick = v.wallHex || t.colors.wallTones[v.brickToneIndex] || t.colors.wall
   const awning =
     t.colors.awningTones[v.awningToneIndex] ?? t.colors.awningTones[0] ?? brick
   const groundTop = 1.3
@@ -239,7 +258,7 @@ function buildMainBlock(v: CommerceVariant): BufferGeometry {
 /** Mid LOD — wall + cream/brick belt + lilac strips + slate roof. */
 function buildMainBlockMid(v: CommerceVariant): BufferGeometry {
   const t = getBuildingType(formIdForKind(v.kind))
-  const brick = t.colors.wallTones[v.brickToneIndex] ?? t.colors.wall
+  const brick = v.wallHex || t.colors.wallTones[v.brickToneIndex] || t.colors.wall
   const trim = t.colors.trim
   const groundTop = 1.3
   const top = v.heightH
@@ -263,7 +282,8 @@ function buildMainBlockMid(v: CommerceVariant): BufferGeometry {
 function buildMainBlockFar(v: CommerceVariant): BufferGeometry {
   const formId = formIdForKind(v.kind)
   const brick =
-    getBuildingType(formId).colors.wallTones[v.brickToneIndex] ??
+    v.wallHex ||
+    getBuildingType(formId).colors.wallTones[v.brickToneIndex] ||
     getBuildingType(formId).colors.wall
   const top = v.heightH
   return mergeComParts([
@@ -289,9 +309,7 @@ export function commerceGeometryCached(
   // Corner shops stay near-detail only (already light); mid/far = wall mass.
   if (v.kind === 'officeTower') {
     // Towers use officeTowerForm LOD meshes — placeholder mass if asked here.
-    const brick =
-      getBuildingType('officeTower').colors.wallTones[v.brickToneIndex] ??
-      COMMERCE_BEFORE.bricks[0]!
+    const brick = v.wallHex || COMMERCE_BEFORE.bricks[0]!
     return mergeComParts([comWallMass(0, v.heightH, brick)])
   }
   if (v.kind === 'cornerShop') {
@@ -305,7 +323,7 @@ export function commerceGeometryCached(
     let simple = cache.get(key)
     if (!simple) {
       const t = getBuildingType('cornerShop')
-      const wall = t.colors.wallTones[v.brickToneIndex] ?? t.colors.wall
+      const wall = v.wallHex || t.colors.wallTones[v.brickToneIndex] || t.colors.wall
       const trim = t.colors.trim
       const top = v.heightH
       if (band === 'mid') {
