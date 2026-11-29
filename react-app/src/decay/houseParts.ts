@@ -140,8 +140,8 @@ export const FENCE_COLLISION = {
   sz: 0.04,
 } as const
 
-/** Iron tone for fire escapes (Before). */
-export const FIRE_ESCAPE_IRON = '#5a5854'
+/** Iron tone for fire escapes (Before) — mauve deep; ages via dust/grime. */
+export const FIRE_ESCAPE_IRON = HOUSE_BEFORE.iron
 
 /**
  * Fire-escape collision — platforms + ladder on the street face.
@@ -262,7 +262,7 @@ export function partMechBox(stories: number, seed: number): BufferGeometry {
 
 /** Mid-LOD strip window — single glass band, no frame/sill. */
 export function partStripWindow(y: number, w = 0.88, h = 0.12): BufferGeometry {
-  return partBox(w, h, 0.04, HOUSE_BEFORE.glassAmber, 0, y, -0.51)
+  return partBox(w, h, 0.04, HOUSE_BEFORE.glassDay, 0, y, -0.51)
 }
 
 /** Stoop with N steps toward street (−Z). Default 3 matches city collision. */
@@ -294,7 +294,7 @@ export function partDoorWithTransom(
   trimHex: string = HOUSE_BEFORE.trim,
 ): BufferGeometry[] {
   const door = partBox(0.2, 0.55, 0.04, doorHex, doorX, 0.35, -0.51)
-  const transom = partBox(0.16, 0.12, 0.03, HOUSE_BEFORE.glassAmber, doorX, 0.72, -0.51)
+  const transom = partBox(0.16, 0.12, 0.03, HOUSE_BEFORE.glassDay, doorX, 0.72, -0.51)
   const frame = partBox(0.24, 0.72, 0.02, trimHex, doorX, 0.4, -0.505)
   return [frame, door, transom]
 }
@@ -316,7 +316,7 @@ export function partWindow(
   const frameD = opts?.frameDepth ?? 0.02
   const sillD = opts?.sillDepth ?? 0.05
   const withLintel = opts?.lintel !== false
-  const glass = partBox(w, h, 0.03, HOUSE_BEFORE.glassAmber, x, y, -0.51)
+  const glass = partBox(w, h, 0.03, HOUSE_BEFORE.glassDay, x, y, -0.51)
   const frame = partBox(w + 0.04, h + 0.04, frameD, trimHex, x, y, -0.505)
   const sill = partBox(
     w + 0.06,
@@ -339,7 +339,7 @@ export function partWindow(
 /** Bay window — shallow protruding box on front. */
 export function partBayWindow(x: number, y: number): BufferGeometry[] {
   const bay = partBox(0.28, 0.4, 0.14, HOUSE_BEFORE.plaster, x, y, -0.57)
-  const glass = partBox(0.22, 0.28, 0.03, HOUSE_BEFORE.glassAmber, x, y, -0.64)
+  const glass = partBox(0.22, 0.28, 0.03, HOUSE_BEFORE.glassDay, x, y, -0.64)
   return [bay, glass]
 }
 
@@ -392,7 +392,7 @@ export function partSideWindow(
   z: number,
 ): BufferGeometry[] {
   const x = side * 0.51
-  const glass = partBox(0.03, 0.2, 0.14, HOUSE_BEFORE.glassAmber, x, y, z)
+  const glass = partBox(0.03, 0.2, 0.14, HOUSE_BEFORE.glassDay, x, y, z)
   const frame = partBox(0.02, 0.24, 0.18, HOUSE_BEFORE.trim, x * 0.99, y, z)
   return [frame, glass]
 }

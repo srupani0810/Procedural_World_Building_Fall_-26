@@ -83,9 +83,17 @@ function Section({
   )
 }
 
-function Row({ k, v }: { k: string; v: string | number }) {
+function Row({
+  k,
+  v,
+  warn,
+}: {
+  k: string
+  v: string | number
+  warn?: boolean
+}) {
   return (
-    <div className="decay-debug-row">
+    <div className={warn ? 'decay-debug-row is-warn' : 'decay-debug-row'}>
       <span>{k}</span>
       <span>{v}</span>
     </div>
@@ -258,14 +266,30 @@ export function DecayDebugPanel({
               v={perf ? `${perf.geometries} / ${perf.textures}` : '—'}
             />
             <Row
-              k="Visible instances / layers"
+              k="Drawn buildings"
               v={
                 perf
-                  ? `${perf.visibleInstances.toLocaleString()} / ${perf.visibleMeshes}`
+                  ? `${perf.visibleInstances.toLocaleString()} · ${perf.visibleMeshes} layers`
                   : '—'
               }
             />
-            <p className="decay-debug-sub">Instances by form</p>
+            <Row
+              k="Attrs max"
+              v={perf ? perf.maxAttrs : '—'}
+              warn={!!perf && perf.maxAttrs > 12}
+            />
+            {perf?.attrLines?.map((line) => (
+              <Row
+                key={line.label}
+                k={`· ${line.label.slice(0, 28)}`}
+                v={line.count}
+                warn={line.count > 12}
+              />
+            ))}
+            {perf && perf.maxAttrs > 12 ? (
+              <p className="decay-debug-warn">Attribute total above 12 — risk of missing draws</p>
+            ) : null}
+            <p className="decay-debug-sub">Instances by form (data)</p>
             <Row k="row" v={forms.row} />
             <Row k="walk-up" v={forms.walkup} />
             <Row k="tenement" v={forms.tenement} />

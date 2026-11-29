@@ -5,7 +5,7 @@
 
 import { useFrame, useThree } from '@react-three/fiber'
 import { useRef } from 'react'
-import { Vector3, type InstancedMesh } from 'three'
+import { Vector3, type InstancedMesh, type Material } from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import {
   DEBUG_TICK_MS,
@@ -16,17 +16,28 @@ import {
 
 const _dir = new Vector3()
 
+const ATTR_BUDGET = 12
+
 function countVisibleBuildingInstances(scene: {
   traverse: (fn: (o: unknown) => void) => void
-}): { visibleInstances: number; visibleMeshes: number } {
+}): {
+  visibleInstances: number
+  visibleMeshes: number
+  maxAttrs: number
+  attrLines: { label: string; count: number }[]
+} {
   let visibleInstances = 0
   let visibleMeshes = 0
+  let maxAttrs = 0
+  const byKey = new Map<string, number>()
   scene.traverse((obj) => {
     const o = obj as InstancedMesh & {
       isInstancedMesh?: boolean
       visible?: boolean
       count?: number
-      geometry?: { getAttribute?: (n: string) => unknown }
+      name?: string
+      geometry?: { attributes?: Record<string, unknown>; getAttribute?: (n: string) => unknown }
+      material?: Material | Material[]
       parent?: { visible?: boolean }
     }
     if (!o.isInstancedMesh || !o.visible || !o.count) return
@@ -36,8 +47,21 @@ function countVisibleBuildingInstances(scene: {
     if (!wear && !claim) return
     visibleMeshes += 1
     visibleInstances += o.count
+
+    const attrs = o.geometry?.attributes ? Object.keys(o.geometry.attributes).length : 0
+    if (attrs > maxAttrs) maxAttrs = attrs
+    const mat = Array.isArray(o.material) ? o.material[0] : o.material
+    const matKey =
+      (mat && 'customProgramCacheKey' in mat && typeof mat.customProgramCacheKey === 'function'
+        ? String(mat.customProgramCacheKey())
+        : mat?.type) || o.name || 'wear'
+    const prev = byKey.get(matKey)
+    if (prev == null || attrs > prev) byKey.set(matKey, attrs)
   })
-  return { visibleInstances, visibleMeshes }
+  const attrLines = [...byKey.entries()]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count)
+  return { visibleInstances, visibleMeshes, maxAttrs, attrLines }
 }
 
 export function DebugPerfProbe() {
@@ -54,7 +78,7 @@ export function DebugPerfProbe() {
     camera.getWorldDirection(_dir)
     const orbit = controls as OrbitControlsImpl | null
     const info = gl.info
-    const { visibleInstances, visibleMeshes } =
+    const { visibleInstances, visibleMeshes, maxAttrs, attrLines } =
       countVisibleBuildingInstances(scene)
     recordPerf({
       drawCalls: info.render.calls,
@@ -63,6 +87,8 @@ export function DebugPerfProbe() {
       textures: info.memory.textures,
       visibleInstances,
       visibleMeshes,
+      maxAttrs,
+      attrLines,
       camPos: [camera.position.x, camera.position.y, camera.position.z],
       camDir: [_dir.x, _dir.y, _dir.z],
       orbitEnabled: orbit ? orbit.enabled : null,
@@ -71,3 +97,5 @@ export function DebugPerfProbe() {
 
   return null
 }
+
+export { ATTR_BUDGET }

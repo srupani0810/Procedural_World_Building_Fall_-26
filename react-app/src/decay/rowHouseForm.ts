@@ -137,6 +137,7 @@ export function rowVariantFromSeed(
 export function rowArchetypeKey(v: RowVariant, params?: BuildingTypeParams): string {
   const t = typeOr(params)
   return [
+    'b2',
     'row',
     `s${v.stories}`,
     v.roof,

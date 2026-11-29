@@ -110,6 +110,7 @@ export function tenementVariantFromSeed(
 /** Key includes tank / FE so props stay tied to the variant that owns them. */
 export function tenementArchetypeKey(v: TenementVariant): string {
   return [
+    'b2',
     'tenement',
     `s${v.stories}`,
     `b${v.bodyToneIndex % 3}`,

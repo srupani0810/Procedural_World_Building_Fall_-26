@@ -93,6 +93,7 @@ export function walkupVariantFromSeed(
 /** Key includes FE side so fire escapes stay on the owning façade. */
 export function walkupArchetypeKey(v: WalkupVariant): string {
   return [
+    'b2',
     'walkup',
     `s${v.stories}`,
     `b${v.bodyToneIndex % 2}`,

@@ -1744,6 +1744,18 @@
   word-break: break-word;
 }
 
+.decay-debug-row.is-warn,
+.decay-debug-row.is-warn span:last-child {
+  color: #e05040;
+}
+
+.decay-debug-warn {
+  margin: 4px 0 6px;
+  color: #e05040;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
 .decay-debug-sub {
   margin: 6px 0 4px;
   font-size: 9px;

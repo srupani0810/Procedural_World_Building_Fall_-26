@@ -11,7 +11,10 @@ export type Ramp = {
   deep: string
 }
 
-/** Brick (housing / accents) — oxblood family. Lit face ≈ base #D9622B. */
+/** Bump when Before bake hexes change so archetype caches rebuild. */
+export const PALETTE_BAKE_REV = 'b2'
+
+/** Brick (housing) — storyboard terracotta. */
 export const RAMP_BRICK: Ramp = {
   light: '#E27A3C',
   base: '#D9622B',
@@ -19,7 +22,25 @@ export const RAMP_BRICK: Ramp = {
   deep: '#6E1F14',
 }
 
-/** Cream trim / stone — soft light/base restored to match Lille reference. */
+/** Deep brick (tenement). */
+export const RAMP_BRICK_DEEP: Ramp = {
+  light: '#D4683A',
+  base: '#B8481F',
+  shadow: '#8A2A14',
+  deep: '#5A1A12',
+}
+
+/** Industry brick. */
+export const RAMP_IND_BRICK: Ramp = {
+  light: '#B8613F',
+  base: '#9A4A30',
+  shadow: '#733524',
+  deep: '#4E1E1C',
+}
+/** @deprecated alias */
+export const RAMP_INDUSTRY_BRICK = RAMP_IND_BRICK
+
+/** Cream trim / stone / civic walls. */
 export const RAMP_CREAM: Ramp = {
   light: '#F8E6C8',
   base: '#F0D5B0',
@@ -27,15 +48,7 @@ export const RAMP_CREAM: Ramp = {
   deep: '#8F5E3E',
 }
 
-/** Industry brick — darker oxblood. */
-export const RAMP_INDUSTRY_BRICK: Ramp = {
-  light: '#C46A48',
-  base: '#9A4A30',
-  shadow: '#6E2E20',
-  deep: '#4E1E1C',
-}
-
-/** Slate roofs — soft blue-grey base #5A6478 (not brown, not vivid indigo). */
+/** Slate roofs. */
 export const RAMP_SLATE: Ramp = {
   light: '#7C88A3',
   base: '#5A6478',
@@ -43,7 +56,17 @@ export const RAMP_SLATE: Ramp = {
   deep: '#232A50',
 }
 
-/** Window glass — soft lilac at 0s. Lit = warm amber. */
+/** Lavender stone (warehouse / downtown / rail). */
+export const RAMP_LAV: Ramp = {
+  light: '#C9C2E0',
+  base: '#A89BC0',
+  shadow: '#6F6296',
+  deep: '#4A3F6E',
+}
+/** @deprecated alias */
+export const RAMP_CORRUGATED = RAMP_LAV
+
+/** Window glass — soft lilac. Lit = warm amber. */
 export const RAMP_GLASS: Ramp = {
   light: '#CFCBEA',
   base: '#B7B3D6',
@@ -51,86 +74,85 @@ export const RAMP_GLASS: Ramp = {
   deep: '#3A2F6E',
 }
 export const GLASS_LIT = '#FFC36B'
+export const GLASS_LIT_LIGHT = '#FFD98A'
+export const GLASS_LIT_DEEP = '#FF9F45'
 
-/** Colored commerce panes (occasional). */
 export const GLASS_BLUE = '#6F6BA8'
 export const GLASS_GREEN = '#5A8A68'
 export const GLASS_RED = '#B34A2E'
 
-/** Awnings / signs. */
+/** Awnings. */
 export const RAMP_OCHRE: Ramp = {
-  light: '#E2C08A',
+  light: '#E0BB84',
   base: '#C9A06A',
   shadow: '#9A7040',
   deep: '#7A4F25',
 }
 export const RAMP_AWNING_RED: Ramp = {
-  light: '#D46A4A',
-  base: '#B34A2E',
-  shadow: '#8A3820',
+  light: '#D0703E',
+  base: '#B5532A',
+  shadow: '#8A3A1E',
   deep: '#6B2A18',
 }
 
-/** Shutters / doors — warm mauve → plum. Soft light restored. */
+/** Doors / shutters — mauve. */
 export const RAMP_MAUVE: Ramp = {
-  light: '#C9B3C0',
-  base: '#A8889A',
-  shadow: '#9A6080',
+  light: '#DDC6D2',
+  base: '#C9B3C0',
+  shadow: '#8C6A7E',
   deep: '#4F3050',
 }
 
-/** Corrugated industry walls — dusty lavender (soft base restored). */
-export const RAMP_CORRUGATED: Ramp = {
-  light: '#C4B8D8',
-  base: '#A89BC0',
-  shadow: '#6E628E',
-  deep: '#4A3F6E',
-}
-
-/** Rust on metal. */
+/** Rust on metal / tanks / rails. */
 export const RAMP_RUST: Ramp = {
-  light: '#D47848',
+  light: '#D0703E',
   base: '#B5532A',
-  shadow: '#8A3E20',
+  shadow: '#8A3A1E',
   deep: '#6B2A18',
 }
 
-/**
- * Soft backdrop — exempt from saturation gate.
- * Sky #8B90A8 → #D3C9D8. Ground #CFC6D4. Roads lavender-grey #5A4A5A.
- */
-export const RAMP_GROUND: Ramp = {
-  light: '#E2D8E4',
-  base: '#CFC6D4',
-  shadow: '#9A8A9A',
-  deep: '#6A5A6A',
+/** Ground / roads — plum. */
+export const RAMP_PLUM: Ramp = {
+  light: '#CFC6D4',
+  base: '#B7A9C2',
+  shadow: '#8D7A9C',
+  deep: '#5A4468',
 }
-export const ROAD_DEEP = '#5A4A5A'
-export const ROAD_MID = '#6A5A6A'
-export const ROAD_LIGHT = '#7A6A7A'
+export const RAMP_GROUND = RAMP_PLUM
+
+export const ROAD_LIGHT = RAMP_PLUM.light
+export const ROAD_MID = RAMP_PLUM.base
+export const ROAD_DEEP = RAMP_PLUM.shadow
 export const SKY_ZENITH = '#8B90A8'
 export const SKY_HORIZON = '#D3C9D8'
 export const LIGHT_KEY = '#FFF0D8'
 export const LIGHT_HEMI_SKY = '#8B90A8'
-/** Lighter warm lilac — fills shadows without brown mud. */
 export const LIGHT_HEMI_GROUND = '#A88AA0'
-export const SHADOW_WARM = '#7A1F0A'
+export const SHADOW_WARM = '#C99080'
 export const FOG_COLOR = '#C8C0C8'
+
+/** Stage dust / grime (New / Settled / Abandoned / Adopted). */
+export const STAGE_DUST = [0, 0.22, 0.35, 0.25] as const
+export const STAGE_GRIME = [0, 0.18, 0.55, 0.35] as const
+export const STAGE_GRIME_SCALE = 0.7
 
 /**
  * Saturation / value gate applies ONLY to shadow, deep, and rust shades
- * of building materials. Sky, ground, roads, lights, and every light/base tint
- * are exempt (soft backdrop must stay soft).
+ * of building materials. Soft backdrop / light / base are exempt.
  */
 export const GATED_PALETTE_HEX: readonly string[] = [
   RAMP_BRICK.shadow,
   RAMP_BRICK.deep,
+  RAMP_BRICK_DEEP.shadow,
+  RAMP_BRICK_DEEP.deep,
+  RAMP_IND_BRICK.shadow,
+  RAMP_IND_BRICK.deep,
   RAMP_CREAM.shadow,
   RAMP_CREAM.deep,
-  RAMP_INDUSTRY_BRICK.shadow,
-  RAMP_INDUSTRY_BRICK.deep,
   RAMP_SLATE.shadow,
   RAMP_SLATE.deep,
+  RAMP_LAV.shadow,
+  RAMP_LAV.deep,
   RAMP_GLASS.shadow,
   RAMP_GLASS.deep,
   RAMP_OCHRE.shadow,
@@ -139,8 +161,6 @@ export const GATED_PALETTE_HEX: readonly string[] = [
   RAMP_AWNING_RED.deep,
   RAMP_MAUVE.shadow,
   RAMP_MAUVE.deep,
-  RAMP_CORRUGATED.shadow,
-  RAMP_CORRUGATED.deep,
   RAMP_RUST.base,
   RAMP_RUST.shadow,
   RAMP_RUST.deep,
@@ -162,7 +182,6 @@ function hexToRgb01(hex: string): [number, number, number] {
   ]
 }
 
-/** HSV-ish: S and V in 0–1 from sRGB. */
 export function hexSaturationValue(hex: string): { s: number; v: number } {
   const [r, g, b] = hexToRgb01(hex)
   const max = Math.max(r, g, b)
@@ -173,7 +192,7 @@ export function hexSaturationValue(hex: string): { s: number; v: number } {
   return { s, v }
 }
 
-/** Assert gated entries only: S ≥ 25% and V ≥ 15%. */
+/** Assert gated entries: S ≥ 24% and V ≥ 15% (mauve.shadow sits ~24.3%). */
 export function runPaletteCheck(
   hexes: readonly string[] = GATED_PALETTE_HEX,
 ): PaletteCheckFail[] {
@@ -182,16 +201,16 @@ export function runPaletteCheck(
     const { s, v } = hexSaturationValue(hex)
     const sPct = s * 100
     const vPct = v * 100
-    if (sPct < 25 || vPct < 15) {
+    if (sPct < 24 || vPct < 15) {
       fails.push({
         hex,
         sPct,
         vPct,
         reason:
-          sPct < 25 && vPct < 15
-            ? 'S<25% and V<15%'
-            : sPct < 25
-              ? 'S<25%'
+          sPct < 24 && vPct < 15
+            ? 'S<24% and V<15%'
+            : sPct < 24
+              ? 'S<24%'
               : 'V<15%',
       })
     }

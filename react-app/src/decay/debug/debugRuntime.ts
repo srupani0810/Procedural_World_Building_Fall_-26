@@ -43,6 +43,13 @@ export type FormInstanceCounts = {
   civic: number
 }
 
+export type AttrBudgetSample = {
+  /** Max geometry.attributes count on a wear building mesh. */
+  maxAttrs: number
+  /** Per-material lines: label · count (red warn if >12). */
+  lines: { label: string; count: number }[]
+}
+
 export type PerfSample = {
   fps: number
   frameAvgMs: number
@@ -51,9 +58,12 @@ export type PerfSample = {
   triangles: number
   geometries: number
   textures: number
-  /** Visible instancedMesh counts with wear attrs (drawn layers). */
+  /** Drawn building instances (visible wear InstancedMesh counts). */
   visibleInstances: number
   visibleMeshes: number
+  /** Max WebGL attribute slots bound on wear building materials. */
+  maxAttrs: number
+  attrLines: { label: string; count: number }[]
   camPos: [number, number, number]
   camDir: [number, number, number]
   orbitEnabled: boolean | null
@@ -246,6 +256,8 @@ export function recordPerf(sample: Omit<PerfSample, 'fps' | 'frameAvgMs' | 'fram
     textures: sample.textures,
     visibleInstances: sample.visibleInstances ?? 0,
     visibleMeshes: sample.visibleMeshes ?? 0,
+    maxAttrs: sample.maxAttrs ?? 0,
+    attrLines: sample.attrLines ?? [],
     camPos: sample.camPos,
     camDir: sample.camDir,
     orbitEnabled: sample.orbitEnabled,

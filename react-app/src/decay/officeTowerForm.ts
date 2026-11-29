@@ -35,7 +35,7 @@ export function officeTowerVariantFromSeed(
 }
 
 export function officeTowerArchetypeKey(v: OfficeTowerVariant): string {
-  return `tower|s${v.stories}|b${v.bodyToneIndex % 3}|p${v.pierCount}`
+  return `b2|tower|s${v.stories}|b${v.bodyToneIndex % 3}|p${v.pierCount}`
 }
 
 function bodyHex(v: OfficeTowerVariant): string {

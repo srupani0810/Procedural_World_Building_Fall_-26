@@ -1,24 +1,25 @@
 /**
- * DECAY peak-city (“Before”) palette for detailed house parts.
- * Lille reference: terracotta brick, cream trim, slate roof, lilac glass.
- * After = same slots, deep/shadow of the same hue family.
+ * Housing Before / After — storyboard typology bake hexes into vertex color.
+ * Row/walk-up: brick / cream / slate. Tenement: brickDeep. Metal: mauve→rust.
  */
 
 import {
   GLASS_LIT,
   RAMP_BRICK,
+  RAMP_BRICK_DEEP,
   RAMP_CREAM,
   RAMP_GLASS,
   RAMP_MAUVE,
-  RAMP_OCHRE,
+  RAMP_RUST,
   RAMP_SLATE,
 } from './decayPalette.ts'
 
 export const HOUSE_BEFORE = {
   brick: RAMP_BRICK.base,
+  brickDeep: RAMP_BRICK_DEEP.base,
   plaster: RAMP_CREAM.base,
   concrete: RAMP_CREAM.shadow,
-  stone: RAMP_CREAM.shadow,
+  stone: RAMP_CREAM.base,
   glassAmber: GLASS_LIT,
   glassDay: RAMP_GLASS.base,
   roof: RAMP_SLATE.base,
@@ -27,31 +28,31 @@ export const HOUSE_BEFORE = {
   stoop: RAMP_CREAM.base,
   trim: RAMP_CREAM.base,
   fence: RAMP_MAUVE.shadow,
-  chimney: RAMP_BRICK.shadow,
-  waterTank: RAMP_SLATE.light,
-  /** Light brick / plaster body tones for walk-ups (pick by position). */
+  chimney: RAMP_BRICK_DEEP.base,
+  waterTank: RAMP_RUST.base,
+  /** Fire escape / iron — mauve deep when New (shader ages via dust/grime). */
+  iron: RAMP_MAUVE.deep,
   walkupBodies: [
     RAMP_BRICK.light,
     RAMP_BRICK.base,
-    RAMP_CREAM.base,
-    RAMP_CREAM.shadow,
+    RAMP_BRICK.shadow,
+    RAMP_BRICK_DEEP.base,
   ] as const,
-  /** Accent door colors — pick by block position (no Math.random). */
   doors: [
     RAMP_MAUVE.base,
+    RAMP_MAUVE.shadow,
     RAMP_BRICK.shadow,
-    RAMP_OCHRE.deep,
     RAMP_MAUVE.deep,
   ] as const,
 } as const
 
-/** After palette — same roles, deep / shadow of the same hue (no desat gray). */
 export const HOUSE_AFTER = {
   brick: RAMP_BRICK.shadow,
+  brickDeep: RAMP_BRICK_DEEP.shadow,
   plaster: RAMP_CREAM.shadow,
   concrete: RAMP_CREAM.deep,
   stone: RAMP_CREAM.deep,
-  glassAmber: RAMP_OCHRE.base,
+  glassAmber: RAMP_GLASS.deep,
   glassDay: RAMP_GLASS.deep,
   roof: RAMP_SLATE.deep,
   cornice: RAMP_CREAM.shadow,
@@ -59,25 +60,25 @@ export const HOUSE_AFTER = {
   stoop: RAMP_CREAM.shadow,
   trim: RAMP_CREAM.shadow,
   fence: RAMP_MAUVE.deep,
-  chimney: RAMP_BRICK.deep,
-  waterTank: RAMP_SLATE.shadow,
+  chimney: RAMP_BRICK_DEEP.deep,
+  waterTank: RAMP_RUST.deep,
+  iron: RAMP_RUST.base,
   walkupBodies: [
     RAMP_BRICK.shadow,
     RAMP_BRICK.deep,
-    RAMP_CREAM.shadow,
-    RAMP_CREAM.deep,
+    RAMP_BRICK_DEEP.shadow,
+    RAMP_BRICK_DEEP.deep,
   ] as const,
   doors: [
     RAMP_MAUVE.shadow,
+    RAMP_MAUVE.deep,
     RAMP_BRICK.deep,
-    RAMP_OCHRE.deep,
     RAMP_MAUVE.deep,
   ] as const,
 } as const
 
 export type HouseDoorColor = (typeof HOUSE_BEFORE.doors)[number]
 
-/** Before → After pairs for deterministic Era blend (no Math.random). */
 const HOUSE_ERA_PAIRS: ReadonlyArray<readonly [string, string]> = [
   [HOUSE_BEFORE.brick, HOUSE_AFTER.brick],
   [HOUSE_BEFORE.plaster, HOUSE_AFTER.plaster],
@@ -93,6 +94,7 @@ const HOUSE_ERA_PAIRS: ReadonlyArray<readonly [string, string]> = [
   [HOUSE_BEFORE.fence, HOUSE_AFTER.fence],
   [HOUSE_BEFORE.chimney, HOUSE_AFTER.chimney],
   [HOUSE_BEFORE.waterTank, HOUSE_AFTER.waterTank],
+  [HOUSE_BEFORE.iron, HOUSE_AFTER.iron],
   [HOUSE_BEFORE.walkupBodies[0], HOUSE_AFTER.walkupBodies[0]],
   [HOUSE_BEFORE.walkupBodies[1], HOUSE_AFTER.walkupBodies[1]],
   [HOUSE_BEFORE.walkupBodies[2], HOUSE_AFTER.walkupBodies[2]],
@@ -112,11 +114,6 @@ function hexToUnitRgb(hex: string): [number, number, number] {
   ]
 }
 
-/**
- * Map a Lab vertex color from Before → After by nearest palette role, then
- * lerp by era (0 = exact Before, 1 = After). Unmatched custom tones shift
- * by the nearest pair's delta so Era still reads.
- */
 export function blendHouseRgbByEra(
   r: number,
   g: number,
@@ -125,7 +122,6 @@ export function blendHouseRgbByEra(
 ): [number, number, number] {
   const t = era <= 0 ? 0 : era >= 1 ? 1 : era
   if (t === 0) return [r, g, b]
-
   let best = 0
   let bestD = Infinity
   for (let i = 0; i < HOUSE_ERA_PAIRS.length; i++) {
