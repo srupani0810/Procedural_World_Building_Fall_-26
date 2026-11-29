@@ -2109,7 +2109,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
+  /* 16px from first hint to second button (gap between action blocks). */
+  gap: 16px;
   width: 100%;
 }
 
@@ -2118,43 +2119,45 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: 360px;
+  width: 280px;
   max-width: calc(100vw - 48px);
 }
 
 .decay-welcome-actions .decay-btn {
-  width: 360px;
+  width: 280px;
   max-width: 100%;
   min-width: 0;
-  height: 46px;
+  height: 38px;
   margin-top: 0;
+  padding: 0;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
   font-family: var(--d-font);
-  font-size: clamp(0.75rem, 1vw, 0.8125rem); /* 12–13px, max 13 */
-  letter-spacing: 0.14em;
+  font-size: 12px;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .decay-welcome-actions .decay-btn-fill {
   background: #d12e1f;
-  border: 2px solid #d12e1f;
+  border: 0;
   color: #fff4dc;
 }
 
 .decay-welcome-actions .decay-btn-fill:hover {
   background: #e24333;
-  border-color: #e24333;
+  border: 0;
   color: #fff4dc;
 }
 
 .decay-welcome-actions .decay-btn-ghost {
   background: rgba(20, 10, 14, 0.45);
-  border: 2px solid #f6ebd2;
+  border: 1.5px solid #f6ebd2;
   color: #f6ebd2;
 }
 
@@ -2166,9 +2169,9 @@
 
 .decay-welcome-hint {
   margin: 0;
-  max-width: 360px;
+  max-width: 280px;
   font-family: var(--d-font);
-  font-size: clamp(0.6875rem, 0.95vw, 0.75rem); /* 11–12px, max 12 */
+  font-size: 12px;
   line-height: 1.5;
   letter-spacing: 0.02em;
   color: #f6ebd2;
@@ -2177,17 +2180,17 @@
 }
 
 .decay-welcome-skip-direct {
-  margin-top: 2px;
+  margin-top: 12px;
   border: 0;
   background: transparent;
   color: #f6ebd2;
   font-family: var(--d-font);
-  font-size: clamp(0.6875rem, 0.95vw, 0.75rem); /* max 12 */
+  font-size: 12px;
   letter-spacing: 0.06em;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
-  padding: 6px;
+  padding: 0;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
 }
 
@@ -2277,7 +2280,7 @@
 
   .decay-welcome-actions {
     margin-top: 20px;
-    gap: 14px;
+    gap: 16px;
   }
 
   .decay-welcome-foot {
@@ -2296,7 +2299,7 @@
 
   .decay-welcome-action,
   .decay-welcome-actions .decay-btn {
-    width: min(360px, calc(100vw - 48px));
+    width: min(280px, calc(100vw - 48px));
   }
 }
 
