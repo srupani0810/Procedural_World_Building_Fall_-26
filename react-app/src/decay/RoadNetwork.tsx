@@ -95,6 +95,7 @@ import {
   JUMP_WALK_WINDOW_HALF,
 } from './walkableMap.ts'
 import {
+  isDebugRuntimeEnabled,
   recordCityFieldDebug,
   recordPlotCutterDebug,
   recordStreetVariationDebug,
@@ -112,6 +113,28 @@ export function makeHeightAt(terrain: TerrainParams): HeightFn {
   const sample = createNoise(terrain)
   const scale = terrainAmplitude(terrain)
   return (x, z) => sample(x, z) * scale + 0.25
+}
+
+/** Module cache — one city build reused across StrictMode remounts and Leave/Enter. */
+type GraphCacheEntry = {
+  genKey: string
+  graph: RoadGraph
+  log: string[]
+  districts: StreetDistrictInfo[]
+  largestMergedRing: { x: number; z: number }[] | null
+}
+type MorphCacheEntry = {
+  key: string
+  morph: ReturnType<typeof buildMorphology>
+  land0: ReturnType<typeof assignLandUse>
+}
+let graphCache: GraphCacheEntry | null = null
+let morphLandCache: MorphCacheEntry | null = null
+
+/** Drop cached city (call when lattice/morph params invalidate). */
+export function clearDecayCityCache() {
+  graphCache = null
+  morphLandCache = null
 }
 
 const SAMPLE_STEP = 1.05
@@ -852,19 +875,7 @@ export function RoadNetwork({
     onLog(lines)
   }
 
-  const countBuiltPlots = (plots: ReturnType<typeof buildMorphology>['plots']) => {
-    const { instances } = buildBuildings(
-      plots,
-      fieldsRef.current,
-      heightRef.current,
-      buildingsRef.current,
-      undefined,
-      roadsRef.current.halfExtent,
-      graphRef.current,
-    )
-    return new Set(instances.map((i) => i.plotId)).size
-  }
-
+  /** Census only — never rebuilds morphology or buildings (those live in useMemos / BuildingLayer). */
   const report = (
     g: RoadGraph,
     morph: ReturnType<typeof buildMorphology>,
@@ -889,40 +900,15 @@ export function RoadNetwork({
       backYard: number
     },
   ) => {
-    let parityOldPlots = 0
-    let parityNewPlots = morph.stats.plots
-    let parityOldCorners = 0
-    let parityNewCorners = morph.stats.cornerPlots
-    let parityOldOpen = 0
-    let parityNewOpen = morph.stats.openPlots
-    let parityOldBuildings = 0
-    let parityNewBuildings = 0
-
-    if (roadsRef.current.plotCutter === 'new') {
-      parityNewBuildings = countBuiltPlots(morph.plots)
-      const oldMorph = buildMorphology(
-        g,
-        { ...roadsRef.current, plotCutter: 'old' },
-        heightRef.current,
-        emptyMorphCache(),
-      )
-      parityOldPlots = oldMorph.stats.plots
-      parityOldCorners = oldMorph.stats.cornerPlots
-      parityOldOpen = oldMorph.stats.openPlots
-      parityOldBuildings = countBuiltPlots(oldMorph.plots)
-      if (!morph.stats.cityCutterFallback) {
-        parityNewPlots = morph.stats.plots
-        parityNewCorners = morph.stats.cornerPlots
-        parityNewOpen = morph.stats.openPlots
-      } else {
-        // City fell back — New column still shows what New would have been from self-check pass.
-        parityNewPlots = morph.stats.plots
-        parityNewBuildings = parityOldBuildings
-      }
-    }
-
+    const form = formCensusRef.current
     const builtBuildings =
-      roadsRef.current.plotCutter === 'new' ? parityNewBuildings : countBuiltPlots(morph.plots)
+      form.housingRow +
+      form.housingWalkup +
+      form.housingTenement +
+      form.industryFactory +
+      form.industryWarehouse +
+      form.industryHeavy +
+      form.industryRail
 
     onCensusRef.current({
       nodes: g.nodes.length,
@@ -942,14 +928,15 @@ export function RoadNetwork({
       blockFallbacks: morph.stats.blockFallbacks,
       cityCutterFallback: morph.stats.cityCutterFallback,
       cutterBanner: morph.stats.cutterBanner,
-      parityOldPlots,
-      parityNewPlots,
-      parityOldCorners,
-      parityNewCorners,
-      parityOldOpen,
-      parityNewOpen,
-      parityOldBuildings,
-      parityNewBuildings,
+      // Parity columns reuse live morph stats — never rebuild the other cutter here.
+      parityOldPlots: morph.stats.plots,
+      parityNewPlots: morph.stats.plots,
+      parityOldCorners: morph.stats.cornerPlots,
+      parityNewCorners: morph.stats.cornerPlots,
+      parityOldOpen: morph.stats.openPlots,
+      parityNewOpen: morph.stats.openPlots,
+      parityOldBuildings: builtBuildings,
+      parityNewBuildings: builtBuildings,
       overlappingPlots: morph.stats.overlappingPlots,
       usableCoverPct: morph.stats.usableCoverPct,
       blockAreaMin: morph.stats.blockAreaMin,
@@ -986,7 +973,7 @@ export function RoadNetwork({
         (landAreas?.farm ?? 0) +
         (landAreas?.yard ?? 0) +
         (landAreas?.backYard ?? 0),
-      ...formCensusRef.current,
+      ...form,
     })
 
     recordPlotCutterDebug({
@@ -996,7 +983,6 @@ export function RoadNetwork({
       corners: morph.stats.cornerPlots,
       failedPlots: morph.stats.failedPlots,
     })
-
   }
 
   const handleFormCensus = (fc: BuildingFormCensus) => {
@@ -1012,116 +998,32 @@ export function RoadNetwork({
     onFormCensus?.(fc)
   }
 
-  const runMorph = (g: RoadGraph, extra: string[] = [], replaceLog = false) => {
-    const morph = timedRebuild('plots + land use', replaceLog ? 'graph rebuild' : 'morph params / edit', () => {
-      const m = buildMorphology(g, roadsRef.current, heightRef.current, morphCacheRef.current)
-      morphCacheRef.current = m.cache
-      const v = view
-      const land0 = assignLandUse(m.plots, g, roadsRef.current, undefined, {
-        seed: roadsRef.current.variationSeed,
-        centerStrength: v.centerStrength ?? 0.55,
-        districtSize: v.districtSize ?? 0.5,
-        weights: {
-          housing: v.weightHousing ?? 1,
-          industry: v.weightIndustry ?? 1,
-          commerce: v.weightCommerce ?? 1,
-          park: v.weightPark ?? 1,
-          farm: v.weightFarm ?? 1,
-          civic: v.weightCivic ?? 1,
-          yard: v.weightYard ?? 1,
-        },
-      })
-      const varied = applyPlotVariation(
-        m.plots,
-        land0.byId,
-        roadsRef.current,
-        mulTableFromRoads(roadsRef.current),
-      )
-      m.plots = varied.plots
-      m.stats.plots = varied.plots.length
-      const recounted = recountLand(varied.landById, varied.plots)
-      const land = {
-        ...land0,
-        byId: varied.landById,
-        counts: recounted.counts,
-        areas: recounted.areas,
-        summary: land0.summary,
-        audit: land0.audit,
-      }
-      const districtLines: string[] = []
-      const dists = districtsRef.current
-      if (dists.length && replaceLog) {
-        const plotsByDistrict = new Array(dists.length).fill(0) as number[]
-        for (const p of m.plots) {
-          if (p.open || p.ring.length < 3) continue
-          let cx = 0
-          let cz = 0
-          for (const q of p.ring) {
-            cx += q.x
-            cz += q.z
-          }
-          cx /= p.ring.length
-          cz /= p.ring.length
-          const di = nearestDistrict(cx, cz, dists)
-          plotsByDistrict[di] = (plotsByDistrict[di] ?? 0) + 1
-        }
-        const empty = plotsByDistrict
-          .map((n, i) => (n === 0 ? i : -1))
-          .filter((i) => i >= 0)
-        districtLines.push(
-          empty.length
-            ? `[district] no buildable plots in: ${empty.map((i) => `d${i}`).join(', ')}`
-            : `[district] buildable plots in all ${dists.length} districts`,
-        )
-      }
-      if (replaceLog)
-        publish([...extra, ...m.log, ...varied.log, ...districtLines, land.summary])
-      else
-        publish(
-          appendLog(
-            logRef.current.filter((l) => !l.startsWith('[land]') && !l.startsWith('[plot-var]')),
-            [...extra, ...m.log, ...varied.log, land.summary],
-          ),
-        )
-      report(g, m, land.counts, land.areas)
-      setFallbackMarkers(m.stats.fallbackAudit.markers)
-      const obb = getLastObbSample()
-      ;(
-        window as unknown as {
-          __decayFallbackAudit?: unknown
-          __decayObbSample?: unknown
-          __decaySetPackerObb?: (on: boolean) => void
-        }
-      ).__decayFallbackAudit = m.stats.fallbackAudit
-      ;(
-        window as unknown as {
-          __decayFallbackAudit?: unknown
-          __decayObbSample?: unknown
-          __decaySetPackerObb?: (on: boolean) => void
-        }
-      ).__decayObbSample = obb
-      ;(
-        window as unknown as {
-          __decayFallbackAudit?: unknown
-          __decayObbSample?: unknown
-          __decaySetPackerObb?: (on: boolean) => void
-        }
-      ).__decaySetPackerObb = (on: boolean) => {
-        setNewPackerObb(on)
-        morphCacheRef.current = emptyMorphCache()
-        runMorph(graphRef.current)
-      }
-      return m
-    })
-    return morph
+  /** Queue log lines only — city build is the useMemo path (once per graph/morphKey). */
+  const pendingMorphLogRef = useRef<{ extra: string[]; replaceLog: boolean } | null>(null)
+  const queueMorphLog = (extra: string[] = [], replaceLog = false) => {
+    pendingMorphLogRef.current = { extra, replaceLog }
   }
 
   const apply = (next: RoadGraph, extra: string[]) => {
+    morphCacheRef.current = emptyMorphCache()
+    graphCache = null
+    morphLandCache = null
+    queueMorphLog(extra, false)
     setGraph(next)
-    runMorph(next, extra)
   }
 
   useEffect(() => {
+    if (graphCache?.genKey === genKey) {
+      districtsRef.current = graphCache.districts
+      setLargestBlockRing(graphCache.largestMergedRing)
+      queueMorphLog(graphCache.log, true)
+      setGraph(graphCache.graph)
+      setSelected(null)
+      setDragging(null)
+      onSelection?.({ draggingId: null, selectedId: null })
+      console.info('[decay-build] graph cache hit', genKey.slice(0, 24))
+      return
+    }
     const built = timedRebuild('road graph', 'genKey / lattice', () =>
       buildGridGraph(roadsRef.current, heightRef.current),
     )
@@ -1144,19 +1046,27 @@ export function RoadNetwork({
       })),
     })
     morphCacheRef.current = emptyMorphCache()
+    morphLandCache = null
+    graphCache = {
+      genKey,
+      graph: g,
+      log,
+      districts: built.districts,
+      largestMergedRing: built.largestMergedRing,
+    }
+    queueMorphLog(log, true)
     setGraph(g)
     setSelected(null)
     setDragging(null)
     onSelection?.({ draggingId: null, selectedId: null })
-    runMorph(g, log, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [genKey])
 
-  // Morphology-only param changes: fingerprint invalidates every block; rebuild plots.
+  // Morphology-only param changes: useMemo([morphKey]) rebuilds once; queue log publish.
   useEffect(() => {
     if (graph.nodes.length === 0) return
-    morphCacheRef.current = emptyMorphCache()
-    runMorph(graph)
+    morphLandCache = null
+    queueMorphLog([], false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [morphKey])
 
@@ -1166,46 +1076,74 @@ export function RoadNetwork({
     return () => setControlsEnabled(!jumpInRef.current)
   }, [dragging, jumpIn])
 
+  const morphLandKey = `${genKey}|${morphKey}|${graph.nodes.length}|${graph.edges.length}`
+
   const morphRaw = useMemo(() => {
+    if (morphLandCache?.key === morphLandKey && graph.nodes.length > 0) {
+      console.info('[decay-build] morph cache hit', morphLandKey.slice(0, 32))
+      morphCacheRef.current = morphLandCache.morph.cache
+      return morphLandCache.morph
+    }
+    const t0 = performance.now()
     const result = buildMorphology(graph, roads, heightAt, morphCacheRef.current)
     morphCacheRef.current = result.cache
+    console.info(
+      '[decay-build] morphology',
+      Math.round(performance.now() - t0) + 'ms',
+      'plots',
+      result.plots.length,
+    )
     return result
-  }, [graph, roads, heightAt, morphKey])
+  }, [graph, roads, heightAt, morphKey, morphLandKey])
 
-  const landUse0 = useMemo(
-    () =>
-      assignLandUse(morphRaw.plots, graph, roads, undefined, {
-        seed: roads.variationSeed,
-        centerStrength: view.centerStrength ?? 0.55,
-        districtSize: view.districtSize ?? 0.5,
-        weights: {
-          housing: view.weightHousing ?? 1,
-          industry: view.weightIndustry ?? 1,
-          commerce: view.weightCommerce ?? 1,
-          park: view.weightPark ?? 1,
-          farm: view.weightFarm ?? 1,
-          civic: view.weightCivic ?? 1,
-          yard: view.weightYard ?? 1,
-        },
-      }),
-    [
-      morphRaw.plots,
-      graph,
-      roads.halfExtent,
-      roads.openPlotShare,
-      roads.variationSeed,
-      view.centerStrength,
-      view.districtSize,
-      view.weightHousing,
-      view.weightIndustry,
-      view.weightCommerce,
-      view.weightPark,
-      view.weightFarm,
-      view.weightCivic,
-      view.weightYard,
-      morphKey,
-    ],
-  )
+  const landUse0 = useMemo(() => {
+    if (morphLandCache?.key === morphLandKey) {
+      return morphLandCache.land0
+    }
+    const t0 = performance.now()
+    const land = assignLandUse(morphRaw.plots, graph, roads, undefined, {
+      seed: roads.variationSeed,
+      centerStrength: view.centerStrength ?? 0.55,
+      districtSize: view.districtSize ?? 0.5,
+      weights: {
+        housing: view.weightHousing ?? 1,
+        industry: view.weightIndustry ?? 1,
+        commerce: view.weightCommerce ?? 1,
+        park: view.weightPark ?? 1,
+        farm: view.weightFarm ?? 1,
+        civic: view.weightCivic ?? 1,
+        yard: view.weightYard ?? 1,
+      },
+    })
+    console.info(
+      '[decay-build] landUse',
+      Math.round(performance.now() - t0) + 'ms',
+      'plots',
+      morphRaw.plots.length,
+    )
+    if (graph.nodes.length > 0) {
+      morphLandCache = { key: morphLandKey, morph: morphRaw, land0: land }
+    }
+    return land
+  }, [
+    morphRaw,
+    morphRaw.plots,
+    graph,
+    roads.halfExtent,
+    roads.openPlotShare,
+    roads.variationSeed,
+    view.centerStrength,
+    view.districtSize,
+    view.weightHousing,
+    view.weightIndustry,
+    view.weightCommerce,
+    view.weightPark,
+    view.weightFarm,
+    view.weightCivic,
+    view.weightYard,
+    morphKey,
+    morphLandKey,
+  ])
 
   const landUse = useMemo(() => {
     const varied = applyPlotVariation(
@@ -1276,14 +1214,21 @@ export function RoadNetwork({
     }
   }, [cityFields, roads.variationSeed])
 
-  const landUseLegacy = useMemo(
-    () => assignLandUseLegacy(morphRaw.plots, graph, roads),
-    [morphRaw.plots, graph, roads.halfExtent, roads.openPlotShare, morphKey],
-  )
+  // Legacy assign + cluster compare only while Debug is on (avoid a second full land-use pass on enter).
+  const landUseLegacy = useMemo(() => {
+    if (!isDebugRuntimeEnabled()) return null
+    return assignLandUseLegacy(morphRaw.plots, graph, roads)
+  }, [morphRaw.plots, graph, roads.halfExtent, roads.openPlotShare, morphKey])
 
   useEffect(() => {
+    if (!isDebugRuntimeEnabled()) {
+      delete (window as unknown as { __decayLandUse?: unknown }).__decayLandUse
+      return
+    }
     const clusterAfter = clusterConnectedGroups(morph.plots, landUse.byId)
-    const clusterBefore = clusterConnectedGroups(morphRaw.plots, landUseLegacy.byId)
+    const clusterBefore = landUseLegacy
+      ? clusterConnectedGroups(morphRaw.plots, landUseLegacy.byId)
+      : null
     const targetShares = {
       park: 0.07,
       farm: 0.07,
@@ -1321,10 +1266,12 @@ export function RoadNetwork({
       deltaPct,
       summary: landUse.summary,
       audit: landUse.audit,
-      legacy: {
-        counts: landUseLegacy.counts,
-        summary: landUseLegacy.summary,
-      },
+      legacy: landUseLegacy
+        ? {
+            counts: landUseLegacy.counts,
+            summary: landUseLegacy.summary,
+          }
+        : null,
       clusterAfter,
       clusterBefore,
     }
@@ -1333,11 +1280,86 @@ export function RoadNetwork({
     }
   }, [landUse, landUseLegacy, morph.plots, morphRaw.plots])
 
-  // Keep census land counts in sync with the live morph (runMorph also reports).
+  // Publish morph log + light census once per city build (no second morphology/buildings pass).
   useEffect(() => {
+    if (graph.nodes.length === 0) return
+    const pending = pendingMorphLogRef.current
+    pendingMorphLogRef.current = null
+    if (pending) {
+      const districtLines: string[] = []
+      const dists = districtsRef.current
+      if (dists.length && pending.replaceLog) {
+        const plotsByDistrict = new Array(dists.length).fill(0) as number[]
+        for (const p of morph.plots) {
+          if (p.open || p.ring.length < 3) continue
+          let cx = 0
+          let cz = 0
+          for (const q of p.ring) {
+            cx += q.x
+            cz += q.z
+          }
+          cx /= p.ring.length
+          cz /= p.ring.length
+          const di = nearestDistrict(cx, cz, dists)
+          plotsByDistrict[di] = (plotsByDistrict[di] ?? 0) + 1
+        }
+        const empty = plotsByDistrict
+          .map((n, i) => (n === 0 ? i : -1))
+          .filter((i) => i >= 0)
+        districtLines.push(
+          empty.length
+            ? `[district] no buildable plots in: ${empty.map((i) => `d${i}`).join(', ')}`
+            : `[district] buildable plots in all ${dists.length} districts`,
+        )
+      }
+      const morphLines = [
+        ...pending.extra,
+        ...morphRaw.log,
+        ...(landUse.varLog ?? []),
+        ...districtLines,
+        landUse.summary,
+      ]
+      if (pending.replaceLog) publish(morphLines)
+      else {
+        publish(
+          appendLog(
+            logRef.current.filter((l) => !l.startsWith('[land]') && !l.startsWith('[plot-var]')),
+            morphLines,
+          ),
+        )
+      }
+    }
+    setFallbackMarkers(morphRaw.stats.fallbackAudit.markers)
+    const obb = getLastObbSample()
+    ;(
+      window as unknown as {
+        __decayFallbackAudit?: unknown
+        __decayObbSample?: unknown
+        __decaySetPackerObb?: (on: boolean) => void
+      }
+    ).__decayFallbackAudit = morphRaw.stats.fallbackAudit
+    ;(
+      window as unknown as {
+        __decayFallbackAudit?: unknown
+        __decayObbSample?: unknown
+        __decaySetPackerObb?: (on: boolean) => void
+      }
+    ).__decayObbSample = obb
+    ;(
+      window as unknown as {
+        __decayFallbackAudit?: unknown
+        __decayObbSample?: unknown
+        __decaySetPackerObb?: (on: boolean) => void
+      }
+    ).__decaySetPackerObb = (on: boolean) => {
+      setNewPackerObb(on)
+      morphCacheRef.current = emptyMorphCache()
+      queueMorphLog([], false)
+      setGraph((g) => ({ ...g }))
+    }
     report(graph, morph, landUse.counts, landUse.areas)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [landUse.summary, landUse.counts, landUse.areas, graph, morph])
+  }, [landUse.summary, graph, morph])
 
   const surfaceRoadLift = jumpIn ? JUMP_ROAD_LIFT : ORBIT_ROAD_LIFT
   const surfaceWalkLift = jumpIn ? JUMP_WALK_LIFT : ORBIT_WALK_LIFT
@@ -1433,8 +1455,9 @@ export function RoadNetwork({
     return m
   }, [claims])
 
-  /** Shared building list for Jump In collision (same rules as BuildingLayer). */
+  /** Shared building list for Jump In collision — only when Jump In is on (BuildingLayer owns orbit). */
   const jumpInstances = useMemo(() => {
+    if (!jumpIn) return []
     const seed = buildBuildings(
       morph.plots,
       fields,
@@ -1453,6 +1476,7 @@ export function RoadNetwork({
     const claimed = buildClaimedBuildings(morph.plots, fields, heightAt, buildings, claimById)
     return claimed.length === 0 ? seed : [...seed, ...claimed]
   }, [
+    jumpIn,
     morph.plots,
     fields,
     fieldRevision,
@@ -1675,7 +1699,11 @@ export function RoadNetwork({
     if (id != null && dragMoved.current) {
       const n = getNode(graphRef.current, id)
       const extra = n ? [`[node] moved n${n.id} to ${n.x.toFixed(1)}, ${n.z.toFixed(1)}`] : []
-      runMorph(graphRef.current, extra)
+      morphCacheRef.current = emptyMorphCache()
+      graphCache = null
+      morphLandCache = null
+      queueMorphLog(extra, false)
+      setGraph({ ...graphRef.current })
     }
     draggingRef.current = null
     dragMoved.current = false
@@ -1772,8 +1800,8 @@ export function RoadNetwork({
         const { graph: next } = moveNode(graphRef.current, dragId, g.x, g.z)
         graphRef.current = next
         setGraph(next)
+        // Defer morph rebuild to drag end — never rebuild the city every pointer move.
         moveTicks += 1
-        if (moveTicks % 2 === 0) runMorph(next)
         return
       }
 

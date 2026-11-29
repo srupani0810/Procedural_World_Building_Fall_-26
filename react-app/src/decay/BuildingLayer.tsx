@@ -5,6 +5,12 @@
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+
+/** Reuse seed buildings across Leave/Enter and StrictMode remounts. */
+let seedBuildCache: {
+  key: string
+  built: ReturnType<typeof buildBuildings>
+} | null = null
 import { useFrame, useThree } from '@react-three/fiber'
 import {
   BufferAttribute,
@@ -310,9 +316,35 @@ export function BuildingLayer({
   const halfExtentRef = useRef(halfExtent)
   halfExtentRef.current = halfExtent
 
+  const seedBuildKey = [
+    plots.length,
+    fieldRevision,
+    halfExtent,
+    variationSeed,
+    landUseById?.size ?? 0,
+    buildings.storyHeight,
+    buildings.minStories,
+    buildings.maxStories,
+    buildings.minSizeFill,
+    buildings.maxSizeFill,
+    buildings.floorMode,
+    buildings.terrace,
+    buildings.terraceStep,
+    buildings.steepShrink,
+    buildings.placementVariation,
+    view.heightRange ?? 0.55,
+    view.towerCount ?? 4,
+    cityFieldsById?.size ?? 0,
+  ].join('|')
+
   const seedBuild = useMemo(
     () =>
       timedRebuild('buildings', 'plots/fields/massing', () => {
+        if (seedBuildCache?.key === seedBuildKey) {
+          console.info('[decay-build] buildings cache hit', seedBuildCache.built.instances.length)
+          return seedBuildCache.built
+        }
+        const t0 = performance.now()
         const built = buildBuildings(
           plots,
           fields,
@@ -328,6 +360,16 @@ export function BuildingLayer({
             towerCount: view.towerCount ?? 4,
           },
         )
+        console.info(
+          '[decay-build] buildings',
+          Math.round(performance.now() - t0) + 'ms',
+          'instances',
+          built.instances.length,
+        )
+        // Empty graph on remount must not wipe a good city cache (Leave → Enter).
+        if (plots.length > 0 && built.instances.length > 0) {
+          seedBuildCache = { key: seedBuildKey, built }
+        }
         ;(
           window as unknown as { __decayPlacementAudit?: unknown }
         ).__decayPlacementAudit = built.placementAudit
@@ -441,6 +483,7 @@ export function BuildingLayer({
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
+      seedBuildKey,
       plots,
       fields,
       fieldRevision,
@@ -605,9 +648,12 @@ export function BuildingLayer({
     [instances],
   )
 
+  // Chart series is seed/clock only — do not rescan 49 samples on every timeline tick.
   useEffect(() => {
-    // Chart history is seed-only so Phase 2 claims do not rewrite the intro series.
     onStageSeries(sampleStageSeries(seedShells, profileMap(seedVacateProfiles), absenceClock))
+  }, [seedShells, seedVacateProfiles, absenceClock, onStageSeries])
+
+  useEffect(() => {
     onStageCensus(countStages(censusInstances, timelineT, vacateById, absenceClock))
     onWearStats?.(wearStatsFor(censusInstances, timelineT, vacateById, absenceClock))
     let abandonedUnclaimed = 0
@@ -620,14 +666,11 @@ export function BuildingLayer({
     }
     onAbandonedUnclaimed?.(abandonedUnclaimed)
   }, [
-    seedShells,
-    seedVacateProfiles,
     censusInstances,
     vacateById,
     absenceClock,
     timelineT,
     shellClaimById,
-    onStageSeries,
     onStageCensus,
     onWearStats,
     onAbandonedUnclaimed,

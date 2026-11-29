@@ -428,7 +428,14 @@ export function buildGridGraph(roads: RoadNetworkParams, heightAt: HeightFn): {
     const parent = new Map<number, number>()
     const find = (id: number): number => {
       let p = parent.get(id) ?? id
-      while ((parent.get(p) ?? p) !== p) p = parent.get(p)!
+      let guard = 0
+      while ((parent.get(p) ?? p) !== p) {
+        if (++guard > 100_000) {
+          console.warn('[roadGraph] union-find hit iteration cap 100000')
+          break
+        }
+        p = parent.get(p)!
+      }
       parent.set(id, p)
       return p
     }

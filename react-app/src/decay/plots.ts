@@ -101,7 +101,8 @@ export function walkFaces(graph: RoadGraph, nodes: Map<number, RoadNode>): numbe
       let guard = 0
       let ok = true
       // Large rim / merged faces can exceed a few dozen verts.
-      while (guard++ < 512) {
+      const FACE_CAP = 512
+      while (guard++ < FACE_CAP) {
         if (used.has(key(a, b))) {
           ok = false
           break
@@ -116,6 +117,10 @@ export function walkFaces(graph: RoadGraph, nodes: Map<number, RoadNode>): numbe
         a = b
         b = nxt
         if (a === sa && b === sb) break
+      }
+      if (guard >= FACE_CAP) {
+        console.warn('[plots] face walk hit iteration cap', FACE_CAP)
+        ok = false
       }
       if (ok && face.length >= 3) faces.push(face)
     }

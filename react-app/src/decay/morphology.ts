@@ -837,7 +837,14 @@ function packLotAlongEdgesNew(
     if (midLen + 1e-6 < NEW_MIN_FRONT) continue
 
     let count = Math.max(1, Math.round(midLen / frontage))
+    let shrinkGuard = 0
+    const SHRINK_CAP = 10_000
     while (count > 1) {
+      if (++shrinkGuard > SHRINK_CAP) {
+        console.warn('[morphology] mid-edge shrink hit iteration cap', SHRINK_CAP)
+        count = 1
+        break
+      }
       const gaps = (count - 1) * sideGap
       const usable = midLen - gaps
       const w = usable / count

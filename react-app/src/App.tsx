@@ -237,6 +237,7 @@ function App() {
       window as unknown as { __decayGotoPhase1?: () => void }
     ).__decayGotoPhase1 = () => {
       setMode('decay')
+      setDecayCityLive(true)
       setDecayScreen('phase1')
       setDecayViewTab('3d')
       setDecayTimelinePlaying(false)
@@ -360,6 +361,15 @@ function App() {
   const [decayCensus, setDecayCensus] = useState<RoadCensus>(emptyRoadCensus)
   const [decayGraphReset, setDecayGraphReset] = useState(0)
   const [decayScreen, setDecayScreen] = useState<DecayScreen>('entry')
+  /** City canvas mounts on first Enter/Watch and stays until Leave DECAY (reuse on Exit field). */
+  const [decayCityLive, setDecayCityLive] = useState(false)
+  const onDecayScreen = useCallback((s: DecayScreen) => {
+    setDecayScreen(s)
+    if (s !== 'entry') {
+      // Let the button/UI paint first; mount the city on the next frame.
+      requestAnimationFrame(() => setDecayCityLive(true))
+    }
+  }, [])
   const [decayViewTab, setDecayViewTab] = useState<DecayViewTab>('3d')
   const [decayLabPage, setDecayLabPage] = useState<LabPage>(() => {
     try {
@@ -616,7 +626,7 @@ function App() {
             onTimelinePlaying={setV3TimelinePlaying}
           />
         ) : mode === 'decay' ? (
-          decayViewTab === 'lab' && decayScreen !== 'entry' ? (
+          !decayCityLive ? null : decayViewTab === 'lab' && decayScreen !== 'entry' ? (
             <BuildingLab
               page={decayLabPage}
               roads={decayRoads}
@@ -704,7 +714,7 @@ function App() {
       {mode === 'decay' ? (
         <DecayShell
           screen={decayScreen}
-          onScreen={setDecayScreen}
+          onScreen={onDecayScreen}
           viewTab={decayViewTab}
           onViewTab={(t) => {
             if (t === 'jump') setDecayJumpFail(null)
@@ -783,6 +793,7 @@ function App() {
             setDecayGraphReset((n) => n + 1)
           }}
           onLeaveApp={() => {
+            setDecayCityLive(false)
             setDecayScreen('entry')
             handleMode('3d')
           }}

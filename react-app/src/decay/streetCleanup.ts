@@ -58,7 +58,14 @@ function mergeCloseNodes(graph: RoadGraph, snapDist: number, log: string[]) {
   for (const n of graph.nodes) parent.set(n.id, n.id)
   const find = (id: number): number => {
     let p = parent.get(id) ?? id
-    while ((parent.get(p) ?? p) !== p) p = parent.get(p)!
+    let guard = 0
+    while ((parent.get(p) ?? p) !== p) {
+      if (++guard > 100_000) {
+        console.warn('[streetCleanup] union-find hit iteration cap 100000')
+        break
+      }
+      p = parent.get(p)!
+    }
     parent.set(id, p)
     return p
   }

@@ -820,7 +820,12 @@ function industryComponents(
     const stack = [id]
     seen.add(id)
     const group: number[] = []
+    let guard = 0
     while (stack.length) {
+      if (++guard > 100_000) {
+        console.warn('[landUse] industryComponents BFS hit iteration cap 100000')
+        break
+      }
       const cur = stack.pop()!
       group.push(cur)
       for (const n of neighbors.get(cur) ?? []) {
@@ -956,7 +961,8 @@ function smoothIndustryBelt(
   }
 
   // Drop smallest industry components until < 15 groups (keep largest intact).
-  for (let guard = 0; guard < 128; guard++) {
+  const DROP_CAP = 128
+  for (let guard = 0; guard < DROP_CAP; guard++) {
     const groups = industryComponents(byId, neighbors)
     if (groups.length < 15) break
     if (groups.length <= 1) break
@@ -969,6 +975,9 @@ function smoothIndustryBelt(
         use,
         rule: `smooth·ind-belt·drop-small→${use}`,
       })
+    }
+    if (guard === DROP_CAP - 1) {
+      console.warn('[landUse] industry belt drop-small hit iteration cap', DROP_CAP)
     }
   }
 }
@@ -1020,7 +1029,8 @@ export function assignLandUse(
     fieldOpts?.districtSize ?? defaultCityFieldParams.districtSize
   const weights = { ...defaultLandUseWeights, ...fieldOpts?.weights }
 
-  const baseline = assignLandUseLegacy(plots, graph, roads, params)
+  // Built = non-open morph plots. Skip legacy assign here (was a second full zoning pass).
+  // Debug can still call assignLandUseLegacy separately for audits.
   const feats = buildFeatures(plots, graph, roads.halfExtent, params)
   const total = Math.max(1, feats.length)
   const totalArea = feats.reduce((s, f) => s + Math.max(0, f.plot.area), 0)
@@ -1050,10 +1060,7 @@ export function assignLandUse(
 
   const builtIds = new Set<number>()
   for (const f of feats) {
-    const base = baseline.byId.get(f.plot.id)
-    if (!base) continue
-    if (f.plot.open) continue
-    if (landUseHoldsBuilding(base.use)) builtIds.add(f.plot.id)
+    if (!f.plot.open) builtIds.add(f.plot.id)
   }
 
   const byId = new Map<number, PlotLandUse>()
@@ -1135,9 +1142,7 @@ export function assignLandUse(
       row.emptyN += 1
       row.cx += f.cx
       row.cz += f.cz
-      const wasBack =
-        baseline.byId.get(f.plot.id)?.use === 'backYard' || f.plot.open
-      if (wasBack || f.plot.open) {
+      if (f.plot.open) {
         row.openN += 1
         row.openFeats.push(f)
       }
@@ -1177,13 +1182,19 @@ export function assignLandUse(
     const parkPool = emptyFeats
       .filter((f) => !taken.has(f.plot.id))
       .sort((a, b) => {
-        const oa = a.plot.open || baseline.byId.get(a.plot.id)?.use === 'backYard' ? 1 : 0
-        const ob = b.plot.open || baseline.byId.get(b.plot.id)?.use === 'backYard' ? 1 : 0
+        const oa = a.plot.open ? 1 : 0
+        const ob = b.plot.open ? 1 : 0
         if (ob !== oa) return ob - oa
         if (b.plot.area !== a.plot.area) return b.plot.area - a.plot.area
         return a.plot.id - b.plot.id
       })
+    const PARK_CAP = Math.max(64, feats.length)
+    let parkIters = 0
     for (const f of parkPool) {
+      if (++parkIters > PARK_CAP) {
+        console.warn('[landUse] park fill hit iteration cap', PARK_CAP)
+        break
+      }
       if (parkArea + 1e-9 >= parkAreaTarget) break
       if (taken.has(f.plot.id)) continue
       set(f.plot.id, 'park', 'field·park·area')
@@ -1197,6 +1208,10 @@ export function assignLandUse(
           return a.plot.id - b.plot.id
         })
       for (const f of more) {
+        if (++parkIters > PARK_CAP * 2) {
+          console.warn('[landUse] park topup hit iteration cap', PARK_CAP * 2)
+          break
+        }
         if (parkArea + 1e-9 >= parkAreaTarget) break
         set(f.plot.id, 'park', 'field·park·area-topup')
       }
@@ -1206,11 +1221,14 @@ export function assignLandUse(
   // Keep enough empty plots free so add-only building count can stay ≥ baseline shells.
   const MIN_BUILDING_SHELLS = 3208
   const reserveEmptyForBuild = Math.max(0, MIN_BUILDING_SHELLS - builtIds.size)
-  const emptyRemaining = () =>
-    feats.reduce(
-      (n, f) => n + (isEmpty(f) && !taken.has(f.plot.id) ? 1 : 0),
-      0,
-    )
+  // Running empty count — O(1) checks instead of O(n) rescans inside fill loops.
+  let emptyLeft = feats.reduce((n, f) => n + (isEmpty(f) ? 1 : 0), 0)
+  const takeEmpty = (plotId: number, use: LandUse, rule: string) => {
+    if (taken.has(plotId)) return false
+    set(plotId, use, rule)
+    emptyLeft -= 1
+    return true
+  }
 
   // ——— 2. Farm from remaining empty, outer ring ———
   {
@@ -1222,11 +1240,17 @@ export function assignLandUse(
         if (b.score !== a.score) return b.score - a.score
         return a.f.plot.id - b.f.plot.id
       })
-    for (const { f } of farmPool) {
+    const farmCap = Math.min(caps.farm, farmPool.length + 1)
+    for (let i = 0; i < farmPool.length; i++) {
+      if (i >= farmCap * 4) {
+        console.warn('[landUse] farm outer fill hit iteration cap', farmCap * 4)
+        break
+      }
       if (counts.farm >= caps.farm) break
+      if (emptyLeft <= reserveEmptyForBuild) break
+      const { f } = farmPool[i]!
       if (taken.has(f.plot.id)) continue
-      if (emptyRemaining() <= reserveEmptyForBuild) break
-      set(f.plot.id, 'farm', 'field·farm·outer')
+      takeEmpty(f.plot.id, 'farm', 'field·farm·outer')
     }
     // Top up farm from any remaining empty if still short (prefer outer rim).
     if (counts.farm < caps.farm) {
@@ -1236,10 +1260,14 @@ export function assignLandUse(
           if (b.rim !== a.rim) return b.rim - a.rim
           return a.plot.id - b.plot.id
         })
-      for (const f of more) {
+      for (let i = 0; i < more.length; i++) {
+        if (i >= caps.farm * 8) {
+          console.warn('[landUse] farm topup fill hit iteration cap', caps.farm * 8)
+          break
+        }
         if (counts.farm >= caps.farm) break
-        if (emptyRemaining() <= reserveEmptyForBuild) break
-        set(f.plot.id, 'farm', 'field·farm·topup')
+        if (emptyLeft <= reserveEmptyForBuild) break
+        takeEmpty(more[i]!.plot.id, 'farm', 'field·farm·topup')
       }
     }
   }
@@ -1255,11 +1283,16 @@ export function assignLandUse(
         if (b.plot.steep !== a.plot.steep) return b.plot.steep - a.plot.steep
         return a.plot.id - b.plot.id
       })
-    for (const f of yardPool) {
+    for (let i = 0; i < yardPool.length; i++) {
+      if (i >= caps.backYard * 8) {
+        console.warn('[landUse] backYard fill hit iteration cap', caps.backYard * 8)
+        break
+      }
       if (counts.backYard >= caps.backYard) break
+      if (emptyLeft <= reserveEmptyForBuild) break
+      const f = yardPool[i]!
       if (taken.has(f.plot.id)) continue
-      if (emptyRemaining() <= reserveEmptyForBuild) break
-      set(f.plot.id, 'backYard', 'empty→backYard·quota')
+      takeEmpty(f.plot.id, 'backYard', 'empty→backYard·quota')
     }
   }
 
@@ -1344,30 +1377,15 @@ export function assignLandUse(
     (parkAreaTargetShare - parkAreaShare) * 100,
   )
 
-  let changedCount = 0
-  let builtUseChanged = 0
-  let emptiedToBuilt = 0
-  for (const f of feats) {
-    const next = byId.get(f.plot.id)
-    const base = baseline.byId.get(f.plot.id)
-    if (!next || !base) continue
-    if (next.use !== base.use) {
-      changedCount += 1
-      if (builtIds.has(f.plot.id)) builtUseChanged += 1
-    }
-    if (!landUseHoldsBuilding(base.use) && landUseHoldsBuilding(next.use)) {
-      emptiedToBuilt += 1
-    }
-  }
-
   const finalized = finalizeAssign(byId, total)
   return {
     ...finalized,
     audit: {
       builtCount: builtIds.size,
-      changedCount,
-      builtUseChanged,
-      emptiedToBuilt,
+      // Legacy baseline compare skipped (no second zoning pass on enter).
+      changedCount: 0,
+      builtUseChanged: 0,
+      emptiedToBuilt: 0,
       parkAreaShare,
       parkAreaTarget: parkAreaTargetShare,
       parkShortfallPp,
@@ -1449,7 +1467,12 @@ export function clusterConnectedGroups(
       let size = 0
       const stack = [id]
       seen.add(id)
+      let guard = 0
       while (stack.length) {
+        if (++guard > 100_000) {
+          console.warn('[landUse] clusterConnectedGroups BFS hit iteration cap 100000')
+          break
+        }
         const cur = stack.pop()!
         size += 1
         for (const n of adj.get(cur) ?? []) {

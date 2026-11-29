@@ -192,7 +192,12 @@ class UnionFind {
   }
   find(a: number): number {
     let x = a
+    let guard = 0
     while (this.parent[x] !== x) {
+      if (++guard > 100_000) {
+        console.warn('[blockRepair] union-find hit iteration cap 100000')
+        break
+      }
       this.parent[x] = this.parent[this.parent[x]!]!
       x = this.parent[x]!
     }
