@@ -18,6 +18,7 @@ import {
   type IndustryVariant,
 } from './industryForms.ts'
 import { timedRebuild } from './debug/debugRuntime.ts'
+import { wallFamilyFromForm } from './decayPalette.ts'
 import type { WearLookupProps } from './wearLookup.ts'
 
 type Place = {
@@ -137,12 +138,19 @@ function IndustryArchetypeMesh({
     const matIds = new Float32Array(n)
     const lit = new Float32Array(n)
     for (let i = 0; i < places.length; i++) {
-      const { inst } = places[i]!
+      const { inst, variant } = places[i]!
       wears[i] = wearOf(inst.plotId)
       stages[i] = stageOf?.(inst.plotId) ?? 0
       lands[i] = 0
       seeds[i] = ((inst.plotId * 2654435761) >>> 0) / 4294967295
       lit[i] = reclaimLitOf?.(inst.plotId) ?? 0
+      const form =
+        variant.kind === 'heavy'
+          ? 'heavyPlant'
+          : variant.kind === 'rail'
+            ? 'railYard'
+            : variant.kind
+      matIds[i] = wallFamilyFromForm(form)
     }
     const g = m.geometry
     g.setAttribute('aWear', new InstancedBufferAttribute(wears, 1))

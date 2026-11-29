@@ -11,6 +11,7 @@ import {
   Matrix4,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { RAMP_IND_BRICK } from './decayPalette.ts'
 import { INDUSTRY_BEFORE } from './industryPalette.ts'
 
 const _m = new Matrix4()
@@ -74,14 +75,41 @@ export function indShedRoof(stories: number): BufferGeometry {
   return indBox(1.04, 0.08, 0.78, INDUSTRY_BEFORE.roof, 0, stories + 0.04, -0.05)
 }
 
-/** Tall brick stack. */
+/** Paint industrial brick ramp: lit #9A4A30 · shadow #733524 · never below deep #4E1E1C. */
+function paintIndBrickRamp(geo: BufferGeometry): BufferGeometry {
+  const pos = geo.getAttribute('position')
+  const nor = geo.getAttribute('normal')
+  const n = pos.count
+  const col = new Float32BufferAttribute(n * 3, 3)
+  const lit = new Color(RAMP_IND_BRICK.base) // #9A4A30
+  const shadow = new Color(RAMP_IND_BRICK.shadow) // #733524
+  const deep = new Color(RAMP_IND_BRICK.deep) // #4E1E1C
+  for (let i = 0; i < n; i++) {
+    const nx = nor.getX(i)
+    const nz = nor.getZ(i)
+    // Key light bias (+X / +Z) → lit; opposite → shadow.
+    const t = Math.max(0, Math.min(1, 0.5 + 0.5 * (nx * 0.75 + nz * 0.35)))
+    _c.copy(shadow).lerp(lit, t)
+    if (_c.r < deep.r) _c.r = deep.r
+    if (_c.g < deep.g) _c.g = deep.g
+    if (_c.b < deep.b) _c.b = deep.b
+    col.setXYZ(i, _c.r, _c.g, _c.b)
+  }
+  geo.setAttribute('color', col)
+  return geo
+}
+
+/** Tall brick stack — industrial brick ramp only. */
 export function indStack(
   stories: number,
   x: number,
   z: number,
   height = 2.8,
 ): BufferGeometry {
-  return indBox(0.12, height, 0.12, INDUSTRY_BEFORE.brick, x, stories + height * 0.5, z)
+  const g = new BoxGeometry(0.12, height, 0.12)
+  _m.makeTranslation(x, stories + height * 0.5, z)
+  g.applyMatrix4(_m)
+  return paintIndBrickRamp(g)
 }
 
 /** Yard fence collision — matches the three fence boxes in indLoadingYard. */

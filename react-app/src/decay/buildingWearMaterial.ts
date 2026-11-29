@@ -206,6 +206,13 @@ float decayValueNoise(vec2 p) {
   float d = decayHash21(i + vec2(1.0, 1.0));
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
+
+// Claim warm-window emissive (set in color_fragment; consumed in emissive_fragment).
+vec3 claimEmitCol = vec3(0.0);
+float claimEmitAmt = 0.0;
+// Brick family gates for post-light floor (opaque_fragment).
+float brickFamG = 0.0;
+float isIndBrickG = 0.0;
 `
 
 const FRAG_CHUNK = /* glsl */ `
@@ -284,15 +291,19 @@ float bandTint = relY < 0.34 ? vClaimG : (relY < 0.67 ? vClaimM : vClaimT);
 float bandClaimed = step(0.5, bandTint);
 float anyClaimed = step(0.5, max(vClaimG, max(vClaimM, vClaimT)));
 
-// —— Dust / grime on the color itself (no per-role ramp table) ——
+// —— Dust / grime: stay in-ramp (never crush to maroon via col*k) ——
 vec3 lighter = mix(col, vec3(1.0), 0.55);
-vec3 deeper = col * 0.38;
+vec3 deeper = mix(col, deepTone, 0.82);
 col = mix(col, lighter, dustAmt);
 float baseGrime = 1.0 - smoothstep(0.0, 0.42, relY);
 float grimeMask = baseGrime * (0.55 + 0.45 * blotch2);
-// Claimed bands keep ~30% grime; unclaimed floors stay fully stained.
+// Claimed bands keep ~30% grime; brick families keep more of base (no maroon at wear 3).
 float grimeScale = mix(1.0, 0.3, bandClaimed);
-col = mix(col, deeper, grimeAmt * grimeMask * grimeScale);
+float brickFam = 1.0 - step(2.5, vMatId);
+brickFamG = brickFam;
+isIndBrickG = isIndBrick;
+float grimeBrick = mix(1.0, 0.42, brickFam);
+col = mix(col, deeper, grimeAmt * grimeMask * grimeScale * grimeBrick);
 
 // Abandoned windows → deep violet (never black). Claimed bands: boards off / stay lit.
 float winAlong = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
@@ -302,13 +313,14 @@ float winMask = face * winBand * winCell;
 float winDarkAmt = step(1.5, stage) * (1.0 - bandClaimed);
 col = mix(col, uGlassDeep, clamp(winDarkAmt * winMask * 0.9, 0.0, 0.95));
 
-// Rust on industry brick / industrial land — in-hue, no gray.
+// Rust on industry brick / industrial land — in-hue, no gray; floor at ind deep.
 vec3 rustCol = mix(uRustBase, uRustDeep, 0.35 + 0.45 * blotch);
+rustCol = max(rustCol, uDeepPlaster);
 float rustMask = max(edge * 0.35, isIndBrick * (0.35 + 0.45 * blotch));
 rustMask = max(rustMask, isIndustry * face * (0.35 + 0.4 * blotch));
-col = mix(col, rustCol, clamp(abandoned * rustS * rustMask * 0.75 * (1.0 - bandClaimed), 0.0, 0.9));
+col = mix(col, rustCol, clamp(abandoned * rustS * rustMask * 0.55 * (1.0 - bandClaimed), 0.0, 0.75));
 
-col = mix(col, deeper, reclaim * face * 0.35 * (1.0 - bandClaimed));
+col = mix(col, deeper, reclaim * face * 0.22 * (1.0 - bandClaimed));
 
 float litGate = step(0.5, vReclaimLit) * reclaim * (1.0 - anyClaimed);
 float litWinMask = face * winBand * winCell;
@@ -321,19 +333,26 @@ col = mix(col, cleanCol, bandClaimed * (0.68 + 0.22 * face));
 vec3 adoptWin = vec3(1.0, 0.851, 0.541); // #FFD98A
 adoptWin = mix(adoptWin, vec3(1.0, 0.765, 0.420), step(1.5, bandTint)); // #FFC36B
 adoptWin = mix(adoptWin, vec3(1.0, 0.624, 0.271), step(2.5, bandTint)); // #FF9F45
-// Procedural window cells + kit dark-glass verts (low luma) both take warm light.
-float kitGlass = step(0.5, uUseVertexBase) * face * winBand
-  * (1.0 - smoothstep(0.22, 0.42, dot(vertBase, vec3(0.3, 0.5, 0.2))));
-float adoptWinMask = max(litWinMask, kitGlass);
-col = mix(col, mix(col, adoptWin, 0.97), bandClaimed * adoptWinMask);
-col = mix(col, mix(col, adoptWin, 0.35), bandClaimed * face * winBand * 0.45);
+// Claimed windows ~1.5× lit area (wider cells + taller band) so they read from orbit.
+float winCellClaim = 1.0 - smoothstep(0.18, 0.48, abs(fract(winAlong * 1.35 + vSeed) - 0.5));
+float winBandClaim = smoothstep(0.06, 0.22, relY) * (1.0 - smoothstep(0.78, 0.96, relY));
+float litWinMaskClaim = face * winBandClaim * winCellClaim;
+float kitGlass = step(0.5, uUseVertexBase) * face * winBandClaim
+  * (1.0 - smoothstep(0.18, 0.4, dot(vertBase, vec3(0.3, 0.5, 0.2))));
+float adoptWinMask = max(litWinMaskClaim, kitGlass);
+col = mix(col, adoptWin, bandClaimed * adoptWinMask);
+col = mix(col, mix(col, adoptWin, 0.55), bandClaimed * face * winBandClaim * 0.55);
+claimEmitCol = adoptWin;
+claimEmitAmt = bandClaimed * max(adoptWinMask, face * winBandClaim * 0.45) * 1.85;
 
-// Ground doors on claimed industry / warehouse / plant — open, warm lit.
-float doorMask = face * smoothstep(0.0, 0.06, relY) * (1.0 - smoothstep(0.3, 0.4, relY))
-  * (1.0 - smoothstep(0.08, 0.22, abs(winAlong - (vSeed - 0.5) * 0.25)));
+// Ground doors on claimed industry / warehouse / plant — open, warm lit (readable from orbit).
+float doorMask = face * smoothstep(0.0, 0.08, relY) * (1.0 - smoothstep(0.34, 0.48, relY))
+  * (1.0 - smoothstep(0.12, 0.32, abs(winAlong - (vSeed - 0.5) * 0.25)));
 float industryDoor = step(0.5, vClaimG) * max(isIndustry, isIndBrick);
-col = mix(col, mix(col, adoptWin, 0.95), industryDoor * doorMask);
-col = mix(col, mix(col, adoptWin, 0.88), step(0.5, vClaimG) * (1.0 - industryDoor) * doorMask * 0.75);
+float doorLit = max(industryDoor * doorMask, step(0.5, vClaimG) * doorMask * 0.85);
+col = mix(col, adoptWin, doorLit);
+claimEmitAmt = max(claimEmitAmt, doorLit * 1.65);
+claimEmitCol = mix(claimEmitCol, adoptWin, doorLit);
 
 float along = winAlong;
 float bay = 1.0 - smoothstep(0.12, 0.32, abs(along));
@@ -380,6 +399,15 @@ if (uTintMode > 0.5 && uTintMode < 1.5) {
   col = mix(col, stageCol, 0.28);
 }
 // normal (≤ 0.5): keep material / wear color — no land or stage wash
+
+// Brick families: keep lit/shadow near brickDeep (#B8481F / #8A2A14), never maroon crush.
+vec3 brickShadowFloor = mix(uToneConcrete, uDeepConcrete, 0.55); // ~#8A2A14
+float brickL = dot(col, vec3(0.299, 0.587, 0.114));
+float brickFloorL = dot(brickShadowFloor, vec3(0.299, 0.587, 0.114));
+col = mix(col, max(col, brickShadowFloor), brickFam * step(brickL, brickFloorL) * 0.92);
+
+// Industrial brick / stacks: never darker than deep shade #4E1E1C (uDeepPlaster).
+col = mix(col, max(col, uDeepPlaster), isIndBrick);
 
 diffuseColor.rgb = col;
 `
@@ -583,8 +611,44 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
       '#include <color_fragment>',
       FRAG_CHUNK,
     )
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissive_fragment>',
+      /* glsl */ `
+#include <emissive_fragment>
+totalEmissiveRadiance += claimEmitCol * claimEmitAmt;
+`,
+    )
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      /* glsl */ `
+// Post-light floors: housing brick stays near #B8481F/#8A2A14; ind brick ≥ #4E1E1C.
+{
+  vec3 brickLitKeep = uToneConcrete; // #B8481F
+  vec3 brickShKeep = mix(uToneConcrete, uDeepConcrete, 0.55); // ~#8A2A14
+  float outL = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
+  float litL = dot(brickLitKeep, vec3(0.299, 0.587, 0.114));
+  float shL = dot(brickShKeep, vec3(0.299, 0.587, 0.114));
+  if (brickFamG > 0.5) {
+    if (outL < shL) outgoingLight = mix(outgoingLight, brickShKeep, 0.9);
+    else if (outL > litL * 0.92 && outL < litL * 1.15)
+      outgoingLight = mix(outgoingLight, brickLitKeep, 0.35);
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v30-wall-family'
+  if (isIndBrickG > 0.5) {
+    outgoingLight = max(outgoingLight, uDeepPlaster);
+    // Prefer industrial lit/shadow ramp on mid tones.
+    vec3 indLit = uTonePlaster;   // #9A4A30
+    vec3 indSh = mix(uTonePlaster, uDeepPlaster, 0.45); // ~#733524
+    if (outL < dot(indSh, vec3(0.299, 0.587, 0.114)))
+      outgoingLight = mix(outgoingLight, max(indSh, uDeepPlaster), 0.75);
+    else if (outL < dot(indLit, vec3(0.299, 0.587, 0.114)) * 1.05)
+      outgoingLight = mix(outgoingLight, indLit, 0.25);
+  }
+}
+#include <opaque_fragment>
+`,
+    )
+  }
+  material.customProgramCacheKey = () => 'decay-building-wear-v32-claim-emit'
   material.needsUpdate = true
   return { material, uniforms }
 }
@@ -622,7 +686,7 @@ export function createLabBuildingWearMaterial(mat: MaterialityParams): {
   bundle.material.roughness = 0.72
   bundle.material.metalness = 0.02
   bundle.material.side = DoubleSide
-  bundle.material.customProgramCacheKey = () => 'decay-building-wear-v30-lab-wall-family'
+  bundle.material.customProgramCacheKey = () => 'decay-building-wear-v32-lab-claim-emit'
   bundle.material.roughness = 0.7
   bundle.material.needsUpdate = true
   return bundle

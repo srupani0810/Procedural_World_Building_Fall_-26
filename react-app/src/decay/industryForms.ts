@@ -306,8 +306,8 @@ export function industryVariantFromSeed(
 }
 
 export function industryArchetypeKey(v: IndustryVariant): string {
-  // g4: rail = real brick shed + roof tank (not ballast-gray invisible mass).
-  return `b4|ind|${v.kind}|b${v.bodyToneIndex}|st${v.stacks}|h${v.stories}|g4`
+  // g5: smokestacks bake industrial brick ramp (lit/shadow, floor #4E1E1C).
+  return `b4|ind|${v.kind}|b${v.bodyToneIndex}|st${v.stacks}|h${v.stories}|g5`
 }
 
 export function buildIndustryGeometry(v: IndustryVariant): BufferGeometry {
