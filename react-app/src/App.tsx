@@ -388,8 +388,8 @@ function App() {
   const [decayTutorialFlow, setDecayTutorialFlow] = useState<TutorialFlow>('guided')
   const [decayTutorialPhase2Ready, setDecayTutorialPhase2Ready] = useState(false)
   const [decayTutorialFading, setDecayTutorialFading] = useState(false)
-  /** Guided card is waiting on Next — Play cannot unpause. */
-  const [decayTutorialWaiting, setDecayTutorialWaiting] = useState(false)
+  /** Pulse Claim mode / Claim by rule after Phase 2 handoff (no card). */
+  const [decayClaimPulse, setDecayClaimPulse] = useState(false)
   /** Pending welcome action while city mounts. */
   const decayWelcomeIntent = useRef<'guided' | 'phase2' | 'phase2Silent' | null>(null)
   /** Watch-timeline session: at 48s hand off to Phase 2 (even after Skip). */
@@ -399,27 +399,35 @@ function App() {
   const [decayLoadingFade, setDecayLoadingFade] = useState(false)
   const decayEnterLock = useRef(false)
 
-  // After Skip mid-guided (or timeline end with no card), hand off to Phase 2 at 48s.
-  useEffect(() => {
-    if (mode !== 'decay' || decayScreen !== 'phase1') return
-    if (!decayGuidedSession.current || decayPhase2Handoff.current) return
-    if (decayTimelineT < DECAY_INTRO_DURATION - 1e-3) return
+  const startPhase2Handoff = useCallback(() => {
+    if (decayPhase2Handoff.current) return
     decayPhase2Handoff.current = true
     decayGuidedSession.current = false
     setDecayTimelinePlaying(false)
     setDecayTimelineT(DECAY_INTRO_DURATION)
+    setDecayTutorialOpen(false)
+    setDecayTutorialQueued(false)
     setDecayTutorialFading(true)
-    const id = window.setTimeout(() => {
+    window.setTimeout(() => {
       setDecayScreen('phase2')
       setDecayTutorialFading(false)
       setDecayTutorialPhase2Ready(true)
+      setDecayClaimPulse(true)
+      window.setTimeout(() => setDecayClaimPulse(false), 10000)
     }, 1500)
-    return () => window.clearTimeout(id)
-  }, [mode, decayScreen, decayTimelineT])
+  }, [])
+
+  // Guided timeline end → Phase 2 fade (no card). Cards already finished up front.
+  useEffect(() => {
+    if (mode !== 'decay' || decayScreen !== 'phase1') return
+    if (!decayGuidedSession.current || decayPhase2Handoff.current) return
+    if (decayTutorialOpen) return
+    if (decayTimelineT < DECAY_INTRO_DURATION - 1e-3) return
+    startPhase2Handoff()
+  }, [mode, decayScreen, decayTimelineT, decayTutorialOpen, startPhase2Handoff])
 
   const openDecayTutorial = useCallback(
-    (flow: TutorialFlow = decayTutorialFlow, opts?: { pauseGuided?: boolean }) => {
-      const pauseGuided = opts?.pauseGuided !== false
+    (flow: TutorialFlow = decayTutorialFlow) => {
       setDecayTutorialFlow(flow)
       setDecayTutorialPhase2Ready(
         flow === 'phase2Direct' || decayScreen === 'phase2',
@@ -431,8 +439,8 @@ function App() {
         setDecayTutorialQueued(false)
         setDecayTutorialEpoch((n) => n + 1)
         setDecayTutorialOpen(true)
-        // Reopen mid-timeline pauses; first guided start keeps autoplay.
-        if (pauseGuided && flow === 'guided' && decayScreen === 'phase1') {
+        // Mid-timeline reopen: pause until the cards close.
+        if (flow === 'guided' && decayScreen === 'phase1') {
           setDecayTimelinePlaying(false)
         }
       }
@@ -446,14 +454,31 @@ function App() {
     ],
   )
 
-  const toggleDecayTutorial = useCallback(() => {
-    if (decayTutorialOpen || decayTutorialQueued) {
+  const closeDecayTutorial = useCallback(
+    (_reason?: 'skip' | 'done') => {
       setDecayTutorialOpen(false)
       setDecayTutorialQueued(false)
+      // Guided: Done / Skip / toggle-close all start or resume the timeline.
+      if (decayTutorialFlow === 'guided' && decayScreen === 'phase1') {
+        setDecayTimelinePlaying(true)
+      }
+    },
+    [decayTutorialFlow, decayScreen],
+  )
+
+  const toggleDecayTutorial = useCallback(() => {
+    if (decayTutorialOpen || decayTutorialQueued) {
+      closeDecayTutorial('skip')
       return
     }
     openDecayTutorial(decayTutorialFlow)
-  }, [decayTutorialOpen, decayTutorialQueued, openDecayTutorial, decayTutorialFlow])
+  }, [
+    decayTutorialOpen,
+    decayTutorialQueued,
+    openDecayTutorial,
+    closeDecayTutorial,
+    decayTutorialFlow,
+  ])
 
   /** Apply welcome intent once the city is showing (after loading overlay). */
   const applyWelcomeIntent = useCallback(() => {
@@ -462,19 +487,20 @@ function App() {
     if (decayLoading || decayLoadingFade || !decayCityLive) return
     if (intent === 'guided') {
       setDecayTimelineT(0)
-      setDecayTimelinePlaying(false) // card 1 waits for Next
+      setDecayTimelinePlaying(false)
       decayGuidedSession.current = true
       decayPhase2Handoff.current = false
+      setDecayClaimPulse(false)
       setDecayTutorialFlow('guided')
       setDecayTutorialPhase2Ready(false)
       setDecayTutorialFading(false)
-      setDecayTutorialWaiting(true)
       setDecayTutorialEpoch((n) => n + 1)
       setDecayTutorialOpen(true)
       setDecayTutorialQueued(false)
     } else if (intent === 'phase2') {
       decayGuidedSession.current = false
       decayPhase2Handoff.current = false
+      setDecayClaimPulse(false)
       setDecayTimelineT(DECAY_INTRO_DURATION)
       setDecayTimelinePlaying(false)
       setDecayTutorialFlow('phase2Direct')
@@ -489,6 +515,7 @@ function App() {
       setDecayTutorialOpen(false)
       setDecayTutorialQueued(false)
       setDecayTutorialFading(false)
+      setDecayClaimPulse(false)
     }
     decayWelcomeIntent.current = null
   }, [decayLoading, decayLoadingFade, decayCityLive])
@@ -994,7 +1021,13 @@ function App() {
           onAppendLog={appendDecayLog}
           onTimelineT={setDecayTimelineT}
           onTimelinePlaying={(playing) => {
-            if (playing && decayTutorialWaiting) {
+            // Cards hold the timeline paused — Play cannot unpause while tutorial is open.
+            if (
+              playing &&
+              decayTutorialOpen &&
+              decayTutorialFlow === 'guided' &&
+              decayScreen === 'phase1'
+            ) {
               setDecayTimelinePlaying(false)
               return
             }
@@ -1042,7 +1075,7 @@ function App() {
             setDecayTutorialQueued(false)
             setDecayTutorialFading(false)
             setDecayTutorialPhase2Ready(false)
-            setDecayTutorialWaiting(false)
+            setDecayClaimPulse(false)
             decayWelcomeIntent.current = null
             decayGuidedSession.current = false
             decayPhase2Handoff.current = false
@@ -1059,64 +1092,46 @@ function App() {
           tutorialFlow={decayTutorialFlow}
           tutorialPhase2Ready={decayTutorialPhase2Ready}
           tutorialFading={decayTutorialFading}
+          claimPulse={decayClaimPulse}
           onTutorialOpen={() => openDecayTutorial(decayTutorialFlow)}
           onTutorialToggle={toggleDecayTutorial}
-          onTutorialWaitingChange={setDecayTutorialWaiting}
-          onGuidedReachEnd={() => {
-            if (decayPhase2Handoff.current) return
-            decayPhase2Handoff.current = true
-            decayGuidedSession.current = false
-            setDecayTimelinePlaying(false)
-            setDecayTimelineT(DECAY_INTRO_DURATION)
-            setDecayTutorialFading(true)
-            window.setTimeout(() => {
-              setDecayScreen('phase2')
-              setDecayTutorialFading(false)
-              setDecayTutorialPhase2Ready(true)
-            }, 1500)
-          }}
           onWatchTimeline={() => {
             decayWelcomeIntent.current = 'guided'
             decayGuidedSession.current = true
             decayPhase2Handoff.current = false
+            setDecayClaimPulse(false)
             setDecayTimelineT(0)
             setDecayTimelinePlaying(false)
             setDecayTutorialFlow('guided')
             setDecayTutorialPhase2Ready(false)
             setDecayTutorialFading(false)
-            setDecayTutorialWaiting(false)
             void mountDecayCity('phase1')
           }}
           onSkipToPhase2={() => {
             decayWelcomeIntent.current = 'phase2'
             decayGuidedSession.current = false
             decayPhase2Handoff.current = false
+            setDecayClaimPulse(false)
             setDecayTimelineT(DECAY_INTRO_DURATION)
             setDecayTimelinePlaying(false)
             setDecayTutorialFlow('phase2Direct')
             setDecayTutorialPhase2Ready(true)
             setDecayTutorialFading(false)
-            setDecayTutorialWaiting(false)
             void mountDecayCity('phase2')
           }}
           onSkipTutorialDirect={() => {
             decayWelcomeIntent.current = 'phase2Silent'
             decayGuidedSession.current = false
             decayPhase2Handoff.current = false
+            setDecayClaimPulse(false)
             setDecayTimelineT(DECAY_INTRO_DURATION)
             setDecayTimelinePlaying(false)
             setDecayTutorialOpen(false)
             setDecayTutorialQueued(false)
             setDecayTutorialFading(false)
-            setDecayTutorialWaiting(false)
             void mountDecayCity('phase2')
           }}
-          onTutorialClose={() => {
-            setDecayTutorialOpen(false)
-            setDecayTutorialQueued(false)
-            setDecayTutorialWaiting(false)
-            // Skip leaves the simulation where it is (guided keeps playing).
-          }}
+          onTutorialClose={closeDecayTutorial}
           onWelcomeTitleReady={onDecayTitleReady}
         />
       ) : null}

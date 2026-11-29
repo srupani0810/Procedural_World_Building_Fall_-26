@@ -253,11 +253,10 @@ export function DecayShell({
   tutorialFlow = 'guided' as TutorialFlow,
   tutorialPhase2Ready = false,
   tutorialFading = false,
+  claimPulse = false,
   onTutorialOpen,
   onTutorialToggle,
   onTutorialClose,
-  onTutorialWaitingChange,
-  onGuidedReachEnd,
   onWatchTimeline,
   onSkipToPhase2,
   onSkipTutorialDirect,
@@ -313,12 +312,12 @@ export function DecayShell({
   tutorialPhase2Ready?: boolean
   /** 1.5s fade overlay during guided Phase 2 handoff. */
   tutorialFading?: boolean
+  /** Pulse Claim mode / Claim by rule after Phase 2 handoff (no card). */
+  claimPulse?: boolean
   onTutorialOpen?: () => void
   /** Top-bar TUTORIAL — open at step 1, or close if already open. */
   onTutorialToggle?: () => void
   onTutorialClose?: (reason: 'skip' | 'done') => void
-  onTutorialWaitingChange?: (waiting: boolean) => void
-  onGuidedReachEnd?: () => void
   onWatchTimeline?: () => void
   onSkipToPhase2?: () => void
   /** Phase 2, no tutorial cards. */
@@ -466,12 +465,17 @@ export function DecayShell({
               <button
                 type="button"
                 data-tour="claim-mode"
-                className={claimMode ? 'is-active' : undefined}
+                className={`${claimMode ? 'is-active' : ''}${claimPulse ? ' decay-claim-pulse' : ''}`.trim() || undefined}
                 onClick={() => onClaimMode?.(!claimMode)}
               >
                 Claim mode
               </button>
-              <button type="button" data-tour="claim-by-rule" onClick={() => onClaimByRule?.()}>
+              <button
+                type="button"
+                data-tour="claim-by-rule"
+                className={claimPulse ? 'decay-claim-pulse' : undefined}
+                onClick={() => onClaimByRule?.()}
+              >
                 Claim by rule
               </button>
               {claimStats ? (
@@ -521,6 +525,7 @@ export function DecayShell({
       {screen === 'phase1' && viewTab !== 'lab' ? (
         <>
           <aside className="decay-left" aria-label="Timeline">
+            <div data-tour="timeline-panel">
             <Fold title="Timeline" defaultOpen>
               <p className="decay-panel-kicker" data-tour="phase1-label">
                 Phase 1 · Timeline intro · {timelineT.toFixed(1)}s / {INTRO_DURATION}s
@@ -616,6 +621,7 @@ export function DecayShell({
                 Skip to Phase 2
               </button>
             </Fold>
+            </div>
             <div data-tour="absence-clock">
             <Fold title="Absence Clock" defaultOpen>
               <p className="decay-hint">
@@ -2103,13 +2109,6 @@ export function DecayShell({
         key={`${tutorialEpoch}-${tutorialFlow}`}
         open={tutorialOpen && screen !== 'entry'}
         flow={tutorialFlow}
-        timelineT={timelineT}
-        phase2Ready={tutorialPhase2Ready}
-        onPauseTimeline={() => onTimelinePlaying(false)}
-        onPlayTimeline={() => onTimelinePlaying(true)}
-        onSeekTimeline={(t) => onTimelineT(t)}
-        onWaitingChange={onTutorialWaitingChange}
-        onGuidedReachEnd={onGuidedReachEnd}
         onClose={(reason) => {
           setTutorialSeen(true)
           onTutorialClose?.(reason)

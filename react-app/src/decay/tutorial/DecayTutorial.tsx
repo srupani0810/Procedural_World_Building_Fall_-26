@@ -2,8 +2,8 @@
  * DECAY walkthrough tutorial — overlay only. Never blocks the 3D view.
  * Styles live in DecayTutorial.css so unrelated restores cannot remove them.
  *
- * Guided: timeline stops at each card; Next resumes until the next moment.
- * Phase2 direct: 5 manual Next/Back/Done cards on the emptied city.
+ * Guided: all 8 cards before the timeline plays. Done/Skip starts playback.
+ * Phase2 direct: 5 Next/Back/Done cards on the emptied city.
  */
 
 import {
@@ -16,9 +16,6 @@ import {
   type CSSProperties,
 } from 'react'
 import {
-  GUIDED_PHASE2_START,
-  GUIDED_STEPS,
-  guidedTimelineIndexAt,
   stepsForFlow,
   type TutorialFlow,
   type TutorialStep,
@@ -34,7 +31,6 @@ export {
 } from './tutorialSteps.ts'
 
 const LEGACY_STORAGE_KEY = 'decay-tutorial-seen'
-const TIMELINE_CARD_COUNT = GUIDED_PHASE2_START // 5 cards with atTime
 const NEXT_LOCK_MS = 280
 
 function clearLegacyTutorialFlags() {
@@ -176,71 +172,19 @@ function isTypingTarget(t: EventTarget | null): boolean {
 type DecayTutorialProps = {
   open: boolean
   flow: TutorialFlow
-  timelineT?: number
-  /** True after guided 48s → Phase 2 fade finishes. */
-  phase2Ready?: boolean
   onClose: (reason: 'skip' | 'done') => void
-  /** Force timeline paused while a guided card is waiting. */
-  onPauseTimeline?: () => void
-  /** Resume timeline after Next (or Skip). */
-  onPlayTimeline?: () => void
-  /** Seek timeline to a card moment (Back / open). */
-  onSeekTimeline?: (t: number) => void
-  /** Fired once when guided timeline reaches 48s (after card 5 Next, or after Skip). */
-  onGuidedReachEnd?: () => void
-  /** Tell the shell a card is waiting so Play cannot unpause. */
-  onWaitingChange?: (waiting: boolean) => void
 }
 
-export function DecayTutorial({
-  open,
-  flow,
-  timelineT = 0,
-  phase2Ready = false,
-  onClose,
-  onPauseTimeline,
-  onPlayTimeline,
-  onSeekTimeline,
-  onGuidedReachEnd,
-  onWaitingChange,
-}: DecayTutorialProps) {
+export function DecayTutorial({ open, flow, onClose }: DecayTutorialProps) {
   const steps = stepsForFlow(flow)
-  const guided = flow === 'guided'
-
-  /** Index of the card currently shown; -1 = no card (timeline playing between stops). */
   const [index, setIndex] = useState(0)
-  const [waiting, setWaiting] = useState(true)
   const [rect, setRect] = useState<Rect | null>(null)
   const [targetGaveUp, setTargetGaveUp] = useState(false)
-
-  /** Timeline card ids already consumed this run (shown or scrubbed past). */
-  const doneRef = useRef<Set<string>>(new Set())
-  const reachedEndRef = useRef(false)
-  const skippedRef = useRef(false)
-  const seekGuardRef = useRef(false)
-  const lastTRef = useRef(timelineT)
   const nextLockRef = useRef(0)
   const cardRef = useRef<HTMLDivElement>(null)
 
-  const inPhase2Manual = guided && (phase2Ready || index >= GUIDED_PHASE2_START)
-  const step = waiting && index >= 0 ? steps[index] : null
+  const step = steps[index] ?? steps[0]!
   const last = index >= steps.length - 1
-
-  const setWaitingAndNotify = useCallback(
-    (next: boolean) => {
-      setWaiting(next)
-      onWaitingChange?.(next)
-    },
-    [onWaitingChange],
-  )
-
-  const resetRun = useCallback(() => {
-    doneRef.current = new Set()
-    reachedEndRef.current = false
-    skippedRef.current = false
-    seekGuardRef.current = false
-    lastTRef.current = 0
-  }, [])
 
   useEffect(() => {
     clearLegacyTutorialFlags()
@@ -248,150 +192,20 @@ export function DecayTutorial({
 
   useEffect(() => () => clearLegacyTutorialFlags(), [])
 
-  // Fresh open / remount.
   useEffect(() => {
     if (!open) {
       setIndex(0)
-      setWaitingAndNotify(false)
       setRect(null)
       setTargetGaveUp(false)
-      resetRun()
       return
     }
-    resetRun()
-    if (guided) {
-      const i = Math.min(guidedTimelineIndexAt(timelineT), TIMELINE_CARD_COUNT - 1)
-      setIndex(i)
-      setWaitingAndNotify(true)
-      onPauseTimeline?.()
-      const s = GUIDED_STEPS[i]
-      if (s) doneRef.current.add(s.id)
-      lastTRef.current = timelineT
-    } else {
-      setIndex(0)
-      setWaitingAndNotify(true)
-      const s = steps[0]
-      if (s) doneRef.current.add(s.id)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- remount/open only
+    setIndex(0)
+    setRect(null)
+    setTargetGaveUp(false)
   }, [open, flow])
 
-  // After Phase 2 fade, show card 6/8 and wait.
-  useEffect(() => {
-    if (!open || !guided || !phase2Ready) return
-    if (skippedRef.current) return
-    setIndex(GUIDED_PHASE2_START)
-    setWaitingAndNotify(true)
-    const s = GUIDED_STEPS[GUIDED_PHASE2_START]
-    if (s) doneRef.current.add(s.id)
-  }, [open, guided, phase2Ready, setWaitingAndNotify])
-
-  // Guided timeline: stop at upcoming cards; handle scrub while waiting / playing.
-  useEffect(() => {
-    if (!open || !guided || phase2Ready || skippedRef.current) return
-    if (inPhase2Manual && index >= GUIDED_PHASE2_START) return
-
-    const prevT = lastTRef.current
-    const t = timelineT
-    lastTRef.current = t
-
-    try {
-      // Our own seek — ignore as scrub.
-      if (seekGuardRef.current) {
-        seekGuardRef.current = false
-        return
-      }
-
-      const scrubbed = Math.abs(t - prevT) > 0.35 && !waiting
-
-      // Scrub while a card is waiting: dismiss and reconcile.
-      if (waiting && Math.abs(t - prevT) > 0.35) {
-        setWaitingAndNotify(false)
-        reconcileScrub(prevT, t)
-        maybeShowAt(t)
-        return
-      }
-
-      if (t <= 1e-3 && prevT > 0.5) {
-        // Rewind to 0 resets everything.
-        doneRef.current = new Set()
-        reachedEndRef.current = false
-        setIndex(0)
-        setWaitingAndNotify(true)
-        onPauseTimeline?.()
-        const s = GUIDED_STEPS[0]
-        if (s) doneRef.current.add(s.id)
-        return
-      }
-
-      if (scrubbed) {
-        reconcileScrub(prevT, t)
-      }
-
-      if (!waiting) {
-        maybeShowAt(t)
-      }
-
-      if (t >= 48 - 1e-3 && !reachedEndRef.current) {
-        reachedEndRef.current = true
-        onPauseTimeline?.()
-        onGuidedReachEnd?.()
-      }
-    } catch {
-      /* never throw */
-    }
-
-    function reconcileScrub(from: number, to: number) {
-      if (to + 1e-4 < from) {
-        // Scrubbing backward: cards at/after `to` become available again.
-        for (let i = 0; i < TIMELINE_CARD_COUNT; i++) {
-          const s = GUIDED_STEPS[i]!
-          const at = s.atTime ?? 0
-          if (at > to + 1e-4) doneRef.current.delete(s.id)
-        }
-        return
-      }
-      // Scrubbing forward: mark passed cards done without showing.
-      for (let i = 0; i < TIMELINE_CARD_COUNT; i++) {
-        const s = GUIDED_STEPS[i]!
-        const at = s.atTime ?? 0
-        if (at <= to + 1e-4) doneRef.current.add(s.id)
-      }
-    }
-
-    function maybeShowAt(tNow: number) {
-      for (let i = 0; i < TIMELINE_CARD_COUNT; i++) {
-        const s = GUIDED_STEPS[i]!
-        const at = s.atTime ?? 0
-        if (tNow + 1e-4 < at) break
-        if (doneRef.current.has(s.id)) continue
-        // Stop exactly at this card's moment.
-        doneRef.current.add(s.id)
-        seekGuardRef.current = true
-        onSeekTimeline?.(at)
-        lastTRef.current = at
-        setIndex(i)
-        setWaitingAndNotify(true)
-        onPauseTimeline?.()
-        return
-      }
-    }
-  }, [
-    open,
-    guided,
-    timelineT,
-    phase2Ready,
-    waiting,
-    inPhase2Manual,
-    index,
-    onPauseTimeline,
-    onSeekTimeline,
-    onGuidedReachEnd,
-    setWaitingAndNotify,
-  ])
-
   useLayoutEffect(() => {
-    if (!open || !waiting || !step) return
+    if (!open) return
     setTargetGaveUp(false)
     setRect(null)
     if (!step.target) {
@@ -445,96 +259,32 @@ export function DecayTutorial({
       window.clearInterval(intervalId)
       window.removeEventListener('resize', onResize)
     }
-  }, [open, waiting, step?.target, index])
+  }, [open, step.target, index])
 
   const goNext = useCallback(() => {
-    if (!waiting) return
     const now = performance.now()
     if (now < nextLockRef.current) return
     nextLockRef.current = now + NEXT_LOCK_MS
-
-    if (guided && !phase2Ready && index < TIMELINE_CARD_COUNT) {
-      // Timeline cards 0–4.
-      if (index >= TIMELINE_CARD_COUNT - 1) {
-        // Card 5 at 46s: play remaining 2s → Phase 2 transition.
-        setWaitingAndNotify(false)
-        onPlayTimeline?.()
-        return
-      }
-      setWaitingAndNotify(false)
-      onPlayTimeline?.()
-      return
-    }
-
-    // Phase 2 manual (guided 6–8) or phase2Direct.
     if (last) {
       onClose('done')
       return
     }
-    const next = Math.min(index + 1, steps.length - 1)
-    setIndex(next)
-    const s = steps[next]
-    if (s) doneRef.current.add(s.id)
-    setWaitingAndNotify(true)
-  }, [
-    waiting,
-    guided,
-    phase2Ready,
-    index,
-    last,
-    steps,
-    onClose,
-    onPlayTimeline,
-    setWaitingAndNotify,
-  ])
+    setIndex((i) => Math.min(i + 1, steps.length - 1))
+  }, [last, onClose, steps.length])
 
   const goBack = useCallback(() => {
-    if (!waiting) return
     const now = performance.now()
     if (now < nextLockRef.current) return
     nextLockRef.current = now + NEXT_LOCK_MS
-
-    if (guided && !phase2Ready && index < TIMELINE_CARD_COUNT) {
-      if (index <= 0) return
-      const prev = index - 1
-      const s = GUIDED_STEPS[prev]!
-      const at = s.atTime ?? 0
-      // Allow re-show of the card we're leaving if scrubbed later.
-      const cur = GUIDED_STEPS[index]
-      if (cur) doneRef.current.delete(cur.id)
-      doneRef.current.add(s.id)
-      seekGuardRef.current = true
-      onSeekTimeline?.(at)
-      lastTRef.current = at
-      setIndex(prev)
-      setWaitingAndNotify(true)
-      onPauseTimeline?.()
-      return
-    }
-
-    const min = guided ? GUIDED_PHASE2_START : 0
-    if (index <= min) return
-    setIndex((i) => Math.max(min, i - 1))
-    setWaitingAndNotify(true)
-  }, [
-    waiting,
-    guided,
-    phase2Ready,
-    index,
-    onSeekTimeline,
-    onPauseTimeline,
-    setWaitingAndNotify,
-  ])
+    setIndex((i) => Math.max(0, i - 1))
+  }, [])
 
   const skip = useCallback(() => {
-    skippedRef.current = true
-    setWaitingAndNotify(false)
-    onPlayTimeline?.()
     onClose('skip')
-  }, [onClose, onPlayTimeline, setWaitingAndNotify])
+  }, [onClose])
 
   useEffect(() => {
-    if (!open || !waiting) return
+    if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return
       if (e.key === 'Escape') {
@@ -552,14 +302,13 @@ export function DecayTutorial({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, waiting, goNext, goBack, skip])
+  }, [open, goNext, goBack, skip])
 
   useEffect(() => {
-    if (open && waiting) cardRef.current?.focus()
-  }, [open, waiting, index])
+    if (open) cardRef.current?.focus()
+  }, [open, index])
 
   const style = useMemo(() => {
-    if (!step) return {}
     try {
       if (targetGaveUp) return cardStyle(step.placement, null, true)
       if (step.target && !rect) return cardStyle('lower-left', null, false)
@@ -569,15 +318,9 @@ export function DecayTutorial({
     }
   }, [step, rect, targetGaveUp])
 
-  const highlight = step?.target && rect && !targetGaveUp ? rect : null
+  const highlight = step.target && rect && !targetGaveUp ? rect : null
 
-  if (!open || !waiting || !step) return null
-
-  const backDisabled = guided
-    ? phase2Ready || index >= GUIDED_PHASE2_START
-      ? index <= GUIDED_PHASE2_START
-      : index <= 0
-    : index <= 0
+  if (!open) return null
 
   return (
     <div className="decay-tutorial" aria-live="polite">
@@ -607,12 +350,11 @@ export function DecayTutorial({
         </p>
         <h2 className="decay-tutorial-title">{step.title}</h2>
         <p className="decay-tutorial-body">{step.body}</p>
-        <p className="decay-tutorial-hint">Press Next to continue.</p>
         <div className="decay-tutorial-actions">
           <button
             type="button"
             className="decay-tutorial-btn decay-tutorial-btn-back"
-            disabled={backDisabled}
+            disabled={index <= 0}
             onClick={goBack}
           >
             Back

@@ -30,6 +30,14 @@
   }
 }
 
+/* Phase 2 handoff — Claim controls pulse with no tutorial card. */
+.decay-claim-pulse {
+  outline: 2px solid #e5321f !important;
+  outline-offset: 2px;
+  animation: decay-tutorial-pulse 1.4s ease-in-out infinite;
+  box-shadow: 0 0 0 1px rgba(229, 50, 31, 0.45);
+}
+
 .decay-tutorial-card {
   position: fixed;
   z-index: 41;
