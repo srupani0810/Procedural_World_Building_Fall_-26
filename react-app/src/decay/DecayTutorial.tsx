@@ -102,14 +102,6 @@ export function writeTutorialSeen(seen: boolean) {
 
 type Rect = { top: number; left: number; width: number; height: number }
 
-const CARD_W = 340
-const CARD_H_EST = 200
-/** Clear of .decay-left (12 + 268) + gap — card sits over the 3D view. */
-const LEFT_CLEAR = 296
-/** Clear of .decay-right Process Log (12 + 280) + gap. */
-const RIGHT_CLEAR = 308
-const PAD = 14
-
 function targetRect(tour: string | null): Rect | null {
   if (!tour) return null
   try {
@@ -123,103 +115,49 @@ function targetRect(tour: string | null): Rect | null {
   }
 }
 
-function chartTop(): number | null {
-  try {
-    const el = document.querySelector('[data-tour="stage-chart"]')
-    if (!el) return null
-    const r = el.getBoundingClientRect()
-    return r.height >= 2 ? r.top : null
-  } catch {
-    return null
-  }
-}
-
-/** Keep the card in the 3D band: right of left panels, left of Process Log, above the chart. */
-function clampOverView(left: number, top: number, avoid: Rect | null): CSSProperties {
-  const maxLeft = Math.max(LEFT_CLEAR, window.innerWidth - RIGHT_CLEAR - CARD_W)
-  let l = Math.min(maxLeft, Math.max(LEFT_CLEAR, left))
-  const ct = chartTop()
-  const maxBottom = ct != null ? ct - 40 : window.innerHeight - PAD
-  let t = Math.max(PAD, Math.min(top, maxBottom - CARD_H_EST))
-
-  // Nudge off the highlighted target if we still overlap it.
-  if (avoid) {
-    const card = { left: l, top: t, right: l + CARD_W, bottom: t + CARD_H_EST }
-    const hit = {
-      left: avoid.left,
-      top: avoid.top,
-      right: avoid.left + avoid.width,
-      bottom: avoid.top + avoid.height,
-    }
-    const overlaps =
-      card.left < hit.right + PAD &&
-      card.right > hit.left - PAD &&
-      card.top < hit.bottom + PAD &&
-      card.bottom > hit.top - PAD
-    if (overlaps) {
-      // Prefer sitting to the right of the left column / target.
-      l = Math.min(maxLeft, Math.max(LEFT_CLEAR, hit.right + PAD))
-      if (
-        l < hit.right + PAD &&
-        t < hit.bottom + PAD &&
-        t + CARD_H_EST > hit.top - PAD
-      ) {
-        t = Math.min(maxBottom - CARD_H_EST, hit.bottom + PAD)
-      }
-    }
-  }
-
-  return { left: l, top: t, bottom: 'auto', right: 'auto' }
-}
-
-/** Default: bottom center-right of the 3D view, ~40 px above the stage chart. */
-function defaultCardStyle(): CSSProperties {
-  const maxLeft = Math.max(LEFT_CLEAR, window.innerWidth - RIGHT_CLEAR - CARD_W)
-  const left = Math.min(maxLeft, Math.max(LEFT_CLEAR, window.innerWidth * 0.52))
-  const ct = chartTop()
-  const top =
-    ct != null
-      ? Math.max(PAD, ct - 40 - CARD_H_EST)
-      : Math.max(PAD, window.innerHeight - CARD_H_EST - 140)
-  return clampOverView(left, top, null)
-}
-
 function cardStyle(
   placement: TutorialStep['placement'],
   rect: Rect | null,
 ): CSSProperties {
-  // Missing / off-screen target → centered over the 3D view (not over left panels).
-  if (!rect) return defaultCardStyle()
-
-  const targetOnLeft = rect.left + rect.width < LEFT_CLEAR + 40
-
+  const pad = 14
+  const cardW = 300
+  if (!rect) {
+    return { left: pad, bottom: pad, top: 'auto', right: 'auto' }
+  }
   if (placement === 'lower-left') {
-    return defaultCardStyle()
+    return { left: pad, bottom: pad, top: 'auto', right: 'auto' }
   }
-
-  // Left-column targets (Play, Absence Clock, etc.): card to the right of that column.
-  if (targetOnLeft || placement === 'right') {
-    return clampOverView(LEFT_CLEAR, Math.max(PAD, rect.top), rect)
+  if (placement === 'right') {
+    return {
+      left: Math.min(window.innerWidth - cardW - pad, rect.left + rect.width + pad),
+      top: Math.max(pad, rect.top),
+      bottom: 'auto',
+      right: 'auto',
+    }
   }
-
   if (placement === 'left') {
-    return clampOverView(rect.left - CARD_W - PAD, Math.max(PAD, rect.top), rect)
+    return {
+      left: Math.max(pad, rect.left - cardW - pad),
+      top: Math.max(pad, rect.top),
+      bottom: 'auto',
+      right: 'auto',
+    }
   }
-
   if (placement === 'top') {
-    return clampOverView(
-      Math.max(LEFT_CLEAR, rect.left + rect.width * 0.5 - CARD_W * 0.5),
-      Math.max(PAD, rect.top - CARD_H_EST - PAD),
-      rect,
-    )
+    return {
+      left: Math.max(pad, Math.min(window.innerWidth - cardW - pad, rect.left)),
+      top: Math.max(pad, rect.top - 140),
+      bottom: 'auto',
+      right: 'auto',
+    }
   }
-
-  // bottom — still keep clear of left panels / process log / chart
-  return clampOverView(
-    Math.max(LEFT_CLEAR, rect.left + rect.width * 0.5 - CARD_W * 0.5),
-    rect.top + rect.height + PAD,
-    rect,
-  )
+  // bottom
+  return {
+    left: Math.max(pad, Math.min(window.innerWidth - cardW - pad, rect.left)),
+    top: Math.min(window.innerHeight - 160, rect.top + rect.height + pad),
+    bottom: 'auto',
+    right: 'auto',
+  }
 }
 
 type DecayTutorialProps = {
