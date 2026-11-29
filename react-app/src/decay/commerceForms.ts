@@ -102,7 +102,7 @@ export function commerceVariantFromSeed(
 /** Compact key — fewer LOD draw calls. */
 export function commerceArchetypeKey(v: CommerceVariant): string {
   return [
-    'b3',
+    'b5h',
     'com',
     v.kind,
     `f${v.floors}`,

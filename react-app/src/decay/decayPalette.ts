@@ -12,56 +12,56 @@ export type Ramp = {
 }
 
 /** Bump when Before bake hexes change so archetype caches rebuild. */
-export const PALETTE_BAKE_REV = 'b4'
+export const PALETTE_BAKE_REV = 'b5h'
 
-/** Brick (housing) — storyboard terracotta. */
+/** Brick (housing) — deep red-maroon (ref lit #8F3028 / shadow #5A1F1C). */
 export const RAMP_BRICK: Ramp = {
-  light: '#E27A3C',
-  base: '#D9622B',
-  shadow: '#A83A1A',
-  deep: '#6E1F14',
+  light: '#A84838',
+  base: '#8F3028',
+  shadow: '#5A1F1C',
+  deep: '#3E1512',
 }
 
-/** Deep brick (tenement). */
+/** Deep brick (tenement) — slightly darker maroon. */
 export const RAMP_BRICK_DEEP: Ramp = {
-  light: '#D4683A',
-  base: '#B8481F',
-  shadow: '#8A2A14',
-  deep: '#5A1A12',
+  light: '#8F3028',
+  base: '#7A2820',
+  shadow: '#4A1A18',
+  deep: '#2E100E',
 }
 
-/** Industry brick. */
+/** Industry brick / smokestacks — dark brown (lit #3A2420 / shadow #2A1A18). */
 export const RAMP_IND_BRICK: Ramp = {
-  light: '#B8613F',
-  base: '#9A4A30',
-  shadow: '#733524',
-  deep: '#4E1E1C',
+  light: '#4A3028',
+  base: '#3A2420',
+  shadow: '#2A1A18',
+  deep: '#281812',
 }
 /** @deprecated alias */
 export const RAMP_INDUSTRY_BRICK = RAMP_IND_BRICK
 
-/** Cream trim / stone / civic walls. */
+/** Cream trim / stone / civic walls (#C9A06A–#D9B98A). */
 export const RAMP_CREAM: Ramp = {
-  light: '#F8E6C8',
-  base: '#F0D5B0',
-  shadow: '#C99A6B',
-  deep: '#8F5E3E',
+  light: '#FFE8C0',
+  base: '#E8C898',
+  shadow: '#A87848',
+  deep: '#7A5530',
 }
 
-/** Slate roofs. */
+/** Roofs — deep plum-brown (#4A3028) with tan edge from cream trim. */
 export const RAMP_SLATE: Ramp = {
-  light: '#7C88A3',
-  base: '#5A6478',
-  shadow: '#3A4468',
-  deep: '#232A50',
+  light: '#6A4840',
+  base: '#4A3028',
+  shadow: '#3A2420',
+  deep: '#2A1A18',
 }
 
-/** Lavender stone (warehouse / downtown / rail). */
+/** Lavender stone (warehouse / downtown / rail) — dusty indigo. */
 export const RAMP_LAV: Ramp = {
-  light: '#C9C2E0',
-  base: '#A89BC0',
-  shadow: '#6F6296',
-  deep: '#4A3F6E',
+  light: '#9A8EC0',
+  base: '#6F6296',
+  shadow: '#4A3F7A',
+  deep: '#3A2F6E',
 }
 /** @deprecated alias */
 export const RAMP_CORRUGATED = RAMP_LAV
@@ -111,12 +111,12 @@ export const RAMP_RUST: Ramp = {
   deep: '#6B2A18',
 }
 
-/** Ground / roads — plum. */
+/** Ground / roads — lavender-white. */
 export const RAMP_PLUM: Ramp = {
-  light: '#CFC6D4',
-  base: '#B7A9C2',
-  shadow: '#8D7A9C',
-  deep: '#5A4468',
+  light: '#E4DCE8',
+  base: '#CFC6D4',
+  shadow: '#A898B0',
+  deep: '#7A6A88',
 }
 export const RAMP_GROUND = RAMP_PLUM
 
@@ -126,9 +126,11 @@ export const ROAD_DEEP = RAMP_PLUM.shadow
 export const SKY_ZENITH = '#8B90A8'
 export const SKY_HORIZON = '#D3C9D8'
 export const LIGHT_KEY = '#FFF0D8'
-export const LIGHT_HEMI_SKY = '#8B90A8'
-export const LIGHT_HEMI_GROUND = '#A88AA0'
-export const SHADOW_WARM = '#C99080'
+export const LIGHT_HEMI_SKY = '#B8B0C8'
+export const LIGHT_HEMI_GROUND = '#A898B0'
+export const LIGHT_AMBIENT = '#E8E0EC'
+export const LIGHT_FILL = '#C8B8D8'
+export const SHADOW_WARM = '#C8B8D8'
 export const FOG_COLOR = '#C8C0C8'
 
 /** Stage dust / grime (New / Settled / Abandoned / Adopted). */

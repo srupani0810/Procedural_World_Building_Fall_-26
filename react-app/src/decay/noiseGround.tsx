@@ -97,11 +97,11 @@ function buildFollowGroundGeometry(
     const wz = oz - ly
     const n = sample(wx, wz)
     positions.setZ(i, n * heightScale + 0.25)
-    // Soft lavender-grey ground #CFC6D4 — slight height variation, stays soft.
+    // Soft lavender-white ground #CFC6D4 after fog/light — bake a touch brighter.
     const t = (n + 1) * 0.5
-    colors[i * 3] = 0.78 + t * 0.04 // R
-    colors[i * 3 + 1] = 0.74 + t * 0.04 // G
-    colors[i * 3 + 2] = 0.8 + t * 0.04 // B ≈ #CFC6D4
+    colors[i * 3] = 0.9 + t * 0.04 // R
+    colors[i * 3 + 1] = 0.87 + t * 0.04 // G
+    colors[i * 3 + 2] = 0.94 + t * 0.04 // B → reads ~#CFC6D4 lit
   }
 
   positions.needsUpdate = true

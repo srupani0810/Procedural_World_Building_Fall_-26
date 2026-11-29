@@ -9,6 +9,7 @@ import {
   RAMP_BRICK_DEEP,
   RAMP_CREAM,
   RAMP_GLASS,
+  RAMP_IND_BRICK,
   RAMP_MAUVE,
   RAMP_RUST,
   RAMP_SLATE,
@@ -28,7 +29,7 @@ export const HOUSE_BEFORE = {
   stoop: RAMP_CREAM.base,
   trim: RAMP_CREAM.base,
   fence: RAMP_MAUVE.shadow,
-  chimney: RAMP_BRICK_DEEP.base,
+  chimney: RAMP_IND_BRICK.base,
   waterTank: RAMP_RUST.base,
   /** Fire escape / iron — mauve deep when New (shader ages via dust/grime). */
   iron: RAMP_MAUVE.deep,
@@ -60,7 +61,7 @@ export const HOUSE_AFTER = {
   stoop: RAMP_CREAM.shadow,
   trim: RAMP_CREAM.shadow,
   fence: RAMP_MAUVE.deep,
-  chimney: RAMP_BRICK_DEEP.deep,
+  chimney: RAMP_IND_BRICK.shadow,
   waterTank: RAMP_RUST.deep,
   iron: RAMP_RUST.base,
   walkupBodies: [

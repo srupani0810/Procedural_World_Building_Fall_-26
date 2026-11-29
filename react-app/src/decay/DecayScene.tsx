@@ -149,20 +149,19 @@ export default function DecayScene({
       <color attach="background" args={[jumpIn ? JUMP_SKY : DECAY_SKY]} />
       <DecaySky jumpIn={jumpIn} />
       <DecayFog density={view.fogDensity} jumpIn={jumpIn} />
-      {/* Bright soft key from one side → clear two-tone (lit terracotta / deep red-orange). */}
-      <hemisphereLight args={['#8B90A8', '#A88AA0', jumpIn ? 0.72 : 0.78]} />
-      <ambientLight intensity={jumpIn ? 0.42 : 0.38} color="#F0E6D8" />
+      {/* Warm key + soft lavender fill — matches ref screenshot lighting. */}
+      <hemisphereLight args={['#B8B0C8', '#A898B0', jumpIn ? 0.72 : 0.78]} />
+      <ambientLight intensity={jumpIn ? 0.42 : 0.4} color="#E8E0EC" />
       <directionalLight
         position={[8, 14, 4]}
-        intensity={jumpIn ? 1.55 : 1.65}
+        intensity={jumpIn ? 1.45 : 1.55}
         color="#FFF0D8"
         castShadow={false}
       />
-      {/* Soft warm fill only — keeps shadow faces readable, not brown mud. */}
       <directionalLight
         position={[-5, 4, -3]}
-        intensity={jumpIn ? 0.18 : 0.14}
-        color="#C99080"
+        intensity={jumpIn ? 0.28 : 0.24}
+        color="#C8B8D8"
       />
       <StreamedNoiseGround terrain={terrain} fogDensity={view.fogDensity} />
       <RoadNetwork
