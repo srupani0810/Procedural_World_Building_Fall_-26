@@ -54,9 +54,16 @@ import { DECAY_STAGE } from './params.ts'
 import { DecayWelcome } from './DecayWelcome.tsx'
 import {
   DecayTutorial,
+<<<<<<< Updated upstream
   readTutorialSeen,
   TutorialReplayChip,
 } from './DecayTutorial.tsx'
+=======
+  TutorialReplayChip,
+  type TutorialFlow,
+} from './tutorial/index.ts'
+import './tutorial/DecayTutorial.css'
+>>>>>>> Stashed changes
 import { minBuildableSpacing, regularStreetVariation } from './streetVariation.ts'
 
 type FoldProps = {
@@ -248,8 +255,20 @@ export function DecayShell({
   onClaimByRule,
   claimStats,
   tutorialOpen = false,
+<<<<<<< Updated upstream
+=======
+  tutorialEpoch = 0,
+  tutorialFlow = 'guided' as TutorialFlow,
+  tutorialPhase2Ready = false,
+  tutorialFading = false,
+>>>>>>> Stashed changes
   onTutorialOpen,
   onTutorialClose,
+  onTutorialPauseToggle,
+  onGuidedReachEnd,
+  onWatchTimeline,
+  onSkipToPhase2,
+  onSkipTutorialDirect,
   onWelcomeTitleReady,
 }: {
   screen: DecayScreen
@@ -295,8 +314,24 @@ export function DecayShell({
   onClaimByRule?: () => void
   claimStats?: ClaimStats
   tutorialOpen?: boolean
+<<<<<<< Updated upstream
+=======
+  /** Remount key so each Enter / Replay starts at step 1. */
+  tutorialEpoch?: number
+  tutorialFlow?: TutorialFlow
+  /** Guided flow: true after 48s → Phase 2 fade completes. */
+  tutorialPhase2Ready?: boolean
+  /** 1.5s fade overlay during guided Phase 2 handoff. */
+  tutorialFading?: boolean
+>>>>>>> Stashed changes
   onTutorialOpen?: () => void
   onTutorialClose?: (reason: 'skip' | 'done') => void
+  onTutorialPauseToggle?: () => void
+  onGuidedReachEnd?: () => void
+  onWatchTimeline?: () => void
+  onSkipToPhase2?: () => void
+  /** Phase 2, no tutorial cards. */
+  onSkipTutorialDirect?: () => void
   /** After title sequence (~6s) or skip — safe to idle-warm the city cache. */
   onWelcomeTitleReady?: () => void
 }) {
@@ -474,6 +509,7 @@ export function DecayShell({
 
       {screen === 'entry' ? (
         <DecayWelcome
+<<<<<<< Updated upstream
           onEnterField={() => {
             onScreen('phase1')
             if (!readTutorialSeen()) onTutorialOpen?.()
@@ -484,6 +520,11 @@ export function DecayShell({
             onTimelinePlaying(true)
           }}
           onSkipTutorial={() => onScreen('roads')}
+=======
+          onWatchTimeline={() => onWatchTimeline?.()}
+          onSkipToPhase2={() => onSkipToPhase2?.()}
+          onSkipTutorial={() => onSkipTutorialDirect?.()}
+>>>>>>> Stashed changes
           onTitleReady={onWelcomeTitleReady}
         />
       ) : null}
@@ -492,7 +533,7 @@ export function DecayShell({
         <>
           <aside className="decay-left" aria-label="Timeline">
             <Fold title="Timeline" defaultOpen>
-              <p className="decay-panel-kicker">
+              <p className="decay-panel-kicker" data-tour="phase1-label">
                 Phase 1 · Timeline intro · {timelineT.toFixed(1)}s / {INTRO_DURATION}s
               </p>
               {tutorialSeen && !tutorialOpen ? (
@@ -706,6 +747,9 @@ export function DecayShell({
         <>
           <aside className="decay-left" aria-label="Claim">
             <Fold title="Claim" defaultOpen>
+              <p className="decay-panel-kicker" data-tour="phase2-label">
+                Phase 2 · Adoption
+              </p>
               <p className="decay-hint">
                 Click an empty open lot to claim it. Starts at stage new · 1 story. Add only —
                 nothing can be cleared or restored.
@@ -758,7 +802,7 @@ export function DecayShell({
             </Fold>
           </aside>
           <div className="decay-dock">
-            <div className="decay-chart">
+            <div className="decay-chart" data-tour="stage-chart">
               <p className="decay-chart-title">Lots by stage</p>
               <StageLegend />
               <p className="decay-na" style={{ marginBottom: 0 }}>
@@ -2060,9 +2104,22 @@ export function DecayShell({
         </>
       ) : null}
 
+      {tutorialFading ? (
+        <div className="decay-tutorial-fade is-on" aria-hidden />
+      ) : null}
+
       <DecayTutorial
+<<<<<<< Updated upstream
+=======
+        key={`${tutorialEpoch}-${tutorialFlow}`}
+>>>>>>> Stashed changes
         open={tutorialOpen && screen !== 'entry'}
+        flow={tutorialFlow}
+        timelineT={timelineT}
         timelinePlaying={timelinePlaying}
+        phase2Ready={tutorialPhase2Ready}
+        onTogglePause={onTutorialPauseToggle}
+        onGuidedReachEnd={onGuidedReachEnd}
         onClose={(reason) => {
           setTutorialSeen(true)
           onTutorialClose?.(reason)

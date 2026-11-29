@@ -16,6 +16,7 @@ import DecayScene from './decay/DecayScene.tsx'
 import type { JumpDebugInfo } from './decay/DecayFirstPerson.tsx'
 import { DecayLoadingOverlay } from './decay/DecayLoadingOverlay.tsx'
 import { DecayShell } from './decay/DecayShell.tsx'
+import type { TutorialFlow } from './decay/tutorial/index.ts'
 import { clearDecayCityCache } from './decay/cityCaches.ts'
 import {
   ensureCityPrebuild,
@@ -380,10 +381,96 @@ function App() {
   /** City canvas mounts on first Enter/Watch and stays until Leave DECAY (reuse on Exit field). */
   const [decayCityLive, setDecayCityLive] = useState(false)
   const [decayTutorialOpen, setDecayTutorialOpen] = useState(false)
+<<<<<<< Updated upstream
+=======
+  /** Bumps so DecayTutorial remounts at step 1 on every Enter / Replay. */
+  const [decayTutorialEpoch, setDecayTutorialEpoch] = useState(0)
+  /** Enter queued a walkthrough — open only after the loading overlay is fully gone. */
+  const [decayTutorialQueued, setDecayTutorialQueued] = useState(false)
+  const [decayTutorialFlow, setDecayTutorialFlow] = useState<TutorialFlow>('guided')
+  const [decayTutorialPhase2Ready, setDecayTutorialPhase2Ready] = useState(false)
+  const [decayTutorialFading, setDecayTutorialFading] = useState(false)
+  /** Pending welcome action while city mounts. */
+  const decayWelcomeIntent = useRef<'guided' | 'phase2' | 'phase2Silent' | null>(null)
+>>>>>>> Stashed changes
   const [decayLoading, setDecayLoading] = useState(false)
   const [decayLoadingFade, setDecayLoadingFade] = useState(false)
   const decayEnterLock = useRef(false)
 
+<<<<<<< Updated upstream
+=======
+  const openDecayTutorial = useCallback(
+    (flow: TutorialFlow = decayTutorialFlow, opts?: { pauseGuided?: boolean }) => {
+      const pauseGuided = opts?.pauseGuided !== false
+      setDecayTutorialFlow(flow)
+      setDecayTutorialPhase2Ready(
+        flow === 'phase2Direct' || decayScreen === 'phase2',
+      )
+      setDecayTutorialOpen(false)
+      if (decayLoading || decayLoadingFade || !decayCityLive) {
+        setDecayTutorialQueued(true)
+      } else {
+        setDecayTutorialQueued(false)
+        setDecayTutorialEpoch((n) => n + 1)
+        setDecayTutorialOpen(true)
+        // Reopen mid-timeline pauses; first guided start keeps autoplay.
+        if (pauseGuided && flow === 'guided' && decayScreen === 'phase1') {
+          setDecayTimelinePlaying(false)
+        }
+      }
+    },
+    [
+      decayTutorialFlow,
+      decayLoading,
+      decayLoadingFade,
+      decayCityLive,
+      decayScreen,
+    ],
+  )
+
+  const toggleDecayTutorial = useCallback(() => {
+    if (decayTutorialOpen || decayTutorialQueued) {
+      setDecayTutorialOpen(false)
+      setDecayTutorialQueued(false)
+      return
+    }
+    openDecayTutorial(decayTutorialFlow)
+  }, [decayTutorialOpen, decayTutorialQueued, openDecayTutorial, decayTutorialFlow])
+
+  /** Apply welcome intent once the city is showing (after loading overlay). */
+  const applyWelcomeIntent = useCallback(() => {
+    const intent = decayWelcomeIntent.current
+    if (!intent) return
+    if (decayLoading || decayLoadingFade || !decayCityLive) return
+    if (intent === 'guided') {
+      setDecayTimelineT(0)
+      setDecayTimelinePlaying(true)
+      setDecayTutorialFlow('guided')
+      setDecayTutorialPhase2Ready(false)
+      setDecayTutorialFading(false)
+      setDecayTutorialEpoch((n) => n + 1)
+      setDecayTutorialOpen(true)
+      setDecayTutorialQueued(false)
+    } else if (intent === 'phase2') {
+      setDecayTimelineT(DECAY_INTRO_DURATION)
+      setDecayTimelinePlaying(false)
+      setDecayTutorialFlow('phase2Direct')
+      setDecayTutorialPhase2Ready(true)
+      setDecayTutorialFading(false)
+      setDecayTutorialEpoch((n) => n + 1)
+      setDecayTutorialOpen(true)
+      setDecayTutorialQueued(false)
+    } else {
+      setDecayTimelineT(DECAY_INTRO_DURATION)
+      setDecayTimelinePlaying(false)
+      setDecayTutorialOpen(false)
+      setDecayTutorialQueued(false)
+      setDecayTutorialFading(false)
+    }
+    decayWelcomeIntent.current = null
+  }, [decayLoading, decayLoadingFade, decayCityLive])
+
+>>>>>>> Stashed changes
   const decayPrebuildInput = useMemo<CityPrebuildInput>(
     () => ({
       terrain: decayTerrain,
@@ -452,6 +539,56 @@ function App() {
       setDecayLoadingFade(false)
     }, 420)
   }, [decayLoading])
+<<<<<<< Updated upstream
+=======
+
+  // Open queued tutorial / apply welcome intent once the field is showing.
+  useEffect(() => {
+    if (decayScreen === 'entry' || !decayCityLive) return
+    if (decayLoading || decayLoadingFade) return
+    if (decayWelcomeIntent.current) {
+      applyWelcomeIntent()
+      return
+    }
+    if (!decayTutorialQueued) return
+    setDecayTutorialEpoch((n) => n + 1)
+    setDecayTutorialOpen(true)
+    setDecayTutorialQueued(false)
+    if (decayTutorialFlow === 'guided' && decayScreen === 'phase1') {
+      setDecayTimelinePlaying(false)
+    }
+  }, [
+    decayTutorialQueued,
+    decayLoading,
+    decayLoadingFade,
+    decayScreen,
+    decayCityLive,
+    applyWelcomeIntent,
+    decayTutorialFlow,
+  ])
+
+  // ? key opens tutorial for the current flow (Shift+/); skip when typing.
+  useEffect(() => {
+    if (mode !== 'decay') return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '?' && !(e.key === '/' && e.shiftKey)) return
+      const t = e.target as HTMLElement | null
+      if (
+        t &&
+        (t.tagName === 'INPUT' ||
+          t.tagName === 'TEXTAREA' ||
+          t.tagName === 'SELECT' ||
+          t.isContentEditable)
+      ) {
+        return
+      }
+      e.preventDefault()
+      openDecayTutorial(decayTutorialFlow)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mode, openDecayTutorial, decayTutorialFlow])
+>>>>>>> Stashed changes
   const [decayViewTab, setDecayViewTab] = useState<DecayViewTab>('3d')
   const [decayLabPage, setDecayLabPage] = useState<LabPage>(() => {
     try {
@@ -877,6 +1014,15 @@ function App() {
           }}
           onLeaveApp={() => {
             setDecayTutorialOpen(false)
+<<<<<<< Updated upstream
+=======
+            setDecayTutorialQueued(false)
+            setDecayTutorialFading(false)
+            setDecayTutorialPhase2Ready(false)
+            decayWelcomeIntent.current = null
+            setDecayTimelinePlaying(false)
+            setDecayTimelineT(0)
+>>>>>>> Stashed changes
             setDecayCityLive(false)
             setDecayLoading(false)
             setDecayLoadingFade(false)
@@ -884,8 +1030,62 @@ function App() {
             handleMode('3d')
           }}
           tutorialOpen={decayTutorialOpen}
+<<<<<<< Updated upstream
           onTutorialOpen={() => setDecayTutorialOpen(true)}
           onTutorialClose={() => setDecayTutorialOpen(false)}
+=======
+          tutorialEpoch={decayTutorialEpoch}
+          tutorialFlow={decayTutorialFlow}
+          tutorialPhase2Ready={decayTutorialPhase2Ready}
+          tutorialFading={decayTutorialFading}
+          onTutorialOpen={() => openDecayTutorial(decayTutorialFlow)}
+          onTutorialToggle={toggleDecayTutorial}
+          onTutorialPauseToggle={() =>
+            setDecayTimelinePlaying((p) => !p)
+          }
+          onGuidedReachEnd={() => {
+            setDecayTimelinePlaying(false)
+            setDecayTimelineT(DECAY_INTRO_DURATION)
+            setDecayTutorialFading(true)
+            window.setTimeout(() => {
+              setDecayScreen('phase2')
+              setDecayTutorialFading(false)
+              setDecayTutorialPhase2Ready(true)
+            }, 1500)
+          }}
+          onWatchTimeline={() => {
+            decayWelcomeIntent.current = 'guided'
+            setDecayTimelineT(0)
+            setDecayTimelinePlaying(false)
+            setDecayTutorialFlow('guided')
+            setDecayTutorialPhase2Ready(false)
+            setDecayTutorialFading(false)
+            void mountDecayCity('phase1')
+          }}
+          onSkipToPhase2={() => {
+            decayWelcomeIntent.current = 'phase2'
+            setDecayTimelineT(DECAY_INTRO_DURATION)
+            setDecayTimelinePlaying(false)
+            setDecayTutorialFlow('phase2Direct')
+            setDecayTutorialPhase2Ready(true)
+            setDecayTutorialFading(false)
+            void mountDecayCity('phase2')
+          }}
+          onSkipTutorialDirect={() => {
+            decayWelcomeIntent.current = 'phase2Silent'
+            setDecayTimelineT(DECAY_INTRO_DURATION)
+            setDecayTimelinePlaying(false)
+            setDecayTutorialOpen(false)
+            setDecayTutorialQueued(false)
+            setDecayTutorialFading(false)
+            void mountDecayCity('phase2')
+          }}
+          onTutorialClose={() => {
+            setDecayTutorialOpen(false)
+            setDecayTutorialQueued(false)
+            // Skip leaves the simulation where it is (guided keeps playing if already playing).
+          }}
+>>>>>>> Stashed changes
           onWelcomeTitleReady={onDecayTitleReady}
         />
       ) : null}

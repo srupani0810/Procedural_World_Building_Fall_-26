@@ -1,6 +1,10 @@
 /**
  * Film-style DECAY title sequence — HTML/CSS overlay only.
  * No 3D work; still is a static pre-rendered street frame.
+ *
+ * Button 1: Watch the timeline · 48s (guided tutorial).
+ * Button 2: Skip to Phase 2 (emptied city + 5-card tutorial).
+ * Link: Skip tutorial, enter directly (Phase 2, no cards).
  */
 
 import { useEffect, useState } from 'react'
@@ -28,15 +32,18 @@ function usePrefersReducedMotion(): boolean {
 }
 
 type DecayWelcomeProps = {
-  onEnterField: () => void
+  /** Watch the timeline · 48s — guided flow. */
   onWatchTimeline: () => void
+  /** Skip to Phase 2 — emptied city + short tutorial. */
+  onSkipToPhase2: () => void
+  /** Phase 2 with no tutorial cards. */
   onSkipTutorial: () => void
   onTitleReady?: () => void
 }
 
 export function DecayWelcome({
-  onEnterField,
   onWatchTimeline,
+  onSkipToPhase2,
   onSkipTutorial,
   onTitleReady,
 }: DecayWelcomeProps) {
@@ -116,13 +123,36 @@ export function DecayWelcome({
         </div>
 
         <div className="decay-welcome-actions decay-welcome-beat beat-actions">
-          <button type="button" className="decay-btn decay-btn-fill" onClick={onEnterField}>
-            Enter the field
-          </button>
-          <button type="button" className="decay-btn decay-btn-ghost" onClick={onWatchTimeline}>
-            Watch the timeline · 48s
-          </button>
-          <button type="button" className="decay-welcome-skip-direct" onClick={onSkipTutorial}>
+          <div className="decay-welcome-action">
+            <button
+              type="button"
+              className="decay-btn decay-btn-fill"
+              data-tour="welcome-watch"
+              onClick={onWatchTimeline}
+            >
+              Watch the timeline · 48s
+            </button>
+            <p className="decay-welcome-hint">
+              Guided. The city grows, empties, then you take it over.
+            </p>
+          </div>
+          <div className="decay-welcome-action">
+            <button
+              type="button"
+              className="decay-btn decay-btn-ghost"
+              data-tour="welcome-phase2"
+              onClick={onSkipToPhase2}
+            >
+              Skip to Phase 2
+            </button>
+            <p className="decay-welcome-hint">The city is already empty. Start adopting.</p>
+          </div>
+          <button
+            type="button"
+            className="decay-welcome-skip-direct"
+            data-tour="welcome-skip"
+            onClick={onSkipTutorial}
+          >
             Skip tutorial, enter directly
           </button>
         </div>
