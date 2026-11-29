@@ -52,7 +52,7 @@ import type {
 } from './params.ts'
 import { DECAY_STAGE } from './params.ts'
 import { DecayWelcome } from './DecayWelcome.tsx'
-import { DecayTutorial, TutorialReplayChip } from './DecayTutorial.tsx'
+import { DecayTutorial, TutorialReplayChip } from './tutorial/index.ts'
 import { minBuildableSpacing, regularStreetVariation } from './streetVariation.ts'
 
 type FoldProps = {
@@ -245,7 +245,9 @@ export function DecayShell({
   claimStats,
   tutorialOpen = false,
   tutorialEpoch = 0,
+  tutorialAutoEnter = true,
   onTutorialOpen,
+  onTutorialToggle,
   onTutorialClose,
   onWelcomeTitleReady,
 }: {
@@ -294,7 +296,11 @@ export function DecayShell({
   tutorialOpen?: boolean
   /** Remount key so each Enter / Replay starts at step 1. */
   tutorialEpoch?: number
+  /** When false (?tutorial=0), Enter the field does not auto-open the walkthrough. */
+  tutorialAutoEnter?: boolean
   onTutorialOpen?: () => void
+  /** Top-bar TUTORIAL control — open at step 1, or close if already open. */
+  onTutorialToggle?: () => void
   onTutorialClose?: (reason: 'skip' | 'done') => void
   /** After title sequence (~6s) or skip — safe to idle-warm the city cache. */
   onWelcomeTitleReady?: () => void
@@ -365,6 +371,17 @@ export function DecayShell({
             onClick={() => onViewTab('jump')}
           >
             Jump In
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={tutorialOpen ? 'is-active' : undefined}
+            aria-selected={tutorialOpen}
+            aria-label="Tutorial"
+            title="Tutorial (?)"
+            onClick={() => onTutorialToggle?.()}
+          >
+            Tutorial ?
           </button>
           <div className="decay-lab-tab-wrap" ref={labMenuRef}>
             <button
@@ -474,7 +491,7 @@ export function DecayShell({
         <DecayWelcome
           onEnterField={() => {
             onScreen('phase1')
-            onTutorialOpen?.()
+            if (tutorialAutoEnter) onTutorialOpen?.()
           }}
           onWatchTimeline={() => {
             onScreen('phase1')

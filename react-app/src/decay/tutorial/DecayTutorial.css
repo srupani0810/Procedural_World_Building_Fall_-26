@@ -1,0 +1,161 @@
+/**
+ * DECAY tutorial card — own stylesheet so chrome restores cannot remove it.
+ * Cream #F0E4C8 / red #C42A1B. Layout clears left panels + stage chart.
+ */
+
+.decay-tutorial {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.decay-tutorial-highlight {
+  position: fixed;
+  border: 3px solid #e5321f;
+  box-shadow: 0 0 0 1px rgba(229, 50, 31, 0.45);
+  pointer-events: none;
+  animation: decay-tutorial-pulse 1.4s ease-in-out infinite;
+  z-index: 40;
+  border-radius: 2px;
+}
+
+@keyframes decay-tutorial-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.decay-tutorial-card {
+  position: fixed;
+  z-index: 41;
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - 28px);
+  padding: 14px 16px 12px;
+  border: 2px solid #c42a1b;
+  border-top-width: 4px;
+  background: #f0e4c8;
+  color: #8f1d14;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+  outline: none;
+}
+
+.decay-tutorial-card:focus {
+  outline: 2px solid #c42a1b;
+  outline-offset: 2px;
+}
+
+.decay-tutorial-count {
+  margin: 0 0 8px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: #c42a1b;
+}
+
+.decay-tutorial-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+  color: #c42a1b;
+}
+
+.decay-tutorial-body {
+  margin: 0 0 14px;
+  font-size: 12px;
+  line-height: 1.45;
+  letter-spacing: 0.02em;
+  /* #8F1D14 on #F0E4C8 ≥ 4.5:1 */
+  color: #8f1d14;
+}
+
+.decay-tutorial-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.decay-tutorial-actions .decay-tutorial-btn {
+  min-width: 72px;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+.decay-tutorial-btn-back {
+  border: 1.5px solid #c42a1b;
+  background: #f0e4c8;
+  color: #c42a1b;
+}
+
+.decay-tutorial-btn-back:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.decay-tutorial-btn-next {
+  border: 1.5px solid #c42a1b;
+  background: #c42a1b;
+  color: #f0e4c8;
+  font-weight: 700;
+}
+
+.decay-tutorial-btn-next:hover {
+  filter: brightness(1.05);
+}
+
+.decay-tutorial-skip {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: #c42a1b;
+  opacity: 1;
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.decay-tutorial-skip:hover {
+  color: #8f1d14;
+}
+
+.decay-tutorial-replay {
+  display: block;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 6px 8px;
+  border: 1px solid #c42a1b;
+  background: transparent;
+  color: #c42a1b;
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.decay-tutorial-replay:hover {
+  background: rgba(196, 42, 27, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .decay-tutorial-highlight {
+    animation: none;
+    opacity: 1;
+  }
+}

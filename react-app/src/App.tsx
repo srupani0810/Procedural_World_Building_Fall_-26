@@ -388,6 +388,38 @@ function App() {
   const [decayLoadingFade, setDecayLoadingFade] = useState(false)
   const decayEnterLock = useRef(false)
 
+  /** ?tutorial=0 suppresses auto-start on Enter; ?tutorial=1 forces it. Default: start. */
+  const tutorialUrlMode = useMemo(() => {
+    try {
+      const v = new URLSearchParams(window.location.search).get('tutorial')
+      if (v === '0') return 'off' as const
+      if (v === '1') return 'force' as const
+      return 'auto' as const
+    } catch {
+      return 'auto' as const
+    }
+  }, [])
+
+  const openDecayTutorial = useCallback(() => {
+    setDecayTutorialOpen(false)
+    if (decayLoading || decayLoadingFade || !decayCityLive) {
+      setDecayTutorialQueued(true)
+    } else {
+      setDecayTutorialQueued(false)
+      setDecayTutorialEpoch((n) => n + 1)
+      setDecayTutorialOpen(true)
+    }
+  }, [decayLoading, decayLoadingFade, decayCityLive])
+
+  const toggleDecayTutorial = useCallback(() => {
+    if (decayTutorialOpen || decayTutorialQueued) {
+      setDecayTutorialOpen(false)
+      setDecayTutorialQueued(false)
+      return
+    }
+    openDecayTutorial()
+  }, [decayTutorialOpen, decayTutorialQueued, openDecayTutorial])
+
   const decayPrebuildInput = useMemo<CityPrebuildInput>(
     () => ({
       terrain: decayTerrain,
@@ -472,6 +504,28 @@ function App() {
     decayScreen,
     decayCityLive,
   ])
+
+  // ? key opens tutorial (Shift+/); skip when typing in fields.
+  useEffect(() => {
+    if (mode !== 'decay') return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '?' && !(e.key === '/' && e.shiftKey)) return
+      const t = e.target as HTMLElement | null
+      if (
+        t &&
+        (t.tagName === 'INPUT' ||
+          t.tagName === 'TEXTAREA' ||
+          t.tagName === 'SELECT' ||
+          t.isContentEditable)
+      ) {
+        return
+      }
+      e.preventDefault()
+      openDecayTutorial()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mode, openDecayTutorial])
   const [decayViewTab, setDecayViewTab] = useState<DecayViewTab>('3d')
   const [decayLabPage, setDecayLabPage] = useState<LabPage>(() => {
     try {
@@ -906,17 +960,9 @@ function App() {
           }}
           tutorialOpen={decayTutorialOpen}
           tutorialEpoch={decayTutorialEpoch}
-          onTutorialOpen={() => {
-            // Always restart at step 1. If the city is still loading, wait for overlay fade.
-            setDecayTutorialOpen(false)
-            if (decayLoading || decayLoadingFade || !decayCityLive) {
-              setDecayTutorialQueued(true)
-            } else {
-              setDecayTutorialQueued(false)
-              setDecayTutorialEpoch((n) => n + 1)
-              setDecayTutorialOpen(true)
-            }
-          }}
+          tutorialAutoEnter={tutorialUrlMode !== 'off'}
+          onTutorialOpen={openDecayTutorial}
+          onTutorialToggle={toggleDecayTutorial}
           onTutorialClose={() => {
             setDecayTutorialOpen(false)
             setDecayTutorialQueued(false)
