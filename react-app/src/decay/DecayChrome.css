@@ -1791,3 +1791,332 @@
   color: #e10600;
   font-weight: 700;
 }
+
+/* —— Film welcome title sequence —— */
+.decay-welcome {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: auto;
+  background: #000;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.decay-welcome-letterbox {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 9vh;
+  background: #000;
+  z-index: 6;
+  pointer-events: none;
+  transform: translateY(0);
+  animation: decay-letterbox-in 0.8s ease-out both;
+}
+
+.decay-welcome-letterbox-top {
+  top: 0;
+  transform-origin: top;
+}
+
+.decay-welcome-letterbox-bot {
+  bottom: 0;
+}
+
+@keyframes decay-letterbox-in {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.decay-welcome-still {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.decay-welcome-still-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 58%;
+  transform: scale(1);
+  animation: decay-kenburns 24s ease-in-out infinite alternate;
+  display: block;
+}
+
+@keyframes decay-kenburns {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.08);
+  }
+}
+
+.decay-welcome-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, transparent 28%, rgba(0, 0, 0, 0.72) 100%),
+    linear-gradient(
+      165deg,
+      rgba(48, 28, 18, 0.35) 0%,
+      transparent 42%,
+      rgba(42, 18, 48, 0.45) 100%
+    );
+}
+
+.decay-welcome-grain {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0.07;
+  background-image: url('/welcome/grain.png');
+  background-size: 128px 128px;
+  animation: decay-grain-step 0.5s steps(4) infinite;
+  mix-blend-mode: overlay;
+}
+
+@keyframes decay-grain-step {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 64px 48px;
+  }
+}
+
+.decay-welcome-stage {
+  position: relative;
+  z-index: 5;
+  width: min(720px, calc(100% - 48px));
+  text-align: center;
+  pointer-events: auto;
+}
+
+.decay-welcome-beat {
+  opacity: 0;
+  animation-fill-mode: both;
+  animation-timing-function: ease-out;
+}
+
+.decay-welcome .beat-course {
+  animation-name: decay-welcome-fade;
+  animation-delay: 0.4s;
+  animation-duration: 0.9s;
+}
+
+.decay-welcome .beat-title {
+  animation-name: decay-welcome-fade;
+  animation-delay: 1.2s;
+  animation-duration: 1.6s;
+}
+
+.decay-welcome .beat-sub {
+  animation-name: decay-welcome-fade;
+  animation-delay: 2.8s;
+  animation-duration: 1s;
+}
+
+.decay-welcome .beat-line1 {
+  animation-name: decay-welcome-fade;
+  animation-delay: 3.8s;
+  animation-duration: 0.7s;
+  animation-fill-mode: both;
+}
+
+.decay-welcome .beat-line2 {
+  animation-name: decay-welcome-fade;
+  animation-delay: 4.4s;
+  animation-duration: 0.7s;
+  animation-fill-mode: both;
+}
+
+.decay-welcome .beat-line3 {
+  animation-name: decay-welcome-fade;
+  animation-delay: 5s;
+  animation-duration: 0.7s;
+  animation-fill-mode: both;
+}
+
+.decay-welcome .beat-actions {
+  animation-name: decay-welcome-fade;
+  animation-delay: 5.2s;
+  animation-duration: 0.8s;
+}
+
+.decay-welcome.is-skipped .decay-welcome-beat,
+.decay-welcome.is-skipped .decay-welcome-line,
+.decay-welcome.is-reduced .decay-welcome-beat,
+.decay-welcome.is-reduced .decay-welcome-line {
+  opacity: 1;
+  animation: none;
+}
+
+@keyframes decay-welcome-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.decay-welcome-course {
+  margin: 0 0 18px;
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--d-bone-dim);
+}
+
+.decay-welcome-title {
+  margin: 0;
+  font-size: clamp(48px, 9vw, 92px);
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  text-indent: 0.28em;
+  color: #fff;
+  line-height: 1;
+}
+
+.decay-welcome-subtitle {
+  margin: 18px 0 0;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  color: var(--d-bone);
+}
+
+.decay-welcome-intro {
+  margin: 28px auto 0;
+  max-width: 420px;
+}
+
+.decay-welcome-line {
+  margin: 0 0 8px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--d-bone-dim);
+  opacity: 0;
+}
+
+.decay-welcome-actions {
+  margin-top: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.decay-welcome-actions .decay-btn {
+  min-width: 260px;
+}
+
+.decay-welcome-skip-direct {
+  margin-top: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--d-bone-dim);
+  font-family: var(--d-font);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  padding: 6px;
+}
+
+.decay-welcome-skip-direct:hover {
+  color: var(--d-bone);
+}
+
+.decay-welcome-skip-intro {
+  position: absolute;
+  right: 0;
+  top: -36px;
+  border: 0;
+  background: transparent;
+  color: #7a7468;
+  font-family: var(--d-font);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  padding: 6px 0;
+}
+
+.decay-welcome-skip-intro:hover {
+  color: var(--d-bone);
+}
+
+.decay-welcome-foot {
+  position: absolute;
+  left: 50%;
+  bottom: calc(9vh + 14px);
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.decay-welcome-phase {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #7a7468;
+}
+
+.decay-welcome.is-reduced .decay-welcome-still-img,
+.decay-welcome.is-reduced .decay-welcome-grain,
+.decay-welcome.is-reduced .decay-welcome-letterbox {
+  animation: none;
+}
+
+.decay-welcome.is-reduced .decay-welcome-still-img {
+  transform: scale(1);
+}
+
+.decay-welcome.is-reduced .decay-welcome-grain {
+  opacity: 0.04;
+}
+
+.decay-welcome.is-reduced .decay-welcome-letterbox {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .decay-welcome-still-img,
+  .decay-welcome-grain,
+  .decay-welcome-letterbox,
+  .decay-welcome-beat,
+  .decay-welcome-line {
+    animation: none !important;
+  }
+
+  .decay-welcome-beat,
+  .decay-welcome-line {
+    opacity: 1 !important;
+  }
+
+  .decay-welcome-still-img {
+    transform: none !important;
+  }
+
+  .decay-welcome-grain {
+    opacity: 0.04;
+  }
+}

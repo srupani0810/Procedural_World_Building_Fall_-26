@@ -51,6 +51,7 @@ import type {
   RoadNetworkParams,
 } from './params.ts'
 import { DECAY_STAGE } from './params.ts'
+import { DecayWelcome } from './DecayWelcome.tsx'
 import { minBuildableSpacing, regularStreetVariation } from './streetVariation.ts'
 
 type FoldProps = {
@@ -176,48 +177,6 @@ function StageTimeChart({
           <line x1={playX} x2={playX} y1={0} y2={h} stroke="#e10600" strokeWidth={1} />
         </svg>
       )}
-    </div>
-  )
-}
-
-/** Decorative storyboard preview — not live settlement data. */
-function EntryLotPreview() {
-  // Pattern keys: n new, s settled, a abandoned, r reclaimed, . empty, i inhabited settled
-  const rows = [
-    '....nnss..',
-    '..nnsssai.',
-    '.nsssiiarr',
-    'nssiiiaarr',
-    'ssiiaaarrr',
-    'siiaaarrrr',
-    '.iaaarrr..',
-    '..aarrr...',
-  ]
-  return (
-    <div className="decay-entry-preview" aria-hidden>
-      <div className="decay-entry-preview-grid">
-        {rows.map((row, y) =>
-          row.split('').map((cell, x) => {
-            if (cell === '.') {
-              return <span key={`${x}-${y}`} className="decay-lot is-void" />
-            }
-            const stage =
-              cell === 'n'
-                ? 'new'
-                : cell === 's' || cell === 'i'
-                  ? 'settled'
-                  : cell === 'a'
-                    ? 'abandoned'
-                    : 'reclaimed'
-            return (
-              <span key={`${x}-${y}`} className={`decay-lot is-${stage}`}>
-                {cell === 'i' ? <i className="decay-lot-dot" /> : null}
-              </span>
-            )
-          }),
-        )}
-      </div>
-      <div className="decay-entry-preview-fade" />
     </div>
   )
 }
@@ -510,65 +469,11 @@ export function DecayShell({
       ) : null}
 
       {screen === 'entry' ? (
-        <div className="decay-entry">
-          <div className="decay-entry-layout">
-            <div className="decay-entry-copy">
-              <h1 className="decay-wordmark">Decay</h1>
-              <p className="decay-tagline">What stays standing after the upkeep stops.</p>
-              <p className="decay-lede">
-                A settlement grown by rules, then left to the absence of care. Watch it empty
-                unevenly, then add new lots into what remains.
-              </p>
-              <ol className="decay-rules-num">
-                <li>
-                  <span className="decay-rules-num-idx">01</span>
-                  <div>
-                    <strong>Absence, not disaster</strong>
-                    <span>Nothing explodes. Upkeep stops, one lot at a time.</span>
-                  </div>
-                </li>
-                <li>
-                  <span className="decay-rules-num-idx">02</span>
-                  <div>
-                    <strong>Never fully discarded</strong>
-                    <span>
-                      Shells stay legible. Late stages stain, open and mark them. They are never
-                      erased.
-                    </span>
-                  </div>
-                </li>
-                <li>
-                  <span className="decay-rules-num-idx">03</span>
-                  <div>
-                    <strong>You only add</strong>
-                    <span>Claim empty lots and stack them. You cannot clear or restore anything.</span>
-                  </div>
-                </li>
-              </ol>
-              <div className="decay-entry-actions">
-                <button
-                  type="button"
-                  className="decay-btn decay-btn-fill"
-                  onClick={() => onScreen('roads')}
-                >
-                  Enter the Field
-                </button>
-                <button type="button" className="decay-btn decay-btn-ghost" onClick={() => onScreen('phase1')}>
-                  Watch the Timeline · 48s
-                </button>
-              </div>
-            </div>
-            <EntryLotPreview />
-          </div>
-          <div className="decay-entry-foot">
-            <StageLegend title="Lot stages" />
-            <PhaseRail active="entry" />
-          </div>
-          <p className="decay-entry-note">
-            Preview lots are storyboard illustration only — settlement stages are not on this tab
-            yet.
-          </p>
-        </div>
+        <DecayWelcome
+          onEnterField={() => onScreen('roads')}
+          onWatchTimeline={() => onScreen('phase1')}
+          onSkipTutorial={() => onScreen('roads')}
+        />
       ) : null}
 
       {screen === 'phase1' && viewTab !== 'lab' ? (
