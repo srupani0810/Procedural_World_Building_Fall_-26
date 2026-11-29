@@ -92,7 +92,7 @@ export function partFlatRoofCornice(
 ): BufferGeometry[] {
   const y = stories
   const ph = Math.max(0.06, parapetHeight)
-  const deck = partBox(1.02, 0.06, 1.02, HOUSE_BEFORE.concrete, 0, y + 0.03, 0)
+  const deck = partBox(1.02, 0.06, 1.02, HOUSE_BEFORE.roof, 0, y + 0.03, 0)
   const cornice = partBox(1.12, 0.08, 1.12, corniceHex, 0, y + 0.1, 0)
   const parapetN = partBox(1.08, ph, 0.06, parapetHex, 0, y + 0.1 + ph * 0.5, -0.51)
   const parapetS = partBox(1.08, ph, 0.06, parapetHex, 0, y + 0.1 + ph * 0.5, 0.51)
@@ -263,6 +263,39 @@ export function partMechBox(stories: number, seed: number): BufferGeometry {
 /** Mid-LOD strip window — single glass band, no frame/sill. */
 export function partStripWindow(y: number, w = 0.88, h = 0.12): BufferGeometry {
   return partBox(w, h, 0.04, HOUSE_BEFORE.glassDay, 0, y, -0.51)
+}
+
+/** Far LOD two-tone shell: wall mass + slate roof cap (top face reads slate from orbit). */
+export function partFarTwoTone(
+  stories: number,
+  wallHex: string,
+  roofHex: string = HOUSE_BEFORE.roof,
+): BufferGeometry[] {
+  return [
+    partWallMass(stories, wallHex),
+    partBox(1.04, 0.08, 1.04, roofHex, 0, stories + 0.04, 0),
+  ]
+}
+
+/** Mid LOD: wall + cream base/belt/cornice + lilac strips + slate roof. */
+export function partMidFacade(
+  stories: number,
+  wallHex: string,
+  opts?: { flatRoof?: boolean },
+): BufferGeometry[] {
+  const parts: BufferGeometry[] = [
+    partWallMass(stories, wallHex),
+    partBaseBand(HOUSE_BEFORE.stone),
+    /** Cream band between ground and first floor. */
+    partStoneBandAt(1.05, HOUSE_BEFORE.cornice),
+  ]
+  if (opts?.flatRoof !== false) {
+    parts.push(...partFlatRoofCornice(stories))
+  } else {
+    parts.push(...partPitchedGable(stories))
+  }
+  for (let s = 1; s <= stories; s++) parts.push(partStripWindow(s - 0.4))
+  return parts
 }
 
 /** Stoop with N steps toward street (−Z). Default 3 matches city collision. */

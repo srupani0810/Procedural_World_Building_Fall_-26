@@ -16,6 +16,7 @@ import {
 import { storiesFromFormFields } from './formHeight.ts'
 import { INDUSTRY_BEFORE } from './industryPalette.ts'
 import {
+  indBoxTrimBelt,
   indEndWindows,
   indLoadingDocks,
   indLoadingYard,
@@ -306,7 +307,7 @@ export function industryVariantFromSeed(
 
 export function industryArchetypeKey(v: IndustryVariant): string {
   // g4: rail = real brick shed + roof tank (not ballast-gray invisible mass).
-  return `b2|ind|${v.kind}|b${v.bodyToneIndex}|st${v.stacks}|h${v.stories}|g4`
+  return `b4|ind|${v.kind}|b${v.bodyToneIndex}|st${v.stacks}|h${v.stories}|g4`
 }
 
 export function buildIndustryGeometry(v: IndustryVariant): BufferGeometry {
@@ -316,9 +317,8 @@ export function buildIndustryGeometry(v: IndustryVariant): BufferGeometry {
   const stories = v.stories
 
   if (v.kind === 'rail') {
-    // Brick equipment shell owns the roof tank. Force brick (table wall is
-    // ballast gray and read as empty lot). No pad/track ground props.
-    const shedBody = INDUSTRY_BEFORE.brick
+    // Lavender shed (storyboard rail yard) + roof tank. No pad/track ground props.
+    const shedBody = body
     parts.push(...indRailShed(stories, shedBody))
     if (t.entrance.waterTank) parts.push(...indWaterTower(stories))
     return mergeIndParts(parts)
@@ -335,6 +335,7 @@ export function buildIndustryGeometry(v: IndustryVariant): BufferGeometry {
   if (v.kind === 'heavy') {
     parts.push(indWallMass(stories, body))
     if (t.roof.kind === 'shed') parts.push(indShedRoof(stories))
+    parts.push(indBoxTrimBelt(stories))
     const stackXs = v.stacks === 3 ? [-0.35, 0, 0.35] : [-0.28, 0.28]
     for (const x of stackXs) parts.push(indStack(stories, x, 0.3, 3.2))
     parts.push(...indPipes(stories))
@@ -345,6 +346,7 @@ export function buildIndustryGeometry(v: IndustryVariant): BufferGeometry {
   // factory
   parts.push(indWallMass(stories, body))
   if (t.roof.kind === 'sawtooth') parts.push(...indSawtoothRoof(stories, 4))
+  parts.push(indBoxTrimBelt(stories))
   if (t.entrance.chimneyCount > 0) parts.push(indStack(stories, 0.4, 0.22, 3.4))
   parts.push(...indLoadingYard())
   return mergeIndParts(parts)

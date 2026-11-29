@@ -288,6 +288,7 @@ function RowArchetypeMesh({
       lands[i] = landIdx(inst.landUse)
       seeds[i] = ((inst.plotId * 2654435761) >>> 0) / 4294967295
       lit[i] = reclaimLitOf?.(inst.plotId) ?? 0
+      matIds[i] = 0 // row → brick family
     }
     const g = m.geometry
     g.setAttribute('aWear', new InstancedBufferAttribute(wears, 1))
@@ -364,6 +365,7 @@ function WalkupLodMesh({
       reclaimLitOf={reclaimLitOf}
       claimBandsOf={claimBandsOf}
       wearRevision={wearRevision}
+      wallForm="walkup"
     />
   )
 }
@@ -408,6 +410,7 @@ function TenementLodMesh({
       reclaimLitOf={reclaimLitOf}
       claimBandsOf={claimBandsOf}
       wearRevision={wearRevision}
+      wallForm="tenement"
     />
   )
 }

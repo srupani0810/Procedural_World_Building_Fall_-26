@@ -12,8 +12,10 @@ import { storiesFromField, storiesFromFormFields } from './formHeight.ts'
 import type { BuildingFormId } from './buildingTypeTable.ts'
 import {
   COM_FLUSH,
+  COM_MIN,
   comAwning,
   comBaseBand,
+  comBox,
   comCornerEntrance45,
   comCorniceRoof,
   comShopfrontPanes,
@@ -100,7 +102,7 @@ export function commerceVariantFromSeed(
 /** Compact key — fewer LOD draw calls. */
 export function commerceArchetypeKey(v: CommerceVariant): string {
   return [
-    'b2',
+    'b3',
     'com',
     v.kind,
     `f${v.floors}`,
@@ -196,7 +198,7 @@ function columnXs(n: number): number[] {
 
 function buildMainBlock(v: CommerceVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
-  const t = getBuildingType('mainBlock')
+  const t = getBuildingType(formIdForKind(v.kind))
   const brick = t.colors.wallTones[v.brickToneIndex] ?? t.colors.wall
   const awning =
     t.colors.awningTones[v.awningToneIndex] ?? t.colors.awningTones[0] ?? brick
@@ -234,34 +236,40 @@ function buildMainBlock(v: CommerceVariant): BufferGeometry {
   return mergeComParts(parts)
 }
 
-/** Mid LOD for tall main blocks — strip upper windows + cornice. */
+/** Mid LOD — wall + cream/brick belt + lilac strips + slate roof. */
 function buildMainBlockMid(v: CommerceVariant): BufferGeometry {
-  const t = getBuildingType('mainBlock')
+  const t = getBuildingType(formIdForKind(v.kind))
   const brick = t.colors.wallTones[v.brickToneIndex] ?? t.colors.wall
+  const trim = t.colors.trim
   const groundTop = 1.3
   const top = v.heightH
   const parts: BufferGeometry[] = [
     comWallMass(0, top, brick),
     comBaseBand(COMMERCE_BEFORE.base),
-    comStoneBand(groundTop + 0.04),
+    comBox(1.05, Math.max(COM_MIN, 0.08), 1.05, trim, 0, groundTop + 0.04, 0),
   ]
   const upperFloors = Math.max(0, v.floors - 1)
   for (let f = 0; f < upperFloors; f++) {
     const y = groundTop + 0.55 + f * 1.0
     parts.push(
-      // strip window band (reuse upper window glass box scaled wide via one center)
-      ...comUpperWindow(0, y),
+      comBox(0.9, 0.14, COM_MIN, COMMERCE_BEFORE.glass, 0, y, -0.51 - COM_FLUSH),
     )
   }
   if (t.roof.kind === 'flatCornice') parts.push(...comCorniceRoof(top))
+  else parts.push(comBox(1.04, COM_MIN, 1.04, COMMERCE_BEFORE.roof, 0, top + COM_MIN * 0.5, 0))
   return mergeComParts(parts)
 }
 
 function buildMainBlockFar(v: CommerceVariant): BufferGeometry {
+  const formId = formIdForKind(v.kind)
   const brick =
-    getBuildingType('mainBlock').colors.wallTones[v.brickToneIndex] ??
-    COMMERCE_BEFORE.bricks[0]!
-  return mergeComParts([comWallMass(0, v.heightH, brick)])
+    getBuildingType(formId).colors.wallTones[v.brickToneIndex] ??
+    getBuildingType(formId).colors.wall
+  const top = v.heightH
+  return mergeComParts([
+    comWallMass(0, top, brick),
+    comBox(1.04, COM_MIN, 1.04, COMMERCE_BEFORE.roof, 0, top + COM_MIN * 0.5, 0),
+  ])
 }
 
 export function buildCommerceGeometry(v: CommerceVariant): BufferGeometry {
@@ -296,9 +304,24 @@ export function commerceGeometryCached(
     const cache = band === 'mid' ? midCache : farCache
     let simple = cache.get(key)
     if (!simple) {
-      const brick = getBuildingType('cornerShop').colors.wallTones[v.brickToneIndex] ??
-        COMMERCE_BEFORE.bricks[0]!
-      simple = mergeComParts([comWallMass(0, v.heightH, brick)])
+      const t = getBuildingType('cornerShop')
+      const wall = t.colors.wallTones[v.brickToneIndex] ?? t.colors.wall
+      const trim = t.colors.trim
+      const top = v.heightH
+      if (band === 'mid') {
+        simple = mergeComParts([
+          comWallMass(0, top, wall),
+          comBaseBand(COMMERCE_BEFORE.base),
+          comBox(1.05, Math.max(COM_MIN, 0.08), 1.05, trim, 0, Math.min(1.1, top * 0.55), 0),
+          comBox(0.88, 0.14, COM_MIN, COMMERCE_BEFORE.glass, 0, Math.min(0.85, top * 0.45), -0.51 - COM_FLUSH),
+          ...comCorniceRoof(top),
+        ])
+      } else {
+        simple = mergeComParts([
+          comWallMass(0, top, wall),
+          comBox(1.04, COM_MIN, 1.04, COMMERCE_BEFORE.roof, 0, top + COM_MIN * 0.5, 0),
+        ])
+      }
       cache.set(key, simple)
     }
     return simple

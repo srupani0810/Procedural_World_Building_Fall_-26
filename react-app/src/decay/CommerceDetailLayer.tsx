@@ -298,6 +298,7 @@ function CommerceLodMesh({
       reclaimLitOf={reclaimLitOf}
       claimBandsOf={claimBandsOf}
       wearRevision={wearRevision}
+      wallForm={places[0]?.variant.kind ?? 'mainBlock'}
     />
   )
 }
@@ -342,6 +343,7 @@ function OfficeTowerLodMesh({
       reclaimLitOf={reclaimLitOf}
       claimBandsOf={claimBandsOf}
       wearRevision={wearRevision}
+      wallForm="officeTower"
     />
   )
 }

@@ -51,9 +51,9 @@ import {
 import {
   createBuildingWearMaterial,
   createLabBuildingWearMaterial,
-  resolveMatId,
   seedFromPlot,
   syncWearUniforms,
+  wallFamilyIdForBuilding,
 } from './buildingWearMaterial.ts'
 import { LifeLayer } from './LifeLayer.tsx'
 import {
@@ -728,14 +728,7 @@ export function BuildingLayer({
       const b = boxInstances[i]!
       const h = Math.max(0.2, b.stories * b.storyHeight)
       const fail = exposedFailSide(b.x, b.z, b.yaw)
-      matIds[i] = resolveMatId(
-        materiality,
-        Math.max(1, b.stories),
-        buildings.maxStories,
-        b.x,
-        b.z,
-        halfExtent,
-      )
+      matIds[i] = wallFamilyIdForBuilding(shellFormOf(b))
       fails[i] = fail
       seeds[i] = seedFromPlot(b.plotId)
       lands[i] = b.landUse != null ? landUseIndex(b.landUse) : 2

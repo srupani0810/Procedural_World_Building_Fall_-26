@@ -32,13 +32,11 @@ import {
 export type RowRoof = 'gable' | 'flat'
 export type RowWindowLayout = WindowLayoutId
 
-/** Before palette brick / body tones (red-brown, tan, cream). */
+/** Before palette brick family only (storyboard housing). */
 export const ROW_BRICK_TONES: readonly string[] = [
   HOUSE_BEFORE.brick,
   HOUSE_BEFORE.walkupBodies[0]!,
   HOUSE_BEFORE.walkupBodies[1]!,
-  HOUSE_BEFORE.walkupBodies[3]!,
-  HOUSE_BEFORE.plaster,
   HOUSE_BEFORE.walkupBodies[2]!,
 ]
 
@@ -137,7 +135,7 @@ export function rowVariantFromSeed(
 export function rowArchetypeKey(v: RowVariant, params?: BuildingTypeParams): string {
   const t = typeOr(params)
   return [
-    'b2',
+    'b3',
     'row',
     `s${v.stories}`,
     v.roof,

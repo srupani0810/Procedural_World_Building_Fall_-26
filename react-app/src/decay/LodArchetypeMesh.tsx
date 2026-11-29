@@ -14,6 +14,7 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three'
+import { wallFamilyIdForBuilding } from './buildingWearMaterial.ts'
 import {
   assignCellBands,
   cellBandsChanged,
@@ -23,6 +24,7 @@ import {
 } from './detailLod.ts'
 
 type PlaceLike = {
+  form?: string | null
   inst: {
     plotId: number
     x: number
@@ -62,6 +64,7 @@ export function LodArchetypeMeshes({
   reclaimLitOf,
   claimBandsOf,
   wearRevision = 0,
+  wallForm,
 }: {
   places: PlaceLike[]
   detailLevel: DetailLevel
@@ -78,6 +81,8 @@ export function LodArchetypeMeshes({
   claimBandsOf?: (plotId: number) => { g: number; m: number; t: number }
   /** Bumps when timeline wear changes — attrs only. */
   wearRevision?: number
+  /** Storyboard wall family for aMatId (kits keep vertex colors; boxes use this). */
+  wallForm?: string
 }) {
   const nearRef = useRef<InstancedMesh>(null)
   const midRef = useRef<InstancedMesh>(null)
@@ -134,7 +139,7 @@ export function LodArchetypeMeshes({
       lands[i] = landIdx(p.inst.landUse)
       seeds[i] = ((pid * 2654435761) >>> 0) / 4294967295
       fails[i] = 0
-      matIds[i] = 0
+      matIds[i] = wallFamilyIdForBuilding(places[indices[i]!]!.form ?? wallForm)
       lit[i] = isC ? 1 : reclaimLitOf?.(pid) ?? 0
       const o = i * 3
       claimBands[o] = bands.g

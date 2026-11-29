@@ -5,6 +5,7 @@
 
 import { BufferGeometry } from 'three'
 import { getBuildingType } from './buildingTypeTable.ts'
+import { COMMERCE_BEFORE } from './commercePalette.ts'
 import {
   mergeComParts,
   comBox,
@@ -35,7 +36,7 @@ export function officeTowerVariantFromSeed(
 }
 
 export function officeTowerArchetypeKey(v: OfficeTowerVariant): string {
-  return `b2|tower|s${v.stories}|b${v.bodyToneIndex % 3}|p${v.pierCount}`
+  return `b4|tower|s${v.stories}|b${v.bodyToneIndex % 3}|p${v.pierCount}`
 }
 
 function bodyHex(v: OfficeTowerVariant): string {
@@ -87,34 +88,45 @@ export function buildOfficeTowerNearGeometry(v: OfficeTowerVariant): BufferGeome
   parts.push(comBox(0.58, crownH * 0.55, 0.58, body, 0, set2 + crownH * 0.28, 0))
   parts.push(comBox(0.42, crownH * 0.4, 0.42, roof, 0, set2 + crownH * 0.72, 0))
   parts.push(comBox(0.28, 0.35, 0.28, trim, 0, H + 0.2, 0))
+  // Lilac glass strips on shaft (storyboard glass role).
+  for (let y = baseH + 0.5; y < set1 - 0.3; y += 0.9) {
+    parts.push(comBox(0.72, 0.12, 0.03, COMMERCE_BEFORE.glass, 0, y, -0.45))
+  }
 
   return mergeComParts(parts)
 }
 
-/** Mid: massing silhouette without pier detail. */
+/** Mid: wall mass + cream belts + lilac strips + slate roof. */
 export function buildOfficeTowerMidGeometry(v: OfficeTowerVariant): BufferGeometry {
+  const t = getBuildingType('officeTower')
   const body = bodyHex(v)
-  const trim = getBuildingType('officeTower').colors.trim
+  const trim = t.colors.trim
+  const roof = t.colors.roof
   const H = v.stories
   const parts: BufferGeometry[] = []
   const baseH = Math.min(1.8, H * 0.22)
   parts.push(comBox(1.0, baseH, 1.0, body, 0, baseH * 0.5, 0))
+  parts.push(comBox(1.04, 0.08, 1.04, trim, 0, baseH + 0.04, 0))
   const set1 = H * 0.6
   parts.push(comBox(0.88, set1 - baseH, 0.88, body, 0, (baseH + set1) * 0.5, 0))
+  parts.push(comBox(0.8, 0.12, 0.03, COMMERCE_BEFORE.glass, 0, baseH + (set1 - baseH) * 0.45, -0.45))
   const set2 = H * 0.8
   parts.push(comBox(0.72, set2 - set1, 0.72, body, 0, (set1 + set2) * 0.5, 0))
+  parts.push(comBox(0.74, 0.08, 0.74, trim, 0, set2 + 0.04, 0))
   parts.push(comBox(0.5, H - set2, 0.5, body, 0, (set2 + H) * 0.5, 0))
-  parts.push(comBox(0.3, 0.25, 0.3, trim, 0, H + 0.12, 0))
+  parts.push(comBox(0.58, 0.1, 0.58, roof, 0, H + 0.05, 0))
   return mergeComParts(parts)
 }
 
-/** Far: single tapering stack. */
+/** Far: two-tone — lav sides + slate top. */
 export function buildOfficeTowerFarGeometry(v: OfficeTowerVariant): BufferGeometry {
   const body = bodyHex(v)
+  const roof = getBuildingType('officeTower').colors.roof
   const H = v.stories
   return mergeComParts([
     comBox(0.95, H * 0.22, 0.95, body, 0, H * 0.11, 0),
     comBox(0.75, H * 0.78, 0.75, body, 0, H * 0.61, 0),
+    comBox(0.8, 0.1, 0.8, roof, 0, H + 0.05, 0),
   ])
 }
 

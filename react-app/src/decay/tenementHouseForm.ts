@@ -15,15 +15,16 @@ import {
   partCornerChamfer,
   partDoorWithTransom,
   partEntranceCanopy,
+  partFarTwoTone,
   partFireEscape,
   partFlatRoofCornice,
   partFloorBands,
   partMechBox,
+  partMidFacade,
   partSideLightNotch,
   partSideWindow,
   partStoop,
   partStoneBandAt,
-  partStripWindow,
   partWallMass,
   partWaterTank,
   partWindow,
@@ -110,7 +111,7 @@ export function tenementVariantFromSeed(
 /** Key includes tank / FE so props stay tied to the variant that owns them. */
 export function tenementArchetypeKey(v: TenementVariant): string {
   return [
-    'b2',
+    'b3',
     'tenement',
     `s${v.stories}`,
     `b${v.bodyToneIndex % 3}`,
@@ -239,27 +240,19 @@ export function buildTenementHouseGeometry(v: TenementVariant): BufferGeometry {
   return mergeParts(parts)
 }
 
-/** Mid LOD — strip windows + cornice silhouette (no fire escape / micro parts). */
+/** Mid LOD — strip windows + cream bands + cornice (no fire escape / micro parts). */
 export function buildTenementMidGeometry(v: TenementVariant): BufferGeometry {
   const t = getBuildingType('tenement')
   const body = t.colors.wallTones[v.bodyToneIndex] ?? t.colors.wall
-  const parts: BufferGeometry[] = [
-    partWallMass(v.stories, body),
-    partBaseBand(HOUSE_BEFORE.stone),
-    ...partFlatRoofCornice(v.stories, t.roof.parapetHeight || 0.16),
-  ]
-  for (let s = 1; s <= v.stories; s++) {
-    parts.push(partStripWindow(s - 0.4))
-  }
-  return mergeParts(parts)
+  return mergeParts(partMidFacade(v.stories, body, { flatRoof: true }))
 }
 
-/** Far LOD — plain wall mass (matches box layer look). */
+/** Far LOD — wall + slate roof cap. */
 export function buildTenementFarGeometry(v: TenementVariant): BufferGeometry {
   const body =
     getBuildingType('tenement').colors.wallTones[v.bodyToneIndex] ??
-    HOUSE_BEFORE.brick
-  return mergeParts([partWallMass(v.stories, body)])
+    HOUSE_BEFORE.brickDeep
+  return mergeParts(partFarTwoTone(v.stories, body, HOUSE_BEFORE.roof))
 }
 
 const nearCache = new Map<string, BufferGeometry>()

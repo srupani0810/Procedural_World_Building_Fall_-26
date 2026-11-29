@@ -197,13 +197,11 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     },
     colors: {
       wall: HOUSE_BEFORE.brick,
-      /** Before brick tones — red-brown / tan / cream; city + Lab pick by block position. */
+      /** Housing brick family only (storyboard). */
       wallTones: [
         HOUSE_BEFORE.brick,
         HOUSE_BEFORE.walkupBodies[0]!,
         HOUSE_BEFORE.walkupBodies[1]!,
-        HOUSE_BEFORE.walkupBodies[3]!,
-        HOUSE_BEFORE.plaster,
         HOUSE_BEFORE.walkupBodies[2]!,
       ],
       trim: HOUSE_BEFORE.trim,
@@ -319,8 +317,8 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
       wall: HOUSE_BEFORE.brickDeep,
       wallTones: [
         HOUSE_BEFORE.brickDeep,
-        HOUSE_BEFORE.walkupBodies[2]!,
         HOUSE_BEFORE.walkupBodies[3]!,
+        HOUSE_BEFORE.chimney,
         HOUSE_BEFORE.brickDeep,
       ],
       trim: HOUSE_BEFORE.trim,
@@ -377,8 +375,8 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
       waterTank: false,
     },
     colors: {
-      wall: COMMERCE_BEFORE.bricks[0]!,
-      wallTones: COMMERCE_BEFORE.bricks,
+      wall: COMMERCE_BEFORE.cream,
+      wallTones: [COMMERCE_BEFORE.cream, COMMERCE_BEFORE.stone],
       trim: COMMERCE_BEFORE.trim,
       roof: COMMERCE_BEFORE.roof,
       doorTones: COMMERCE_BEFORE.awnings,
@@ -386,7 +384,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     },
     variation: {
       rule: 'blockPositionAndRim',
-      note: 'plotId + rim → brick / awning tone; floors from Height field',
+      note: 'plotId + rim → cream wall / awning tone; floors from Height field',
     },
   },
 
@@ -433,8 +431,8 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
       waterTank: false,
     },
     colors: {
-      wall: COMMERCE_BEFORE.bricks[0]!,
-      wallTones: COMMERCE_BEFORE.bricks,
+      wall: COMMERCE_BEFORE.cream,
+      wallTones: [COMMERCE_BEFORE.cream, COMMERCE_BEFORE.stone],
       trim: COMMERCE_BEFORE.trim,
       roof: COMMERCE_BEFORE.roof,
       doorTones: COMMERCE_BEFORE.awnings,
@@ -442,7 +440,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     },
     variation: {
       rule: 'blockPositionAndRim',
-      note: 'plotId + rim → brick / awning; upper window grid columns fixed',
+      note: 'plotId + rim → cream wall / awning; upper window grid columns fixed',
     },
   },
 
@@ -591,8 +589,8 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
       waterTank: false,
     },
     colors: {
-      wall: INDUSTRY_BEFORE.bodies[0]!,
-      wallTones: INDUSTRY_BEFORE.bodies,
+      wall: INDUSTRY_BEFORE.brick,
+      wallTones: [INDUSTRY_BEFORE.brick, INDUSTRY_BEFORE.brickLight],
       trim: INDUSTRY_BEFORE.trim,
       roof: INDUSTRY_BEFORE.roof,
       doorTones: [],
@@ -600,7 +598,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     },
     variation: {
       rule: 'blockPosition',
-      note: 'plotId → body tone; stack / yard from recipe',
+      note: 'plotId → indBrick tone; stack / yard from recipe',
     },
   },
 
@@ -647,8 +645,8 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
       waterTank: false,
     },
     colors: {
-      wall: INDUSTRY_BEFORE.bodies[0]!,
-      wallTones: INDUSTRY_BEFORE.bodies,
+      wall: INDUSTRY_BEFORE.concreteDark,
+      wallTones: [INDUSTRY_BEFORE.concreteDark, INDUSTRY_BEFORE.concrete],
       trim: INDUSTRY_BEFORE.trim,
       roof: INDUSTRY_BEFORE.roof,
       doorTones: [],
@@ -656,7 +654,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     },
     variation: {
       rule: 'blockPosition',
-      note: 'plotId → body tone; end windows from recipe',
+      note: 'plotId → lav wall tone; end windows from recipe',
     },
   },
 
@@ -692,8 +690,8 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
       waterTank: true,
     },
     colors: {
-      wall: INDUSTRY_BEFORE.bodies[0]!,
-      wallTones: INDUSTRY_BEFORE.bodies,
+      wall: INDUSTRY_BEFORE.brick,
+      wallTones: [INDUSTRY_BEFORE.brick, INDUSTRY_BEFORE.brickLight],
       trim: INDUSTRY_BEFORE.trim,
       roof: INDUSTRY_BEFORE.roof,
       doorTones: [],
@@ -701,7 +699,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     },
     variation: {
       rule: 'blockPosition',
-      note: 'plotId → body tone + stack count (2|3)',
+      note: 'plotId → indBrick tone + stack count (2|3)',
     },
   },
 
@@ -732,16 +730,16 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
       waterTank: true,
     },
     colors: {
-      wall: INDUSTRY_BEFORE.brick,
-      wallTones: [INDUSTRY_BEFORE.brick, INDUSTRY_BEFORE.brickLight, INDUSTRY_BEFORE.concreteDark],
-      trim: INDUSTRY_BEFORE.metalDark,
+      wall: INDUSTRY_BEFORE.concreteDark,
+      wallTones: [INDUSTRY_BEFORE.concreteDark, INDUSTRY_BEFORE.concrete, INDUSTRY_BEFORE.metal],
+      trim: INDUSTRY_BEFORE.trim,
       roof: INDUSTRY_BEFORE.roof,
       doorTones: [],
       awningTones: [],
     },
     variation: {
       rule: 'none',
-      note: 'yard land-use → rail pad; no block variants',
+      note: 'yard land-use → lav rail shed; no block variants',
     },
   },
 

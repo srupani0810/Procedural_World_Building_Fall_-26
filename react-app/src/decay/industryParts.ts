@@ -44,6 +44,11 @@ export function indWallMass(stories: number, hex: string): BufferGeometry {
   return indBox(1, stories, 0.72, hex, 0, stories * 0.5, -0.05)
 }
 
+/** Cream belt / cornice — storyboard trim on indBrick / lav shells. */
+export function indBoxTrimBelt(stories: number): BufferGeometry {
+  return indBox(1.04, 0.08, 0.76, INDUSTRY_BEFORE.trim, 0, stories * 0.55, -0.05)
+}
+
 /** Saw-tooth roof bays along X (factory). */
 export function indSawtoothRoof(stories: number, bays = 4): BufferGeometry[] {
   const out: BufferGeometry[] = []

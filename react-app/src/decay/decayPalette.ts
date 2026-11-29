@@ -12,7 +12,7 @@ export type Ramp = {
 }
 
 /** Bump when Before bake hexes change so archetype caches rebuild. */
-export const PALETTE_BAKE_REV = 'b2'
+export const PALETTE_BAKE_REV = 'b3'
 
 /** Brick (housing) — storyboard terracotta. */
 export const RAMP_BRICK: Ramp = {
@@ -229,4 +229,58 @@ export function assertPaletteOk(): void {
     .map((f) => `${f.hex} ${f.reason} (S=${f.sPct.toFixed(1)}% V=${f.vPct.toFixed(1)}%)`)
     .join('\n')
   throw new Error(`[decayPalette] gated shadow/deep/rust failed:\n${lines}`)
+}
+
+/**
+ * Wall-family id written to existing aMatId (no new attribute).
+ * 0 brick · 1 brickDeep · 2 indBrick · 3 cream · 4 lav
+ */
+export const WallFamily = {
+  brick: 0,
+  brickDeep: 1,
+  indBrick: 2,
+  cream: 3,
+  lav: 4,
+} as const
+export type WallFamilyId = (typeof WallFamily)[keyof typeof WallFamily]
+
+/** Typology → wall family (storyboard mapping). */
+export const FORM_WALL_FAMILY: Record<string, WallFamilyId> = {
+  row: WallFamily.brick,
+  walkup: WallFamily.brick,
+  tenement: WallFamily.brickDeep,
+  cornerShop: WallFamily.cream,
+  mainBlock: WallFamily.cream,
+  downtownBlock: WallFamily.lav,
+  officeTower: WallFamily.lav,
+  factory: WallFamily.indBrick,
+  warehouse: WallFamily.lav,
+  heavyPlant: WallFamily.indBrick,
+  heavy: WallFamily.indBrick,
+  railYard: WallFamily.lav,
+  rail: WallFamily.lav,
+  civic: WallFamily.cream,
+  housing: WallFamily.brick,
+  commerce: WallFamily.cream,
+  industry: WallFamily.indBrick,
+}
+
+export function wallFamilyFromForm(form: string | undefined | null): WallFamilyId {
+  if (!form) return WallFamily.brick
+  return FORM_WALL_FAMILY[form] ?? WallFamily.brick
+}
+
+/** Base wall hex for a wall family (orbit / box / far bake). */
+export function wallBaseHex(family: WallFamilyId): string {
+  if (family === WallFamily.brickDeep) return RAMP_BRICK_DEEP.base
+  if (family === WallFamily.indBrick) return RAMP_IND_BRICK.base
+  if (family === WallFamily.cream) return RAMP_CREAM.base
+  if (family === WallFamily.lav) return RAMP_LAV.base
+  return RAMP_BRICK.base
+}
+
+/** Trim hex: cream on brick walls; brick accents on cream walls; cream on lav. */
+export function trimBaseHex(family: WallFamilyId): string {
+  if (family === WallFamily.cream) return RAMP_BRICK.base
+  return RAMP_CREAM.base
 }

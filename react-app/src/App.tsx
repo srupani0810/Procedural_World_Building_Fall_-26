@@ -15,6 +15,7 @@ import DecayScene from './decay/DecayScene.tsx'
 import type { JumpDebugInfo } from './decay/DecayFirstPerson.tsx'
 import { DecayShell } from './decay/DecayShell.tsx'
 import { BuildingLab, type LabPage } from './decay/lab/BuildingLab.tsx'
+import { TypologyCheckApp } from './decay/TypologyCheck.tsx'
 import { readDebugEnabled, writeDebugEnabled } from './decay/debug/debugPrefs.ts'
 import { DecayDebugPanel } from './decay/debug/DecayDebugPanel.tsx'
 import {
@@ -107,6 +108,9 @@ import type { ShaderStudyId } from './shaderStudies.ts'
 import './App.css'
 
 function App() {
+  const typologyCheck =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('typologyCheck') === '1'
   const [mode, setMode] = useState<ViewMode>('3d')
   const [twoDTab, setTwoDTab] = useState<TwoDTab>('field')
   const [params, setParams] = useState<TerrainParams>(defaultTerrainParams)
@@ -520,6 +524,8 @@ function App() {
   }
 
   const showSim = mode === '2d' && twoDTab === 'sim'
+
+  if (typologyCheck) return <TypologyCheckApp />
 
   return (
     <div className="app">

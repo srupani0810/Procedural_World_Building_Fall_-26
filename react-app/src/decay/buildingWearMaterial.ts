@@ -14,19 +14,20 @@ import {
 import {
   GLASS_LIT,
   RAMP_BRICK,
-  RAMP_CORRUGATED,
+  RAMP_BRICK_DEEP,
   RAMP_CREAM,
   RAMP_GLASS,
-  RAMP_MAUVE,
+  RAMP_IND_BRICK,
+  RAMP_LAV,
   RAMP_RUST,
   RAMP_SLATE,
   assertPaletteOk,
+  wallFamilyFromForm,
 } from './decayPalette.ts'
 import { LAND_USE_COLORS, type LandUseViewMode } from './landUse.ts'
 import {
   assignMixedMaterial,
   materialId,
-  toneHex,
   type MaterialityParams,
   type ShellMaterial,
 } from './materiality.ts'
@@ -103,6 +104,7 @@ varying float vClaimM;
 varying float vClaimT;
 varying vec3 vLocal;
 varying vec3 vWorld;
+varying vec3 vBakeColor;
 `
 
 const VERTEX_CHUNK = /* glsl */ `
@@ -118,6 +120,13 @@ vClaimG = aClaimBands.x;
 vClaimM = aClaimBands.y;
 vClaimT = aClaimBands.z;
 vLocal = position;
+// Bind bake color ourselves — shared InstancedMesh + replaced color_fragment
+// was dropping Three's vColor path.
+#ifdef USE_COLOR
+  vBakeColor = color;
+#else
+  vBakeColor = vec3(1.0);
+#endif
 #ifdef USE_INSTANCING
   vec4 decayWorld = instanceMatrix * vec4(transformed, 1.0);
   decayWorld = modelMatrix * decayWorld;
@@ -140,6 +149,7 @@ varying float vClaimM;
 varying float vClaimT;
 varying vec3 vLocal;
 varying vec3 vWorld;
+varying vec3 vBakeColor;
 uniform vec4 uWearLayers;
 uniform vec4 uWearLayers2;
 uniform vec3 uToneBrick;
@@ -230,32 +240,37 @@ float side = ax > az
   : (vLocal.z >= 0.0 ? 2.0 : 0.0);
 float onFail = step(0.5, 1.0 - abs(side - vFailSide));
 
+// aMatId = wall family: 0 brick · 1 brickDeep · 2 indBrick · 3 cream · 4 lav
 vec3 baseTone = uToneBrick;
 vec3 lightTone = uLightBrick;
 vec3 deepTone = uDeepBrick;
 if (vMatId > 0.5 && vMatId < 1.5) {
-  baseTone = uToneConcrete; lightTone = uLightConcrete; deepTone = uDeepConcrete;
+  baseTone = uToneConcrete; lightTone = uLightConcrete; deepTone = uDeepConcrete; // brickDeep
 } else if (vMatId > 1.5 && vMatId < 2.5) {
-  baseTone = uTonePlaster; lightTone = uLightPlaster; deepTone = uDeepPlaster;
+  baseTone = uTonePlaster; lightTone = uLightPlaster; deepTone = uDeepPlaster; // indBrick
 } else if (vMatId > 2.5 && vMatId < 3.5) {
-  baseTone = uToneMetal; lightTone = uLightMetal; deepTone = uDeepMetal;
+  baseTone = uToneMetal; lightTone = uLightMetal; deepTone = uDeepMetal; // cream
 } else if (vMatId > 3.5) {
-  baseTone = uToneClapboard; lightTone = uLightClapboard; deepTone = uDeepClapboard;
+  baseTone = uToneClapboard; lightTone = uLightClapboard; deepTone = uDeepClapboard; // lav
 }
 
-float isMetal = 1.0 - step(0.5, abs(vMatId - 3.0));
+float isIndBrick = step(1.5, vMatId) * (1.0 - step(2.5, vMatId));
+float creamWall = step(2.5, vMatId) * (1.0 - step(3.5, vMatId));
 
-// Kit: baked Before vertex colors. City boxes: material tone.
-vec3 col = mix(baseTone, diffuseColor.rgb, step(0.5, uUseVertexBase));
+// Kit: baked Before vertex colors. City boxes / far shells: wall-family tone.
+vec3 vertBase = diffuseColor.rgb * vBakeColor;
+vec3 col = mix(baseTone, vertBase, step(0.5, uUseVertexBase));
 col *= 1.0 + 0.0 * uEra;
 
-// City boxes only: paint roof / cream trim / lilac glass into the color (no new attrs).
+// City boxes: slate roof, storyboard trim, lilac glass (no new attrs).
 float isBox = 1.0 - step(0.5, uUseVertexBase);
 float roofCap = smoothstep(0.9, 0.98, relY);
 float corniceBand = smoothstep(0.84, 0.88, relY) * (1.0 - smoothstep(0.9, 0.94, relY));
 float stoopBand = (1.0 - smoothstep(0.0, 0.06, relY));
+float beltBand = smoothstep(0.28, 0.32, relY) * (1.0 - smoothstep(0.34, 0.38, relY));
+vec3 trimTone = mix(uToneCream, uToneBrick, creamWall); // brick accents on cream walls
 col = mix(col, uToneSlate, isBox * roofCap);
-col = mix(col, uToneCream, isBox * max(corniceBand, stoopBand * 0.55));
+col = mix(col, trimTone, isBox * max(max(corniceBand, stoopBand * 0.55), beltBand));
 float winAlong0 = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
 float winCell0 = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong0 * 1.55 + vSeed) - 0.5));
 float winBand0 = smoothstep(0.12, 0.28, relY) * (1.0 - smoothstep(0.72, 0.92, relY));
@@ -285,9 +300,9 @@ float winMask = face * winBand * winCell;
 float winDarkAmt = step(1.5, stage) * (1.0 - bandClaimed);
 col = mix(col, uGlassDeep, clamp(winDarkAmt * winMask * 0.9, 0.0, 0.95));
 
-// Rust on industry / metal — in-hue, no gray.
+// Rust on industry brick / industrial land — in-hue, no gray.
 vec3 rustCol = mix(uRustBase, uRustDeep, 0.35 + 0.45 * blotch);
-float rustMask = max(edge * 0.35, isMetal * (0.45 + 0.5 * blotch));
+float rustMask = max(edge * 0.35, isIndBrick * (0.35 + 0.45 * blotch));
 rustMask = max(rustMask, isIndustry * face * (0.35 + 0.4 * blotch));
 col = mix(col, rustCol, clamp(abandoned * rustS * rustMask * 0.75, 0.0, 0.9));
 
@@ -373,21 +388,22 @@ export function createWearUniforms(mat: MaterialityParams): WearUniformBag {
     uWearLayers2: {
       value: layerVec4b(mat),
     },
-    uToneBrick: { value: new Color(toneHex(mat, 'brick')) },
-    uToneConcrete: { value: new Color(toneHex(mat, 'concrete')) },
-    uTonePlaster: { value: new Color(toneHex(mat, 'plaster')) },
-    uToneMetal: { value: new Color(toneHex(mat, 'metal')) },
-    uToneClapboard: { value: new Color(toneHex(mat, 'clapboard')) },
+    // Uniform slots: brick · brickDeep · indBrick · cream · lav (via aMatId 0–4).
+    uToneBrick: { value: new Color(RAMP_BRICK.base) },
+    uToneConcrete: { value: new Color(RAMP_BRICK_DEEP.base) },
+    uTonePlaster: { value: new Color(RAMP_IND_BRICK.base) },
+    uToneMetal: { value: new Color(RAMP_CREAM.base) },
+    uToneClapboard: { value: new Color(RAMP_LAV.base) },
     uLightBrick: { value: new Color(RAMP_BRICK.light) },
     uDeepBrick: { value: new Color(RAMP_BRICK.deep) },
-    uLightConcrete: { value: new Color(RAMP_CREAM.light) },
-    uDeepConcrete: { value: new Color(RAMP_CREAM.deep) },
-    uLightPlaster: { value: new Color(RAMP_CREAM.light) },
-    uDeepPlaster: { value: new Color(RAMP_CREAM.deep) },
-    uLightMetal: { value: new Color(RAMP_CORRUGATED.light) },
-    uDeepMetal: { value: new Color(RAMP_CORRUGATED.deep) },
-    uLightClapboard: { value: new Color(RAMP_CREAM.light) },
-    uDeepClapboard: { value: new Color(RAMP_MAUVE.deep) },
+    uLightConcrete: { value: new Color(RAMP_BRICK_DEEP.light) },
+    uDeepConcrete: { value: new Color(RAMP_BRICK_DEEP.deep) },
+    uLightPlaster: { value: new Color(RAMP_IND_BRICK.light) },
+    uDeepPlaster: { value: new Color(RAMP_IND_BRICK.deep) },
+    uLightMetal: { value: new Color(RAMP_CREAM.light) },
+    uDeepMetal: { value: new Color(RAMP_CREAM.deep) },
+    uLightClapboard: { value: new Color(RAMP_LAV.light) },
+    uDeepClapboard: { value: new Color(RAMP_LAV.deep) },
     uGlassDeep: { value: new Color(RAMP_GLASS.deep) },
     uGlassLit: { value: new Color(GLASS_LIT) },
     uGlassSoft: { value: new Color(RAMP_GLASS.base) },
@@ -457,21 +473,21 @@ export function syncWearUniforms(
   Object.assign(u.uWearLayers.value, layerVec4(mat))
   Object.assign(u.uWearLayers2.value, layerVec4b(mat))
   Object.assign(u.uGeoGate.value, geoGateVec(mat))
-  ;(u.uToneBrick.value as Color).set(toneHex(mat, 'brick'))
-  ;(u.uToneConcrete.value as Color).set(toneHex(mat, 'concrete'))
-  ;(u.uTonePlaster.value as Color).set(toneHex(mat, 'plaster'))
-  ;(u.uToneMetal.value as Color).set(toneHex(mat, 'metal'))
-  ;(u.uToneClapboard.value as Color).set(toneHex(mat, 'clapboard'))
+  ;(u.uToneBrick.value as Color).set(RAMP_BRICK.base)
+  ;(u.uToneConcrete.value as Color).set(RAMP_BRICK_DEEP.base)
+  ;(u.uTonePlaster.value as Color).set(RAMP_IND_BRICK.base)
+  ;(u.uToneMetal.value as Color).set(RAMP_CREAM.base)
+  ;(u.uToneClapboard.value as Color).set(RAMP_LAV.base)
   ;(u.uLightBrick.value as Color).set(RAMP_BRICK.light)
   ;(u.uDeepBrick.value as Color).set(RAMP_BRICK.deep)
-  ;(u.uLightConcrete.value as Color).set(RAMP_CREAM.light)
-  ;(u.uDeepConcrete.value as Color).set(RAMP_CREAM.deep)
-  ;(u.uLightPlaster.value as Color).set(RAMP_CREAM.light)
-  ;(u.uDeepPlaster.value as Color).set(RAMP_CREAM.deep)
-  ;(u.uLightMetal.value as Color).set(RAMP_CORRUGATED.light)
-  ;(u.uDeepMetal.value as Color).set(RAMP_CORRUGATED.deep)
-  ;(u.uLightClapboard.value as Color).set(RAMP_CREAM.light)
-  ;(u.uDeepClapboard.value as Color).set(RAMP_MAUVE.deep)
+  ;(u.uLightConcrete.value as Color).set(RAMP_BRICK_DEEP.light)
+  ;(u.uDeepConcrete.value as Color).set(RAMP_BRICK_DEEP.deep)
+  ;(u.uLightPlaster.value as Color).set(RAMP_IND_BRICK.light)
+  ;(u.uDeepPlaster.value as Color).set(RAMP_IND_BRICK.deep)
+  ;(u.uLightMetal.value as Color).set(RAMP_CREAM.light)
+  ;(u.uDeepMetal.value as Color).set(RAMP_CREAM.deep)
+  ;(u.uLightClapboard.value as Color).set(RAMP_LAV.light)
+  ;(u.uDeepClapboard.value as Color).set(RAMP_LAV.deep)
   ;(u.uGlassDeep.value as Color).set(RAMP_GLASS.deep)
   ;(u.uGlassLit.value as Color).set(GLASS_LIT)
   ;(u.uGlassSoft.value as Color).set(RAMP_GLASS.base)
@@ -557,7 +573,7 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
       FRAG_CHUNK,
     )
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v22-bake-self'
+  material.customProgramCacheKey = () => 'decay-building-wear-v28-wall-family'
   material.needsUpdate = true
   return { material, uniforms }
 }
@@ -573,16 +589,35 @@ export function createLabBuildingWearMaterial(mat: MaterialityParams): {
   const bundle = createBuildingWearMaterial(mat)
   bundle.uniforms.uUseVertexBase.value = 1
   bundle.material.vertexColors = true
+  // Force USE_COLOR so Three binds the bake `color` attr on shared InstancedMesh programs.
+  bundle.material.defines = { ...(bundle.material.defines ?? {}), USE_COLOR: '' }
+  // White base — MeshStandard multiplies vertex color by material.color;
+  // a brick tint here washes cream/lav/slate into terracotta.
+  bundle.material.color.set('#ffffff')
+  const prevCompile = bundle.material.onBeforeCompile
+  bundle.material.onBeforeCompile = (shader, renderer) => {
+    prevCompile(shader, renderer)
+    // Kits always use baked verts — don't depend on uUseVertexBase upload.
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        'vec3 col = mix(baseTone, vertBase, step(0.5, uUseVertexBase));',
+        'vec3 col = vertBase;',
+      )
+      .replace(
+        'float isBox = 1.0 - step(0.5, uUseVertexBase);',
+        'float isBox = 0.0;',
+      )
+  }
   bundle.material.roughness = 0.72
   bundle.material.metalness = 0.02
   bundle.material.side = DoubleSide
-  bundle.material.customProgramCacheKey = () => 'decay-building-wear-v22-lab-bake-self'
+  bundle.material.customProgramCacheKey = () => 'decay-building-wear-v28-lab-wall-family'
   bundle.material.roughness = 0.7
   bundle.material.needsUpdate = true
   return bundle
 }
 
-/** Resolve per-instance mat id from materiality + building stats. */
+/** Resolve per-instance mat id from materiality + building stats (Lab / mixed). */
 export function resolveMatId(
   mat: MaterialityParams,
   stories: number,
@@ -597,6 +632,13 @@ export function resolveMatId(
       : mat.material
   return materialId(kind)
 }
+
+/** City-box / orbit wall family from building form (existing aMatId). */
+export function wallFamilyIdForBuilding(form: string | undefined | null): number {
+  return wallFamilyFromForm(form)
+}
+
+export { wallFamilyFromForm }
 
 /** Deterministic 0–1 seed from plot id (no Math.random). */
 export function seedFromPlot(plotId: number): number {
