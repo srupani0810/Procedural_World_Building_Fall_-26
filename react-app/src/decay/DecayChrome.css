@@ -48,10 +48,13 @@
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
   gap: 0;
   border: 1px solid var(--d-rule);
   background: var(--d-panel);
   pointer-events: auto;
+  white-space: nowrap;
 }
 
 .decay-top-tabs button {
@@ -65,6 +68,13 @@
   font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.decay-top-tabs button.decay-tutorial-tab {
+  min-width: 0;
+  padding: 0 12px;
 }
 
 .decay-top-tabs button:last-child {
@@ -74,6 +84,22 @@
 .decay-top-tabs button.is-active {
   background: var(--d-red);
   color: #fff;
+}
+
+@media (max-width: 1280px) {
+  .decay-top-tabs button {
+    letter-spacing: 0.08em;
+    padding: 0 10px;
+    min-width: 72px;
+  }
+
+  .decay-top-tabs button.decay-tutorial-tab {
+    padding: 0 8px;
+  }
+
+  .decay-claim-bar .decay-stage-counts {
+    letter-spacing: 0.02em;
+  }
 }
 
 .decay-jump-hint {
@@ -360,13 +386,26 @@
   font-weight: 500;
   font-size: 0.82rem;
   color: #b8b0a4;
+  white-space: nowrap;
 }
 
 .decay-claim-bar {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0.45rem;
   margin-left: 0.75rem;
+  white-space: nowrap;
+}
+
+.decay-claim-bar button {
+  white-space: nowrap;
+}
+
+.decay-claim-bar .decay-stage-counts {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--d-bone-dim);
 }
 
 .decay-claim-bar .is-active {
@@ -2059,19 +2098,20 @@
 
 .decay-welcome-hint {
   margin: 0;
-  max-width: 32ch;
+  max-width: 36ch;
   font-size: 11px;
   line-height: 1.4;
   letter-spacing: 0.02em;
-  color: rgba(255, 255, 255, 0.72);
+  color: #f0e4c8;
   text-align: center;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
 }
 
 .decay-welcome-skip-direct {
   margin-top: 4px;
   border: 0;
   background: transparent;
-  color: var(--d-bone-dim);
+  color: #f0e4c8;
   font-family: var(--d-font);
   font-size: 10px;
   letter-spacing: 0.08em;
@@ -2079,10 +2119,12 @@
   text-underline-offset: 3px;
   cursor: pointer;
   padding: 6px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
 }
 
 .decay-welcome-skip-direct:hover {
-  color: var(--d-bone);
+  color: #f0e4c8;
+  opacity: 0.92;
 }
 
 .decay-welcome-skip-intro {
@@ -2126,7 +2168,8 @@
   font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #7a7468;
+  color: #f0e4c8;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
 }
 
 .decay-welcome.is-reduced .decay-welcome-still-img,
