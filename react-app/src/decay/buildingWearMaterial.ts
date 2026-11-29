@@ -677,8 +677,6 @@ else if (wallKeepMask > 0.35) {
   vec3 keep = wallKeepOut * wallKeepShade;
   // Pull cream off the blue fog cast so orbit samples stay near form.lit.
   keep = mix(keep, keep * vec3(1.02, 1.0, 0.88), isCreamG);
-  // Brick light (walkup rust) — pull toward form lit red, less yellow.
-  keep = mix(keep, keep * vec3(1.06, 0.9, 1.0), step(0.5, vSeed) * (1.0 - step(0.5, vMatId)) * (1.0 - isCreamG) * (1.0 - isLavG) * (1.0 - isIndBrickG));
   gl_FragColor.rgb = keep;
 }
 `
@@ -696,7 +694,7 @@ else if (wallKeepMask > 0.35) {
       shader.fragmentShader += `\n${claimRestore}\n`
     }
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v57-form'
+  material.customProgramCacheKey = () => 'decay-building-wear-v58-form'
   material.needsUpdate = true
   return { material, uniforms }
 }
