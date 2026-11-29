@@ -2,8 +2,8 @@
  * DECAY tab — noise terrain + editable draped road graph + building fields.
  */
 
-import { useEffect } from 'react'
-import { Canvas, useThree } from '@react-three/fiber'
+import { useEffect, useRef } from 'react'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import type { TerrainParams } from '../terrainParams.ts'
 import type { BuildingFormCensus, BuildingHoverInfo } from './buildings.ts'
@@ -40,6 +40,16 @@ function DecayViewApi() {
       delete (window as unknown as { __decayView?: unknown }).__decayView
     }
   }, [camera, controls, scene, gl])
+  return null
+}
+
+function FirstFrameSignal({ onFirstFrame }: { onFirstFrame?: () => void }) {
+  const sent = useRef(false)
+  useFrame(() => {
+    if (sent.current || !onFirstFrame) return
+    sent.current = true
+    onFirstFrame()
+  })
   return null
 }
 
@@ -83,6 +93,8 @@ export type DecaySceneProps = {
   debugEnabled?: boolean
   /** Lab Apply — rebuild row house meshes only. */
   rowMeshRevision?: number
+  /** Fired once after the first rendered frame (loading overlay fade). */
+  onFirstFrame?: () => void
 }
 
 export default function DecayScene({
@@ -122,6 +134,7 @@ export default function DecayScene({
   onJumpDebug,
   debugEnabled = false,
   rowMeshRevision = 0,
+  onFirstFrame,
 }: DecaySceneProps) {
   const graphKey = [
     graphReset,
@@ -217,6 +230,7 @@ export default function DecayScene({
         maxDistance={480}
       />
       <DecayViewApi />
+      <FirstFrameSignal onFirstFrame={onFirstFrame} />
       {debugEnabled ? <DebugPerfProbe /> : null}
     </Canvas>
   )

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import AppChrome from './AppChrome.tsx'
 import HeightMapView from './HeightMapView.tsx'
 import NoiseMap from './NoiseMap.tsx'
@@ -13,7 +14,16 @@ import type { TownPhase } from './weatheringV3/timeline.ts'
 import { INTRO_DURATION } from './weatheringV3/timeline.ts'
 import DecayScene from './decay/DecayScene.tsx'
 import type { JumpDebugInfo } from './decay/DecayFirstPerson.tsx'
+import { DecayLoadingOverlay } from './decay/DecayLoadingOverlay.tsx'
 import { DecayShell } from './decay/DecayShell.tsx'
+import { clearDecayCityCache } from './decay/cityCaches.ts'
+import {
+  ensureCityPrebuild,
+  isCityPrebuilt,
+  startIdleCityPrebuild,
+  waitForPaint,
+  type CityPrebuildInput,
+} from './decay/cityPrebuild.ts'
 import { BuildingLab, type LabPage } from './decay/lab/BuildingLab.tsx'
 import { TypologyCheckApp } from './decay/TypologyCheck.tsx'
 import { readDebugEnabled, writeDebugEnabled } from './decay/debug/debugPrefs.ts'
@@ -275,6 +285,12 @@ function App() {
       window as unknown as { __decayClearShellClaims?: () => void }
     ).__decayClearShellClaims = () => setDecayShellClaims([])
     ;(
+      window as unknown as { __decayClearCityCache?: () => void }
+    ).__decayClearCityCache = () => clearDecayCityCache()
+    ;(
+      window as unknown as { __decayIsCityPrebuilt?: () => boolean }
+    ).__decayIsCityPrebuilt = () => isCityPrebuilt(decayPrebuildInput)
+    ;(
       window as unknown as { __decayStackOnce?: () => void }
     ).__decayStackOnce = () => {
       setDecayShellClaims((prev) =>
@@ -364,13 +380,78 @@ function App() {
   /** City canvas mounts on first Enter/Watch and stays until Leave DECAY (reuse on Exit field). */
   const [decayCityLive, setDecayCityLive] = useState(false)
   const [decayTutorialOpen, setDecayTutorialOpen] = useState(false)
-  const onDecayScreen = useCallback((s: DecayScreen) => {
-    setDecayScreen(s)
-    if (s !== 'entry') {
-      // Let the button/UI paint first; mount the city on the next frame.
-      requestAnimationFrame(() => setDecayCityLive(true))
+  const [decayLoading, setDecayLoading] = useState(false)
+  const [decayLoadingFade, setDecayLoadingFade] = useState(false)
+  const decayEnterLock = useRef(false)
+
+  const decayPrebuildInput = useMemo<CityPrebuildInput>(
+    () => ({
+      terrain: decayTerrain,
+      roads: decayRoads,
+      view: decayView,
+      buildings: decayBuildings,
+      fields: decayFields,
+      fieldRevision: decayFieldRevision,
+      resetToken: decayGraphReset,
+    }),
+    [
+      decayTerrain,
+      decayRoads,
+      decayView,
+      decayBuildings,
+      decayFields,
+      decayFieldRevision,
+      decayGraphReset,
+    ],
+  )
+
+  const mountDecayCity = useCallback(async (s: DecayScreen) => {
+    if (s === 'entry') {
+      setDecayScreen('entry')
+      return
     }
-  }, [])
+    if (decayEnterLock.current) return
+    decayEnterLock.current = true
+    try {
+      const cold = !isCityPrebuilt(decayPrebuildInput)
+      if (cold) {
+        flushSync(() => {
+          setDecayLoading(true)
+          setDecayLoadingFade(false)
+        })
+        await waitForPaint()
+        await ensureCityPrebuild(decayPrebuildInput)
+      }
+      setDecayScreen(s)
+      setDecayCityLive(true)
+      if (!cold) {
+        setDecayLoading(false)
+        setDecayLoadingFade(false)
+      }
+    } finally {
+      decayEnterLock.current = false
+    }
+  }, [decayPrebuildInput])
+
+  const onDecayScreen = useCallback(
+    (s: DecayScreen) => {
+      void mountDecayCity(s)
+    },
+    [mountDecayCity],
+  )
+
+  const onDecayTitleReady = useCallback(() => {
+    startIdleCityPrebuild(decayPrebuildInput)
+  }, [decayPrebuildInput])
+
+  const onDecayCityFirstFrame = useCallback(() => {
+    if (!decayLoading) return
+    setDecayLoadingFade(true)
+    window.setTimeout(() => {
+      setDecayLoading(false)
+      setDecayLoadingFade(false)
+    }, 420)
+  }, [decayLoading])
   const [decayViewTab, setDecayViewTab] = useState<DecayViewTab>('3d')
   const [decayLabPage, setDecayLabPage] = useState<LabPage>(() => {
     try {
@@ -651,6 +732,7 @@ function App() {
               timelineT={decayTimelineT}
               absenceClock={decayAbsenceClock}
               tintMode={decayTintMode}
+              onFirstFrame={onDecayCityFirstFrame}
               onRoadLog={setDecayRoadLog}
               onCensus={setDecayCensus}
               onFormCensus={(fc) =>
@@ -796,13 +878,19 @@ function App() {
           onLeaveApp={() => {
             setDecayTutorialOpen(false)
             setDecayCityLive(false)
+            setDecayLoading(false)
+            setDecayLoadingFade(false)
             setDecayScreen('entry')
             handleMode('3d')
           }}
           tutorialOpen={decayTutorialOpen}
           onTutorialOpen={() => setDecayTutorialOpen(true)}
           onTutorialClose={() => setDecayTutorialOpen(false)}
+          onWelcomeTitleReady={onDecayTitleReady}
         />
+      ) : null}
+      {mode === 'decay' && (decayLoading || decayLoadingFade) ? (
+        <DecayLoadingOverlay visible={decayLoading} fading={decayLoadingFade} />
       ) : null}
       {mode === 'decay' && decayDebug ? (
         <DecayDebugPanel

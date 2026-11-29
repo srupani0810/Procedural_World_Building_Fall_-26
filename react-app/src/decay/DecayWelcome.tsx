@@ -31,12 +31,14 @@ type DecayWelcomeProps = {
   onEnterField: () => void
   onWatchTimeline: () => void
   onSkipTutorial: () => void
+  onTitleReady?: () => void
 }
 
 export function DecayWelcome({
   onEnterField,
   onWatchTimeline,
   onSkipTutorial,
+  onTitleReady,
 }: DecayWelcomeProps) {
   const reduced = usePrefersReducedMotion()
   const [skipped, setSkipped] = useState(false)
@@ -52,6 +54,16 @@ export function DecayWelcome({
     return () => window.removeEventListener('keydown', onKey)
   }, [showAll])
 
+  useEffect(() => {
+    if (!onTitleReady) return
+    if (showAll) {
+      onTitleReady()
+      return
+    }
+    const t = window.setTimeout(() => onTitleReady(), 6000)
+    return () => window.clearTimeout(t)
+  }, [showAll, onTitleReady])
+
   return (
     <div
       className={`decay-welcome${showAll ? ' is-skipped' : ''}${reduced ? ' is-reduced' : ''}`}
@@ -60,6 +72,19 @@ export function DecayWelcome({
     >
       <div className="decay-welcome-letterbox decay-welcome-letterbox-top" aria-hidden />
       <div className="decay-welcome-letterbox decay-welcome-letterbox-bot" aria-hidden />
+
+      {!showAll ? (
+        <button
+          type="button"
+          className="decay-welcome-skip-intro"
+          onClick={(e) => {
+            e.stopPropagation()
+            setSkipped(true)
+          }}
+        >
+          Skip intro
+        </button>
+      ) : null}
 
       <div className="decay-welcome-still" aria-hidden>
         <img
@@ -76,6 +101,7 @@ export function DecayWelcome({
       <div className="decay-welcome-grain" aria-hidden />
 
       <div className="decay-welcome-stage" onClick={(e) => e.stopPropagation()}>
+        <div className="decay-welcome-title-shade" aria-hidden />
         <p className="decay-welcome-course decay-welcome-beat beat-course">
           DESIGN 6197 · PROCEDURAL WORLD BUILDING
         </p>
@@ -91,28 +117,15 @@ export function DecayWelcome({
 
         <div className="decay-welcome-actions decay-welcome-beat beat-actions">
           <button type="button" className="decay-btn decay-btn-fill" onClick={onEnterField}>
-            Enter the Field
+            Enter the field
           </button>
           <button type="button" className="decay-btn decay-btn-ghost" onClick={onWatchTimeline}>
-            Watch the Timeline · 48s
+            Watch the timeline · 48s
           </button>
           <button type="button" className="decay-welcome-skip-direct" onClick={onSkipTutorial}>
             Skip tutorial, enter directly
           </button>
         </div>
-
-        {!showAll ? (
-          <button
-            type="button"
-            className="decay-welcome-skip-intro"
-            onClick={(e) => {
-              e.stopPropagation()
-              setSkipped(true)
-            }}
-          >
-            Skip intro
-          </button>
-        ) : null}
       </div>
 
       <div className="decay-welcome-foot" onClick={(e) => e.stopPropagation()}>

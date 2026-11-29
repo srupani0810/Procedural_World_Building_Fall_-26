@@ -494,6 +494,31 @@ function centralityOf(
   return Math.max(0, 1 - Math.min(1, Math.hypot(x, z) / Math.max(1, halfExtent)))
 }
 
+export type BuildBuildingsResult = {
+  instances: BuildingInstance[]
+  formCensus: BuildingFormCensus
+  placementAudit: PlacementAudit
+  heightCapAudit: HeightCapAuditEntry[]
+  tooSmallPlots: { downtownBlock: number; officeTower: number }
+}
+
+type BuildBuildingsAsyncOpts = BuildBuildingsOpts & {
+  /** Called with 0–1 during the plot massing loops. */
+  onProgress?: (t: number) => void
+  /** Yield when a slice exceeds this many ms (default 30). */
+  yieldEveryMs?: number
+}
+
+function yieldToBrowser(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
+      window.setTimeout(resolve, 0)
+    } else {
+      resolve()
+    }
+  })
+}
+
 /** Seed shells — non-open plots with land-use forms. Parks/Farms skipped. */
 export function buildBuildings(
   plots: MorphPlot[],
@@ -505,13 +530,76 @@ export function buildBuildings(
   graph?: RoadGraph,
   variationSeed = 42,
   opts: BuildBuildingsOpts = {},
-): {
-  instances: BuildingInstance[]
-  formCensus: BuildingFormCensus
-  placementAudit: PlacementAudit
-  heightCapAudit: HeightCapAuditEntry[]
-  tooSmallPlots: { downtownBlock: number; officeTower: number }
-} {
+): BuildBuildingsResult {
+  const gen = buildBuildingsGen(
+    plots,
+    fields,
+    heightAt,
+    params,
+    landUseById,
+    halfExtent,
+    graph,
+    variationSeed,
+    opts,
+  )
+  let step = gen.next()
+  while (!step.done) step = gen.next()
+  return step.value
+}
+
+/**
+ * Same city as buildBuildings, but yields to the browser every ~30 ms so Chrome
+ * does not show "Page Unresponsive" during cold Enter.
+ */
+export async function buildBuildingsAsync(
+  plots: MorphPlot[],
+  fields: FieldMaps,
+  heightAt: HeightFn,
+  params: BuildingParams,
+  landUseById?: ReadonlyMap<number, PlotLandUse>,
+  halfExtent = 260,
+  graph?: RoadGraph,
+  variationSeed = 42,
+  opts: BuildBuildingsAsyncOpts = {},
+): Promise<BuildBuildingsResult> {
+  const yieldEveryMs = Math.max(8, opts.yieldEveryMs ?? 30)
+  const gen = buildBuildingsGen(
+    plots,
+    fields,
+    heightAt,
+    params,
+    landUseById,
+    halfExtent,
+    graph,
+    variationSeed,
+    opts,
+  )
+  let sliceStart = performance.now()
+  let step = gen.next()
+  while (!step.done) {
+    opts.onProgress?.(step.value)
+    if (performance.now() - sliceStart >= yieldEveryMs) {
+      await yieldToBrowser()
+      sliceStart = performance.now()
+    }
+    step = gen.next()
+  }
+  opts.onProgress?.(1)
+  return step.value
+}
+
+/** Yields progress 0–1; returns the same result as buildBuildings. */
+function* buildBuildingsGen(
+  plots: MorphPlot[],
+  fields: FieldMaps,
+  heightAt: HeightFn,
+  params: BuildingParams,
+  landUseById: ReadonlyMap<number, PlotLandUse> | undefined,
+  halfExtent: number,
+  graph: RoadGraph | undefined,
+  variationSeed: number,
+  opts: BuildBuildingsOpts,
+): Generator<number, BuildBuildingsResult, void> {
   type Raw = { inst: BuildingInstance; lu: PlotLandUse | undefined; plot: MorphPlot }
   beginHeightCapAudit()
   const placeStr = clamp(params.placementVariation ?? 0, 0, 1)
@@ -533,7 +621,8 @@ export function buildBuildings(
   }
 
   // Kind assignment needs approximate centers first — use ring centroids.
-  for (const plot of plots) {
+  for (let i = 0; i < plots.length; i++) {
+    const plot = plots[i]!
     cornerById.set(plot.id, plot.corner)
     const lu = landUseById?.get(plot.id)
     if (!plotBuilds(plot, lu)) continue
@@ -544,6 +633,7 @@ export function buildBuildings(
     )
     if (lu?.use === 'industry') industryPts.push(c)
     if (lu?.use === 'housing') housingPts.push(c)
+    if (i % 48 === 0) yield 0.05 * (i / Math.max(1, plots.length))
   }
 
   const ctx: HousingContext = {
@@ -557,7 +647,8 @@ export function buildBuildings(
 
   const housingSites: HousingSite[] = []
   const industrySites: IndustrySite[] = []
-  for (const plot of plots) {
+  for (let i = 0; i < plots.length; i++) {
+    const plot = plots[i]!
     const lu = landUseById?.get(plot.id)
     if (!lu || !plotBuilds(plot, lu)) continue
     const c = ringCentroid(plot.buildingLine.length >= 3 ? plot.buildingLine : plot.ring)
@@ -590,10 +681,13 @@ export function buildBuildings(
         isYard: lu.use === 'yard',
       })
     }
+    if (i % 48 === 0) yield 0.08 + 0.07 * (i / Math.max(1, plots.length))
   }
 
   const housingAssign = assignHousingKinds(housingSites, ctx)
+  yield 0.18
   const industryAssign = assignIndustryKinds(industrySites, { housingPts })
+  yield 0.22
   const commerceSites = plots
     .filter((p) => landUseById?.get(p.id)?.use === 'commerce')
     .map((p) => {
@@ -609,6 +703,7 @@ export function buildBuildings(
       }
     })
   const commerceAssign = assignCommerceKinds(commerceSites, towerCount)
+  yield 0.26
 
   const kindById = new Map<number, string>()
   for (const [id, k] of housingAssign.byId) kindById.set(id, k)
@@ -623,20 +718,24 @@ export function buildBuildings(
     variationSeed,
     placeStr,
   )
+  yield 0.3
 
   const raw: Raw[] = []
-  for (const plot of plots) {
+  for (let i = 0; i < plots.length; i++) {
+    const plot = plots[i]!
     const lu = landUseById?.get(plot.id)
     if (!plotBuilds(plot, lu)) continue
     const plan = plans.get(plot.id) ?? null
     const inst = instanceFromPlot(plot, fields, heightAt, params, undefined, plan)
     if (!inst) continue
     raw.push({ inst, lu, plot })
+    if (raw.length % 16 === 0) yield 0.3 + 0.35 * (i / Math.max(1, plots.length))
   }
 
   const out: BuildingInstance[] = []
   let secondaries = 0
-  for (const r of raw) {
+  for (let i = 0; i < raw.length; i++) {
+    const r = raw[i]!
     if (landUseById && r.lu) {
       const massed = applyLandUseMassing(
         r.inst,
@@ -667,6 +766,7 @@ export function buildBuildings(
     } else {
       out.push(r.inst)
     }
+    if (i % 12 === 0) yield 0.65 + 0.25 * (i / Math.max(1, raw.length))
   }
 
   const layoutByPlot = new Map<number, string>()
@@ -676,6 +776,7 @@ export function buildBuildings(
       ? findIdenticalAdjacentLayouts(plots, landUseById, layoutByPlot)
       : []
 
+  yield 0.92
   const fitted = resolveBuildingFit(out, plots, graph)
   // Stage C2: aspect cap on the final main volume after fit (not pre-fit / plot).
   let tooSmallDowntown = 0
@@ -720,6 +821,7 @@ export function buildBuildings(
   }
 
   const heightCapAudit: HeightCapAuditEntry[] = takeHeightCapAudit()
+  yield 1
   return {
     instances: fitted.instances,
     formCensus: {

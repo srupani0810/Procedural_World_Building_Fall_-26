@@ -250,6 +250,7 @@ export function DecayShell({
   tutorialOpen = false,
   onTutorialOpen,
   onTutorialClose,
+  onWelcomeTitleReady,
 }: {
   screen: DecayScreen
   onScreen: (s: DecayScreen) => void
@@ -296,6 +297,8 @@ export function DecayShell({
   tutorialOpen?: boolean
   onTutorialOpen?: () => void
   onTutorialClose?: (reason: 'skip' | 'done') => void
+  /** After title sequence (~6s) or skip — safe to idle-warm the city cache. */
+  onWelcomeTitleReady?: () => void
 }) {
   const [tutorialSeen, setTutorialSeen] = useState(() => readTutorialSeen())
   const [logFilter, setLogFilter] = useState<DecayLogFilter>('all')
@@ -481,6 +484,7 @@ export function DecayShell({
             onTimelinePlaying(true)
           }}
           onSkipTutorial={() => onScreen('roads')}
+          onTitleReady={onWelcomeTitleReady}
         />
       ) : null}
 

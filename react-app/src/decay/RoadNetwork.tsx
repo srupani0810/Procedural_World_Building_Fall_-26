@@ -108,6 +108,21 @@ import {
   DEFAULT_PLOT_MUL,
   type PlotMulTable,
 } from './plotVariation.ts'
+import {
+  clearDecayCityCache,
+  peekDecayGraphCache,
+  peekDecayMorphLandCache,
+  seedDecayGraphCache,
+  seedDecayMorphLandCache,
+} from './cityCaches.ts'
+
+export {
+  clearDecayCityCache,
+  peekDecayGraphCache,
+  peekDecayMorphLandCache,
+  seedDecayGraphCache,
+  seedDecayMorphLandCache,
+}
 
 export function makeHeightAt(terrain: TerrainParams): HeightFn {
   const sample = createNoise(terrain)
@@ -115,26 +130,9 @@ export function makeHeightAt(terrain: TerrainParams): HeightFn {
   return (x, z) => sample(x, z) * scale + 0.25
 }
 
-/** Module cache — one city build reused across StrictMode remounts and Leave/Enter. */
-type GraphCacheEntry = {
-  genKey: string
-  graph: RoadGraph
-  log: string[]
-  districts: StreetDistrictInfo[]
-  largestMergedRing: { x: number; z: number }[] | null
-}
-type MorphCacheEntry = {
-  key: string
-  morph: ReturnType<typeof buildMorphology>
-  land0: ReturnType<typeof assignLandUse>
-}
-let graphCache: GraphCacheEntry | null = null
-let morphLandCache: MorphCacheEntry | null = null
-
-/** Drop cached city (call when lattice/morph params invalidate). */
-export function clearDecayCityCache() {
-  graphCache = null
-  morphLandCache = null
+/** Same key RoadNetwork uses for morphology / land-use. */
+export function decayCityMorphKey(roads: RoadNetworkParams): string {
+  return morphKeyOf(roads)
 }
 
 const SAMPLE_STEP = 1.05
@@ -616,7 +614,7 @@ function pickNodeScreen(
   return best?.id ?? null
 }
 
-function morphKeyOf(roads: RoadNetworkParams) {
+export function morphKeyOf(roads: RoadNetworkParams) {
   return [
     roads.mainWidth,
     roads.collectorWidth,
@@ -648,7 +646,7 @@ function morphKeyOf(roads: RoadNetworkParams) {
   ].join('|')
 }
 
-function mulTableFromRoads(roads: RoadNetworkParams): PlotMulTable {
+export function mulTableFromRoads(roads: RoadNetworkParams): PlotMulTable {
   const t: PlotMulTable = { ...DEFAULT_PLOT_MUL }
   t.housing = {
     frontage: roads.plotFrontMul.housing,
@@ -1006,18 +1004,18 @@ export function RoadNetwork({
 
   const apply = (next: RoadGraph, extra: string[]) => {
     morphCacheRef.current = emptyMorphCache()
-    graphCache = null
-    morphLandCache = null
+    clearDecayCityCache()
     queueMorphLog(extra, false)
     setGraph(next)
   }
 
   useEffect(() => {
-    if (graphCache?.genKey === genKey) {
-      districtsRef.current = graphCache.districts
-      setLargestBlockRing(graphCache.largestMergedRing)
-      queueMorphLog(graphCache.log, true)
-      setGraph(graphCache.graph)
+    const cached = peekDecayGraphCache(genKey)
+    if (cached) {
+      districtsRef.current = cached.districts
+      setLargestBlockRing(cached.largestMergedRing)
+      queueMorphLog(cached.log, true)
+      setGraph(cached.graph)
       setSelected(null)
       setDragging(null)
       onSelection?.({ draggingId: null, selectedId: null })
@@ -1046,14 +1044,14 @@ export function RoadNetwork({
       })),
     })
     morphCacheRef.current = emptyMorphCache()
-    morphLandCache = null
-    graphCache = {
+    clearDecayCityCache()
+    seedDecayGraphCache({
       genKey,
       graph: g,
       log,
       districts: built.districts,
       largestMergedRing: built.largestMergedRing,
-    }
+    })
     queueMorphLog(log, true)
     setGraph(g)
     setSelected(null)
@@ -1065,7 +1063,6 @@ export function RoadNetwork({
   // Morphology-only param changes: useMemo([morphKey]) rebuilds once; queue log publish.
   useEffect(() => {
     if (graph.nodes.length === 0) return
-    morphLandCache = null
     queueMorphLog([], false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [morphKey])
@@ -1079,10 +1076,11 @@ export function RoadNetwork({
   const morphLandKey = `${genKey}|${morphKey}|${graph.nodes.length}|${graph.edges.length}`
 
   const morphRaw = useMemo(() => {
-    if (morphLandCache?.key === morphLandKey && graph.nodes.length > 0) {
+    const morphHit = peekDecayMorphLandCache(morphLandKey)
+    if (morphHit && graph.nodes.length > 0) {
       console.info('[decay-build] morph cache hit', morphLandKey.slice(0, 32))
-      morphCacheRef.current = morphLandCache.morph.cache
-      return morphLandCache.morph
+      morphCacheRef.current = morphHit.morph.cache
+      return morphHit.morph
     }
     const t0 = performance.now()
     const result = buildMorphology(graph, roads, heightAt, morphCacheRef.current)
@@ -1097,8 +1095,9 @@ export function RoadNetwork({
   }, [graph, roads, heightAt, morphKey, morphLandKey])
 
   const landUse0 = useMemo(() => {
-    if (morphLandCache?.key === morphLandKey) {
-      return morphLandCache.land0
+    const morphHit = peekDecayMorphLandCache(morphLandKey)
+    if (morphHit) {
+      return morphHit.land0
     }
     const t0 = performance.now()
     const land = assignLandUse(morphRaw.plots, graph, roads, undefined, {
@@ -1122,7 +1121,7 @@ export function RoadNetwork({
       morphRaw.plots.length,
     )
     if (graph.nodes.length > 0) {
-      morphLandCache = { key: morphLandKey, morph: morphRaw, land0: land }
+      seedDecayMorphLandCache({ key: morphLandKey, morph: morphRaw, land0: land })
     }
     return land
   }, [
@@ -1700,8 +1699,7 @@ export function RoadNetwork({
       const n = getNode(graphRef.current, id)
       const extra = n ? [`[node] moved n${n.id} to ${n.x.toFixed(1)}, ${n.z.toFixed(1)}`] : []
       morphCacheRef.current = emptyMorphCache()
-      graphCache = null
-      morphLandCache = null
+      clearDecayCityCache()
       queueMorphLog(extra, false)
       setGraph({ ...graphRef.current })
     }

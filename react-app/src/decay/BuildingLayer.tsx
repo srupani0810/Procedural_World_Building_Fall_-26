@@ -6,11 +6,6 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 
-/** Reuse seed buildings across Leave/Enter and StrictMode remounts. */
-let seedBuildCache: {
-  key: string
-  built: ReturnType<typeof buildBuildings>
-} | null = null
 import { useFrame, useThree } from '@react-three/fiber'
 import {
   BufferAttribute,
@@ -31,8 +26,14 @@ import {
   lookupHover,
   type BuildingFormCensus,
   type BuildingHoverInfo,
-  type BuildingInstance,
 } from './buildings.ts'
+import {
+  decaySeedBuildKey,
+  peekSeedBuildCache,
+  seedSeedBuildCache,
+} from './cityCaches.ts'
+
+export { decaySeedBuildKey, peekSeedBuildCache, seedSeedBuildCache }
 import {
   claimableHover,
   claimVacateProfile,
@@ -340,9 +341,10 @@ export function BuildingLayer({
   const seedBuild = useMemo(
     () =>
       timedRebuild('buildings', 'plots/fields/massing', () => {
-        if (seedBuildCache?.key === seedBuildKey) {
-          console.info('[decay-build] buildings cache hit', seedBuildCache.built.instances.length)
-          return seedBuildCache.built
+        const cached = peekSeedBuildCache(seedBuildKey)
+        if (cached) {
+          console.info('[decay-build] buildings cache hit', cached.instances.length)
+          return cached
         }
         const t0 = performance.now()
         const built = buildBuildings(
@@ -368,7 +370,7 @@ export function BuildingLayer({
         )
         // Empty graph on remount must not wipe a good city cache (Leave → Enter).
         if (plots.length > 0 && built.instances.length > 0) {
-          seedBuildCache = { key: seedBuildKey, built }
+          seedSeedBuildCache(seedBuildKey, built)
         }
         ;(
           window as unknown as { __decayPlacementAudit?: unknown }
