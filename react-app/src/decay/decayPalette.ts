@@ -1,8 +1,10 @@
 /**
- * DECAY city color ramps — light / base / shadow / deep per material family.
- * Soft light/base/sky/ground stay desaturated; only shadow/deep/rust are gated.
+ * DECAY city color ramps — light / base = New-stage (illustration);
+ * deep = maroon / lavender decay destination for wear dust+grime blend.
  * Deterministic. No Math.random.
  */
+
+import { NEW } from './formPalette.ts'
 
 export type Ramp = {
   light: string
@@ -12,128 +14,158 @@ export type Ramp = {
 }
 
 /** Bump when Before bake hexes change so archetype caches rebuild. */
-export const PALETTE_BAKE_REV = 'f4'
+export const PALETTE_BAKE_REV = 'n1'
 
-/** Brick (row) — maroon #8F3028 / #5A1F1C. */
+/** Prior maroon / lav After targets — wear ramps blend toward these. */
+export const AFTER = {
+  brick: '#8F3028',
+  brickSh: '#5A1F1C',
+  brickDeep: '#3E1512',
+  lav: '#6F6296',
+  lavSh: '#4A3F6E',
+  lavDeep: '#3A2F6E',
+  creamSh: '#8F5E3E',
+  windowViolet: '#3A2F6E',
+} as const
+
+/** Brick (row / walkup) — New terracotta; deep → maroon After. */
 export const RAMP_BRICK: Ramp = {
-  light: '#A04A32',
-  base: '#8F3028',
-  shadow: '#5A1F1C',
-  deep: '#3E1512',
+  light: '#D46852',
+  base: NEW.brickLit,
+  shadow: NEW.brickSh,
+  deep: AFTER.brickSh,
 }
 
-/** Deep brick (tenement) — oxblood #6E2A24 / #4A1A1A. */
+/** Deep brick (tenement) — New oxblood terracotta; deep → maroon After. */
 export const RAMP_BRICK_DEEP: Ramp = {
-  light: '#8F3028',
-  base: '#6E2A24',
-  shadow: '#4A1A1A',
-  deep: '#2E100E',
+  light: NEW.brickLit,
+  base: '#B04036',
+  shadow: NEW.brickSh,
+  deep: AFTER.brickDeep,
 }
 
-/** Industry brick / stacks — factory #733524 / #4E1E1C; stack #402C27. */
+/** Industry brick / stacks — New factory brick; deep → maroon After. */
 export const RAMP_IND_BRICK: Ramp = {
-  light: '#8A3A1E',
-  base: '#733524',
-  shadow: '#4E1E1C',
-  deep: '#2A1A18',
+  light: '#C05848',
+  base: NEW.facLit,
+  shadow: NEW.facSh,
+  deep: AFTER.brickDeep,
 }
 /** @deprecated alias */
 export const RAMP_INDUSTRY_BRICK = RAMP_IND_BRICK
 
-/** Cream / tan commerce + civic. */
+/** Cream family — New mustard-ochre commerce; deep → After tan. */
 export const RAMP_CREAM: Ramp = {
-  light: '#F0D5B0',
-  base: '#E0BB84',
-  shadow: '#9A7040',
-  deep: '#8F5E3E',
+  light: '#F0C06A',
+  base: NEW.ochreLit,
+  shadow: NEW.ochreSh,
+  deep: AFTER.creamSh,
 }
 
-/** Roofs — plum-brown #4A3028; downtown crown uses #3A4468 via bake. */
+/** Roofs — New slate-teal. */
 export const RAMP_SLATE: Ramp = {
-  light: '#6A4840',
-  base: '#4A3028',
-  shadow: '#3A2420',
-  deep: '#2A1A18',
+  light: '#6A7E88',
+  base: NEW.roof,
+  shadow: NEW.roofSh,
+  deep: '#1E2A32',
 }
 
-/** Lavender — downtown / warehouse. */
+/**
+ * Lav family (downtown boxes + warehouse/rail):
+ * New grey-green base (warehouse majority); deep → lavender After window violet.
+ */
 export const RAMP_LAV: Ramp = {
-  light: '#9A8EC0',
-  base: '#6F6296',
-  shadow: '#4A3F6E',
-  deep: '#3A2F6E',
+  light: '#B0C0A4',
+  base: NEW.greenLit,
+  shadow: NEW.greenSh,
+  deep: AFTER.lavDeep,
 }
 /** @deprecated alias */
 export const RAMP_CORRUGATED = RAMP_LAV
 
-/** Window glass — soft lilac. Lit = warm amber. */
+/** Window glass — New teal soft; lit = warm gold. Abandoned violet kept in deep. */
 export const RAMP_GLASS: Ramp = {
-  light: '#CFCBEA',
-  base: '#B7B3D6',
-  shadow: '#6F6BA8',
-  deep: '#3A2F6E',
+  light: '#A8C4D0',
+  base: NEW.glass,
+  shadow: NEW.glassSh,
+  deep: AFTER.windowViolet,
 }
-export const GLASS_LIT = '#FFC36B'
-export const GLASS_LIT_LIGHT = '#FFD98A'
-export const GLASS_LIT_DEEP = '#FF9F45'
+export const GLASS_LIT = NEW.glassLit
+export const GLASS_LIT_LIGHT = '#F8E0A8'
+export const GLASS_LIT_DEEP = '#E0B060'
 
-export const GLASS_BLUE = '#6F6BA8'
-export const GLASS_GREEN = '#5A8A68'
-export const GLASS_RED = '#B34A2E'
+export const GLASS_BLUE = NEW.glass
+export const GLASS_GREEN = NEW.park
+export const GLASS_RED = NEW.awningRed
 
 /** Awnings. */
 export const RAMP_OCHRE: Ramp = {
-  light: '#E0BB84',
-  base: '#C9A06A',
-  shadow: '#9A7040',
-  deep: '#7A4F25',
+  light: '#F0C06A',
+  base: NEW.ochreLit,
+  shadow: NEW.ochreSh,
+  deep: '#8A5A28',
 }
 export const RAMP_AWNING_RED: Ramp = {
-  light: '#D0703E',
-  base: '#B5532A',
-  shadow: '#8A3A1E',
-  deep: '#6B2A18',
+  light: '#E07060',
+  base: NEW.awningRed,
+  shadow: '#9A3830',
+  deep: '#6E2820',
+}
+export const RAMP_AWNING_TEAL: Ramp = {
+  light: '#58A8A0',
+  base: NEW.awningTeal,
+  shadow: '#2E6A66',
+  deep: '#1E4844',
 }
 
-/** Doors / shutters — mauve. */
+/** Doors / shutters. */
 export const RAMP_MAUVE: Ramp = {
-  light: '#DDC6D2',
-  base: '#C9B3C0',
-  shadow: '#8C6A7E',
-  deep: '#4F3050',
+  light: '#D0B0A8',
+  base: '#B08078',
+  shadow: NEW.facSh,
+  deep: AFTER.brickDeep,
 }
 
-/** Rust on metal / tanks / rails. */
+/** Rust on metal / tanks / rails — keep existing decay rust. */
 export const RAMP_RUST: Ramp = {
   light: '#D0703E',
-  base: '#B5532A',
+  base: NEW.tankRust,
   shadow: '#8A3A1E',
   deep: '#6B2A18',
 }
 
-/** Ground / roads — lavender-white. */
+/** Ground / sidewalk — New pale grey-lilac; deep eases toward plum After. */
 export const RAMP_PLUM: Ramp = {
-  light: '#E4DCE8',
-  base: '#CFC6D4',
-  shadow: '#A898B0',
-  deep: '#7A6A88',
+  light: '#D0C8D0',
+  base: NEW.ground,
+  shadow: NEW.groundSh,
+  deep: '#6A5A78',
 }
 export const RAMP_GROUND = RAMP_PLUM
 
-export const ROAD_LIGHT = RAMP_PLUM.light
-export const ROAD_MID = RAMP_PLUM.base
-export const ROAD_DEEP = RAMP_PLUM.shadow
+/** Roads — New teal-slate. */
+export const ROAD_LIGHT = '#5A7880'
+export const ROAD_MID = NEW.road
+export const ROAD_DEEP = NEW.roadSh
+
+/** Sky / fog — New warm; After plum-lavender (lerped in DecaySky/Fog by t). */
 export const SKY_ZENITH = '#8B90A8'
 export const SKY_HORIZON = '#D3C9D8'
+export const SKY_ZENITH_NEW = '#A89888'
+export const SKY_HORIZON_NEW = '#E8D5C0'
+export const FOG_COLOR = '#C8C0C8'
+export const FOG_COLOR_NEW = '#E0D4C8'
+
 export const LIGHT_KEY = '#FFF0D8'
-export const LIGHT_HEMI_SKY = '#B8B0C8'
-export const LIGHT_HEMI_GROUND = '#A898B0'
-export const LIGHT_AMBIENT = '#E8E0EC'
+export const LIGHT_HEMI_SKY = '#D8C8B8'
+export const LIGHT_HEMI_GROUND = NEW.ground
+export const LIGHT_AMBIENT = '#F0E8E0'
 export const LIGHT_FILL = '#C8B8D8'
 export const SHADOW_WARM = '#C8B8D8'
-export const FOG_COLOR = '#C8C0C8'
 
-/** Stage dust / grime (New / Settled / Abandoned / Adopted). */
+export const SMOKE_COLOR = NEW.smoke
+
+/** Stage dust / grime (New / Settled / Abandoned / Adopted) — unchanged decay shape. */
 export const STAGE_DUST = [0, 0.22, 0.35, 0.25] as const
 export const STAGE_GRIME = [0, 0.18, 0.55, 0.35] as const
 export const STAGE_GRIME_SCALE = 0.7
@@ -194,7 +226,7 @@ export function hexSaturationValue(hex: string): { s: number; v: number } {
   return { s, v }
 }
 
-/** Assert gated entries: S ≥ 24% and V ≥ 15% (mauve.shadow sits ~24.3%). */
+/** Assert gated entries: S ≥ 24% and V ≥ 15%. */
 export function runPaletteCheck(
   hexes: readonly string[] = GATED_PALETTE_HEX,
 ): PaletteCheckFail[] {
@@ -246,7 +278,7 @@ export const WallFamily = {
 } as const
 export type WallFamilyId = (typeof WallFamily)[keyof typeof WallFamily]
 
-/** Typology → wall family (storyboard mapping). */
+/** Typology → wall family (unchanged mapping). */
 export const FORM_WALL_FAMILY: Record<string, WallFamilyId> = {
   row: WallFamily.brick,
   walkup: WallFamily.brick,
@@ -259,7 +291,7 @@ export const FORM_WALL_FAMILY: Record<string, WallFamilyId> = {
   warehouse: WallFamily.lav,
   heavyPlant: WallFamily.indBrick,
   heavy: WallFamily.indBrick,
-  railYard: WallFamily.lav, // mauve bake; family keep soft
+  railYard: WallFamily.lav,
   rail: WallFamily.lav,
   civic: WallFamily.cream,
   housing: WallFamily.brick,
@@ -284,5 +316,5 @@ export function wallBaseHex(family: WallFamilyId): string {
 /** Trim hex: cream on brick walls; brick accents on cream walls; cream on lav. */
 export function trimBaseHex(family: WallFamilyId): string {
   if (family === WallFamily.cream) return RAMP_BRICK.base
-  return RAMP_CREAM.base
+  return NEW.trim
 }

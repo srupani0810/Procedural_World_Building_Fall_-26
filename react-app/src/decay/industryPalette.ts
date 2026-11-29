@@ -25,6 +25,7 @@ export const INDUSTRY_BEFORE = {
   glass: RAMP_GLASS.base,
   stack: FORM_PALETTES.factory.extras.stackLit!,
   stackSh: FORM_PALETTES.factory.extras.stackSh!,
+  stackBand: FORM_PALETTES.factory.extras.stackBand!,
   bodies: FORM_PALETTES.factory.wallTones,
   warehouseBodies: FORM_PALETTES.warehouse.wallTones,
   heavyBodies: FORM_PALETTES.heavyPlant.wallTones,

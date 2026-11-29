@@ -28,8 +28,10 @@ function makeSmokeTexture() {
   c.height = 64
   const g = c.getContext('2d')!
   const grd = g.createRadialGradient(32, 32, 2, 32, 32, 30)
-  grd.addColorStop(0, 'rgba(190,190,190,0.55)')
-  grd.addColorStop(1, 'rgba(190,190,190,0)')
+  grd.addColorStop(0, 'rgba(255,255,255,0.95)')
+  grd.addColorStop(0.35, 'rgba(255,255,255,0.55)')
+  grd.addColorStop(0.65, 'rgba(180,180,180,0.35)')
+  grd.addColorStop(1, 'rgba(0,0,0,0)')
   g.fillStyle = grd
   g.fillRect(0, 0, 64, 64)
   const tex = new CanvasTexture(c)
@@ -144,8 +146,8 @@ export function LifeLayer({
           map={smokeTex}
           transparent
           depthWrite={false}
-          opacity={0.4}
-          color="#B7B3D6"
+          opacity={0.72}
+          color="#E8DEC0"
           toneMapped={false}
         />
       </instancedMesh>

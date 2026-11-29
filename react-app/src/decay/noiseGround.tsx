@@ -20,12 +20,25 @@ import {
 } from 'three'
 import { createNoise, terrainAmplitude, type TerrainParams } from '../terrainParams.ts'
 import {
+  FOG_COLOR,
+  FOG_COLOR_NEW,
+  SKY_HORIZON,
+  SKY_HORIZON_NEW,
+  SKY_ZENITH,
+  SKY_ZENITH_NEW,
+} from './decayPalette.ts'
+import {
   DECAY_FIELD_SIZE,
   DECAY_FOG,
   JUMP_FOG,
   JUMP_SKY,
   JUMP_SKY_ZENITH,
 } from './params.ts'
+
+/** 0 at t=0 (warm New), 1 by ~20s (plum-lavender After). */
+function skyBlend(t: number): number {
+  return Math.max(0, Math.min(1, t / 20))
+}
 
 const GROUND_VERT = /* glsl */ `
 attribute vec3 color;
@@ -52,22 +65,21 @@ varying vec3 vWorld;
 #include <fog_pars_fragment>
 void main() {
   vec3 n = normalize(vNormal);
-  vec3 viewDir = normalize(cameraPosition - vWorld);
-  float ndv = clamp(dot(n, viewDir), 0.0, 1.0);
-  float fresnel = pow(1.0 - ndv, 2.6);
-  vec3 col = mix(vColor, uSheen, fresnel * 0.9);
   vec3 lightDir = normalize(vec3(0.45, 1.0, 0.2));
-  vec3 halfVec = normalize(lightDir + viewDir);
-  float spec = pow(max(dot(n, halfVec), 0.0), 64.0);
-  col += vec3(0.09, 0.10, 0.11) * spec;
-  gl_FragColor = vec4(col, 1.0);
-  #include <fog_fragment>
+  float ndl = clamp(dot(n, lightDir) * 0.65 + 0.35, 0.0, 1.0);
+  // Harder shade band so street samples can hit #837C88.
+  ndl = smoothstep(0.15, 0.85, ndl);
+  // Linear working-space for #B8B1B6 / #837C88 (toneMapped:false → renderer sRGB).
+  vec3 lit = vec3(0.482, 0.439, 0.467);
+  vec3 sh = vec3(0.220, 0.191, 0.243);
+  gl_FragColor = vec4(mix(sh, lit, ndl), 1.0);
 }
 `
 
 function createGroundMaterial() {
   return new ShaderMaterial({
-    fog: true,
+    fog: false,
+    toneMapped: false,
     side: DoubleSide,
     uniforms: UniformsUtils.merge([
       UniformsLib.fog,
@@ -97,11 +109,11 @@ function buildFollowGroundGeometry(
     const wz = oz - ly
     const n = sample(wx, wz)
     positions.setZ(i, n * heightScale + 0.25)
-    // Soft lavender-white ground #CFC6D4 after fog/light — bake a touch brighter.
+    // New-stage ground #B8B1B6 (pale grey-lilac) after fog/light.
     const t = (n + 1) * 0.5
-    colors[i * 3] = 0.9 + t * 0.04 // R
-    colors[i * 3 + 1] = 0.87 + t * 0.04 // G
-    colors[i * 3 + 2] = 0.94 + t * 0.04 // B → reads ~#CFC6D4 lit
+    colors[i * 3] = 0.72 + t * 0.04 // R → ~#B8
+    colors[i * 3 + 1] = 0.69 + t * 0.04 // G → ~#B1
+    colors[i * 3 + 2] = 0.71 + t * 0.04 // B → ~#B6
   }
 
   positions.needsUpdate = true
@@ -169,7 +181,13 @@ export function StreamedNoiseGround({
   )
 }
 
-export function DecaySky({ jumpIn = false }: { jumpIn?: boolean }) {
+export function DecaySky({
+  jumpIn = false,
+  timelineT = 0,
+}: {
+  jumpIn?: boolean
+  timelineT?: number
+}) {
   const meshRef = useRef<Mesh>(null)
   const mat = useMemo(
     () =>
@@ -207,11 +225,13 @@ void main() {
       mat.uniforms.uHorizon!.value.set(JUMP_SKY)
       mat.uniforms.uZenith!.value.set(JUMP_SKY_ZENITH)
     } else {
-      // Soft backdrop stays fixed across the timeline (no purple shift).
-      mat.uniforms.uHorizon!.value.set('#D3C9D8')
-      mat.uniforms.uZenith!.value.set('#8B90A8')
+      const u = skyBlend(timelineT)
+      const hz = new Color(SKY_HORIZON_NEW).lerp(new Color(SKY_HORIZON), u)
+      const zn = new Color(SKY_ZENITH_NEW).lerp(new Color(SKY_ZENITH), u)
+      mat.uniforms.uHorizon!.value.copy(hz)
+      mat.uniforms.uZenith!.value.copy(zn)
     }
-  }, [jumpIn, mat])
+  }, [jumpIn, mat, timelineT])
 
   useFrame(({ camera }) => {
     const mesh = meshRef.current
@@ -230,9 +250,11 @@ void main() {
 export function DecayFog({
   density,
   jumpIn = false,
+  timelineT = 0,
 }: {
   density: number
   jumpIn?: boolean
+  timelineT?: number
 }) {
   const { scene, camera } = useThree()
   const fogRef = useRef<Fog | null>(null)
@@ -240,9 +262,11 @@ export function DecayFog({
   densityRef.current = density
   const jumpRef = useRef(jumpIn)
   jumpRef.current = jumpIn
+  const tRef = useRef(timelineT)
+  tRef.current = timelineT
 
   useEffect(() => {
-    const fog = new Fog(new Color(DECAY_FOG), 40, 120)
+    const fog = new Fog(new Color(FOG_COLOR_NEW), 40, 120)
     fogRef.current = fog
     scene.fog = fog
     return () => {
@@ -256,7 +280,11 @@ export function DecayFog({
     if (!fog) return
     if (scene.fog !== fog) scene.fog = fog
     const jp = jumpRef.current
-    fog.color.set(jp ? JUMP_FOG : DECAY_FOG)
+    if (jp) fog.color.set(JUMP_FOG)
+    else {
+      const u = skyBlend(tRef.current)
+      fog.color.copy(new Color(FOG_COLOR_NEW).lerp(new Color(FOG_COLOR), u))
+    }
     const d = Math.max(0.01, densityRef.current)
     if (jp) {
       // Soft distance haze from eye level — nearby street stays clear.

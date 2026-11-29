@@ -1,0 +1,14 @@
+{
+  "drawn": 4863,
+  "attrs": 12,
+  "bad": [
+    "heavyPlant.lit:17",
+    "road.lit:24",
+    "ground.lit:null"
+  ],
+  "brickShare": {
+    "total": 3208,
+    "brick": 2476,
+    "pct": 77.2
+  }
+}

@@ -221,6 +221,9 @@ float isCreamG = 0.0;
 float wallKeepMask = 0.0;
 vec3 wallKeepOut = vec3(0.0);
 float wallKeepShade = 1.0;
+vec3 wallKeepDeep = vec3(0.0);
+float wallKeepDust = 0.0;
+float wallKeepGrime = 0.0;
 `
 
 const FRAG_CHUNK = /* glsl */ `
@@ -359,8 +362,8 @@ col = mix(col, adoptWin, bandClaimed * adoptWinMask);
 col = mix(col, mix(col, adoptWin, 0.55), bandClaimed * face * winBandClaim * 0.55);
 claimEmitCol = adoptWin;
 claimEmitAmt = bandClaimed * max(adoptWinMask, face * winBandClaim * 0.45) * 1.85;
-// Orbit-readable window: restore after fog + tonemap to display #FFC36B.
-claimWinOut = vec3(1.0, 0.765, 0.420);
+// Orbit-readable window: restore after fog + tonemap to New-stage warm glass lit.
+claimWinOut = vec3(0.945, 0.812, 0.545); // #F1CF8B
 claimWinMask = bandClaimed * step(0.45, adoptWinMask);
 
 // Remember wall albedo for post-fog restore (keeps per-form bake through atmosphere).
@@ -371,6 +374,9 @@ claimWinMask = bandClaimed * step(0.45, adoptWinMask);
   float boxWall = isBox * face * (1.0 - winMask0 * 0.85) * (1.0 - claimWinMask);
   wallKeepMask = max(kitWall, boxWall);
   wallKeepOut = mix(boxTone, vBakeColor, step(0.5, uUseVertexBase));
+  wallKeepDeep = deepTone;
+  wallKeepDust = dustAmt;
+  wallKeepGrime = grimeAmt * grimeMask * grimeScale * grimeBrick;
 }
 
 // Ground doors on claimed industry / warehouse / plant — open, warm lit (readable from orbit).
@@ -649,35 +655,46 @@ totalEmissiveRadiance += claimEmitCol * claimEmitAmt;
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       /* glsl */ `
-// Soft same-hue shadow floors + capture pre-fog shade for wall restore.
+// Soft same-hue shadow floors + capture lit factor for wall restore.
 {
   float outL = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
   if (isIndBrickG > 0.5) {
     outgoingLight = max(outgoingLight, uDeepPlaster);
   }
-  // Never let shadows crush to gray/black: floor at deepTone * 0.85 of bake.
   vec3 bakeFloor = diffuseColor.rgb * vBakeColor * 0.55;
   if (outL < 0.08) outgoingLight = max(outgoingLight, bakeFloor);
   if (wallKeepMask > 0.35) {
     float outLs = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
-    // Scene lighting is dim; map the lit half of the range up to bake hex.
-    // Cream / tan walls need a higher floor so orbit samples stay near form.lit.
-    float shLo = mix(0.64, 0.78, isCreamG);
-    shLo = mix(shLo, 0.52, isLavG); // lav deep toward form.shadow
-    wallKeepShade = mix(shLo, 1.0, smoothstep(0.015, 0.1, outLs));
+    // Higher lit bar — fill light was marking shadow faces as lit (cream/ochre miss).
+    wallKeepShade = smoothstep(0.055, 0.085, outLs);
   }
 }
 #include <opaque_fragment>
 `,
     )
     // After tonemap + fog — claim windows + per-form wall bake restore.
+    // vBakeColor is linear working-space; write display sRGB so New hexes match.
     const claimRestore = /* glsl */ `
 if (claimWinMask > 0.5) gl_FragColor.rgb = claimWinOut;
 else if (wallKeepMask > 0.35) {
-  vec3 keep = wallKeepOut * wallKeepShade;
-  // Pull cream off the blue fog cast so orbit samples stay near form.lit.
-  keep = mix(keep, keep * vec3(1.02, 1.0, 0.88), isCreamG);
-  gl_FragColor.rgb = keep;
+  vec3 lin = max(wallKeepOut, vec3(0.0));
+  vec3 srgb = mix(lin * 12.92, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), lin));
+  // Same-hue New-stage shadow hexes (display sRGB) by family / bake.
+  float greenBake = step(srgb.r + 0.02, srgb.g) * step(srgb.b * 0.88, srgb.g);
+  float stoneBake = step(0.55, srgb.r) * step(0.45, srgb.g) * step(abs(srgb.r - srgb.g), 0.12);
+  vec3 sh = srgb * 0.70;
+  sh = mix(sh, vec3(0.541, 0.184, 0.165), brickFamG * (1.0 - isIndBrickG)); // #8A2F2A
+  sh = mix(sh, vec3(0.431, 0.161, 0.165), isIndBrickG); // #6E292A
+  sh = mix(sh, vec3(0.682, 0.482, 0.235), isCreamG); // #AE7B3C
+  sh = mix(sh, vec3(0.243, 0.416, 0.306), greenBake); // #3E6A4E
+  sh = mix(sh, vec3(0.604, 0.518, 0.475), stoneBake * (1.0 - greenBake) * (1.0 - isCreamG)); // #9A8479
+  vec3 lit = srgb;
+  vec3 shown = mix(sh, lit, wallKeepShade);
+  // Wear 1–3: dust/grime toward family deep (maroon / lavender After).
+  vec3 deepLin = max(wallKeepDeep, vec3(0.0));
+  vec3 deepS = mix(deepLin * 12.92, 1.055 * pow(deepLin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), deepLin));
+  float wearBlend = clamp(wallKeepDust * 0.55 + wallKeepGrime * 0.9, 0.0, 0.92);
+  gl_FragColor.rgb = mix(shown, mix(shown, deepS, 0.82), wearBlend);
 }
 `
     if (shader.fragmentShader.includes('#include <dithering_fragment>')) {
@@ -694,7 +711,7 @@ else if (wallKeepMask > 0.35) {
       shader.fragmentShader += `\n${claimRestore}\n`
     }
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v58-form'
+  material.customProgramCacheKey = () => 'decay-building-wear-v67-new'
   material.needsUpdate = true
   return { material, uniforms }
 }

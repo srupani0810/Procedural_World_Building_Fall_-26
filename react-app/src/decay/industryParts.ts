@@ -74,14 +74,14 @@ export function indShedRoof(stories: number): BufferGeometry {
   return indBox(1.04, 0.08, 0.78, INDUSTRY_BEFORE.roof, 0, stories + 0.04, -0.05)
 }
 
-/** Paint stack ramp: lit #402C27 · shadow #2A1A18 (same-hue, never gray). */
+/** Paint stack ramp: New factory brick lit/shadow (same-hue, never gray). */
 function paintIndBrickRamp(geo: BufferGeometry): BufferGeometry {
   const pos = geo.getAttribute('position')
   const nor = geo.getAttribute('normal')
   const n = pos.count
   const col = new Float32BufferAttribute(n * 3, 3)
-  const lit = new Color(INDUSTRY_BEFORE.stack) // #402C27
-  const shadow = new Color(INDUSTRY_BEFORE.stackSh) // #2A1A18
+  const lit = new Color(INDUSTRY_BEFORE.stack)
+  const shadow = new Color(INDUSTRY_BEFORE.stackSh)
   const deep = new Color(INDUSTRY_BEFORE.stackSh)
   for (let i = 0; i < n; i++) {
     const nx = nor.getX(i)
@@ -98,7 +98,7 @@ function paintIndBrickRamp(geo: BufferGeometry): BufferGeometry {
   return geo
 }
 
-/** Tall brick stack — industrial brick ramp only. */
+/** Tall brick stack + cream band near the top (illustration). */
 export function indStack(
   stories: number,
   x: number,
@@ -108,7 +108,9 @@ export function indStack(
   const g = new BoxGeometry(0.12, height, 0.12)
   _m.makeTranslation(x, stories + height * 0.5, z)
   g.applyMatrix4(_m)
-  return paintIndBrickRamp(g)
+  const shaft = paintIndBrickRamp(g)
+  const band = indBox(0.14, 0.08, 0.14, INDUSTRY_BEFORE.stackBand, x, stories + height * 0.82, z)
+  return mergeGeometries([shaft, band], false) ?? shaft
 }
 
 /** Yard fence collision — matches the three fence boxes in indLoadingYard. */

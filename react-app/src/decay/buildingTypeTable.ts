@@ -7,6 +7,7 @@
  */
 
 import { COMMERCE_BEFORE } from './commercePalette.ts'
+import { FORM_PALETTES } from './formPalette.ts'
 import { HOUSE_BEFORE } from './housePalette.ts'
 import { INDUSTRY_BEFORE } from './industryPalette.ts'
 
@@ -365,7 +366,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     },
     colors: {
       wall: COMMERCE_BEFORE.cream,
-      wallTones: ['#E0BB84', '#D9B98A', '#C9A06A'],
+      wallTones: [...FORM_PALETTES.cornerShop.wallTones],
       trim: COMMERCE_BEFORE.trim,
       roof: COMMERCE_BEFORE.roof,
       doorTones: COMMERCE_BEFORE.awnings,
@@ -421,7 +422,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     },
     colors: {
       wall: COMMERCE_BEFORE.stone,
-      wallTones: ['#C9A06A', '#D9B98A', '#B08A5A'],
+      wallTones: [...FORM_PALETTES.mainBlock.wallTones],
       trim: COMMERCE_BEFORE.trim,
       roof: COMMERCE_BEFORE.roof,
       doorTones: COMMERCE_BEFORE.awnings,
@@ -478,7 +479,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     },
     colors: {
       wall: COMMERCE_BEFORE.lav,
-      wallTones: ['#6F6296', '#8C7FA8', '#5A4F82'],
+      wallTones: [...FORM_PALETTES.downtownBlock.wallTones],
       trim: COMMERCE_BEFORE.pier,
       roof: COMMERCE_BEFORE.downtownRoof,
       doorTones: COMMERCE_BEFORE.awnings,
@@ -534,7 +535,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     },
     colors: {
       wall: COMMERCE_BEFORE.lav,
-      wallTones: ['#6F6296', '#8C7FA8', '#5A4F82'],
+      wallTones: [...FORM_PALETTES.downtownBlock.wallTones],
       trim: COMMERCE_BEFORE.pier,
       roof: COMMERCE_BEFORE.downtownRoof,
       doorTones: [COMMERCE_BEFORE.trim],
@@ -768,7 +769,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     },
     colors: {
       wall: HOUSE_BEFORE.plaster,
-      wallTones: ['#D9B98A', '#E0BB84', '#C9A06A'],
+      wallTones: [...FORM_PALETTES.civic.wallTones],
       trim: HOUSE_BEFORE.stone,
       roof: '#3A4468',
       doorTones: HOUSE_BEFORE.doors,

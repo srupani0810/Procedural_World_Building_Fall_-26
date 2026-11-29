@@ -1951,8 +1951,8 @@ export function RoadNetwork({
             side={DoubleSide}
             roughness={jumpIn ? 0.82 : 0.88}
             metalness={0}
-            emissive={jumpIn ? '#7A6A7A' : '#5A4A5A'}
-            emissiveIntensity={jumpIn ? 0.5 : 0.28}
+            emissive={jumpIn ? '#7A6A7A' : '#4A6670'}
+            emissiveIntensity={jumpIn ? 0.5 : 0.32}
             polygonOffset
             polygonOffsetFactor={-3}
             polygonOffsetUnits={-3}

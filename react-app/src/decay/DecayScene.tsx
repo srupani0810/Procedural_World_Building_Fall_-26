@@ -147,11 +147,11 @@ export default function DecayScene({
       dpr={[1, 1.75]}
     >
       <color attach="background" args={[jumpIn ? JUMP_SKY : DECAY_SKY]} />
-      <DecaySky jumpIn={jumpIn} />
-      <DecayFog density={view.fogDensity} jumpIn={jumpIn} />
-      {/* Warm key + soft lavender fill — matches ref screenshot lighting. */}
-      <hemisphereLight args={['#B8B0C8', '#A898B0', jumpIn ? 0.72 : 0.78]} />
-      <ambientLight intensity={jumpIn ? 0.42 : 0.4} color="#E8E0EC" />
+      <DecaySky jumpIn={jumpIn} timelineT={timelineT} />
+      <DecayFog density={view.fogDensity} jumpIn={jumpIn} timelineT={timelineT} />
+      {/* Warm key + soft fill — New-stage illustration lighting. */}
+      <hemisphereLight args={['#D8C8B8', '#B8B1B6', jumpIn ? 0.72 : 0.82]} />
+      <ambientLight intensity={jumpIn ? 0.42 : 0.44} color="#F0E8E0" />
       <directionalLight
         position={[8, 14, 4]}
         intensity={jumpIn ? 1.45 : 1.55}
