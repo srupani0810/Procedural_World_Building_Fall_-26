@@ -77,6 +77,14 @@
   color: #8f1d14;
 }
 
+.decay-tutorial-hint {
+  margin: 0 0 10px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #8f1d14;
+  opacity: 0.85;
+}
+
 .decay-tutorial-actions {
   display: flex;
   flex-wrap: wrap;

@@ -256,7 +256,7 @@ export function DecayShell({
   onTutorialOpen,
   onTutorialToggle,
   onTutorialClose,
-  onTutorialPauseToggle,
+  onTutorialWaitingChange,
   onGuidedReachEnd,
   onWatchTimeline,
   onSkipToPhase2,
@@ -317,7 +317,7 @@ export function DecayShell({
   /** Top-bar TUTORIAL — open at step 1, or close if already open. */
   onTutorialToggle?: () => void
   onTutorialClose?: (reason: 'skip' | 'done') => void
-  onTutorialPauseToggle?: () => void
+  onTutorialWaitingChange?: (waiting: boolean) => void
   onGuidedReachEnd?: () => void
   onWatchTimeline?: () => void
   onSkipToPhase2?: () => void
@@ -583,6 +583,8 @@ export function DecayShell({
                   data-tour="timeline-play"
                   onClick={() => {
                     if (timelineT >= INTRO_DURATION) onTimelineT(0)
+                    // While a tutorial card is waiting, Play cannot unpause —
+                    // parent keeps playing=false so this stays on "Play".
                     onTimelinePlaying(!timelinePlaying)
                   }}
                 >
@@ -2102,9 +2104,11 @@ export function DecayShell({
         open={tutorialOpen && screen !== 'entry'}
         flow={tutorialFlow}
         timelineT={timelineT}
-        timelinePlaying={timelinePlaying}
         phase2Ready={tutorialPhase2Ready}
-        onTogglePause={onTutorialPauseToggle}
+        onPauseTimeline={() => onTimelinePlaying(false)}
+        onPlayTimeline={() => onTimelinePlaying(true)}
+        onSeekTimeline={(t) => onTimelineT(t)}
+        onWaitingChange={onTutorialWaitingChange}
         onGuidedReachEnd={onGuidedReachEnd}
         onClose={(reason) => {
           setTutorialSeen(true)
