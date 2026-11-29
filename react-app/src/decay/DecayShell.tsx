@@ -52,6 +52,11 @@ import type {
 } from './params.ts'
 import { DECAY_STAGE } from './params.ts'
 import { DecayWelcome } from './DecayWelcome.tsx'
+import {
+  DecayTutorial,
+  readTutorialSeen,
+  TutorialReplayChip,
+} from './DecayTutorial.tsx'
 import { minBuildableSpacing, regularStreetVariation } from './streetVariation.ts'
 
 type FoldProps = {
@@ -181,18 +186,6 @@ function StageTimeChart({
   )
 }
 
-function PhaseRail({ active }: { active: 'phase1' | 'phase2' | 'entry' }) {
-  return (
-    <div className="decay-phase-rail" aria-label="Phases">
-      <span className={active === 'phase1' || active === 'entry' ? 'is-on' : undefined}>
-        Phase 1 · Timeline
-      </span>
-      <span className="decay-phase-rail-line" aria-hidden />
-      <span className={active === 'phase2' ? 'is-on' : undefined}>Phase 2 · Continuous</span>
-    </div>
-  )
-}
-
 function filterLog(lines: string[], filter: DecayLogFilter) {
   if (filter === 'all') return lines
   const key =
@@ -254,6 +247,9 @@ export function DecayShell({
   onClaimMode,
   onClaimByRule,
   claimStats,
+  tutorialOpen = false,
+  onTutorialOpen,
+  onTutorialClose,
 }: {
   screen: DecayScreen
   onScreen: (s: DecayScreen) => void
@@ -297,7 +293,11 @@ export function DecayShell({
   onClaimMode?: (on: boolean) => void
   onClaimByRule?: () => void
   claimStats?: ClaimStats
+  tutorialOpen?: boolean
+  onTutorialOpen?: () => void
+  onTutorialClose?: (reason: 'skip' | 'done') => void
 }) {
+  const [tutorialSeen, setTutorialSeen] = useState(() => readTutorialSeen())
   const [logFilter, setLogFilter] = useState<DecayLogFilter>('all')
   const filteredLog = useMemo(() => filterLog(roadLog, logFilter), [roadLog, logFilter])
   const fieldTab = buildings.activeField
@@ -425,12 +425,13 @@ export function DecayShell({
             <div className="decay-claim-bar" role="group" aria-label="Claim reuse">
               <button
                 type="button"
+                data-tour="claim-mode"
                 className={claimMode ? 'is-active' : undefined}
                 onClick={() => onClaimMode?.(!claimMode)}
               >
                 Claim mode
               </button>
-              <button type="button" onClick={() => onClaimByRule?.()}>
+              <button type="button" data-tour="claim-by-rule" onClick={() => onClaimByRule?.()}>
                 Claim by rule
               </button>
               {claimStats ? (
@@ -470,8 +471,15 @@ export function DecayShell({
 
       {screen === 'entry' ? (
         <DecayWelcome
-          onEnterField={() => onScreen('roads')}
-          onWatchTimeline={() => onScreen('phase1')}
+          onEnterField={() => {
+            onScreen('phase1')
+            if (!readTutorialSeen()) onTutorialOpen?.()
+            else setTutorialSeen(true)
+          }}
+          onWatchTimeline={() => {
+            onScreen('phase1')
+            onTimelinePlaying(true)
+          }}
           onSkipTutorial={() => onScreen('roads')}
         />
       ) : null}
@@ -483,7 +491,15 @@ export function DecayShell({
               <p className="decay-panel-kicker">
                 Phase 1 · Timeline intro · {timelineT.toFixed(1)}s / {INTRO_DURATION}s
               </p>
-              <p className="decay-stage-label" aria-live="polite">
+              {tutorialSeen && !tutorialOpen ? (
+                <TutorialReplayChip
+                  onReplay={() => {
+                    onScreen('phase1')
+                    onTutorialOpen?.()
+                  }}
+                />
+              ) : null}
+              <p className="decay-stage-label" data-tour="stage-label" aria-live="polite">
                 Frontier · {stageLabelTitle(frontierStageLabel(stageCounts))}
                 <span className="decay-stage-counts">
                   {' '}
@@ -530,6 +546,7 @@ export function DecayShell({
                 <button
                   type="button"
                   className="decay-btn decay-btn-fill"
+                  data-tour="timeline-play"
                   onClick={() => {
                     if (timelineT >= INTRO_DURATION) onTimelineT(0)
                     onTimelinePlaying(!timelinePlaying)
@@ -552,6 +569,7 @@ export function DecayShell({
               <button
                 type="button"
                 className="decay-btn"
+                data-tour="skip-phase2"
                 onClick={() => {
                   onTimelinePlaying(false)
                   onTimelineT(INTRO_DURATION)
@@ -562,6 +580,7 @@ export function DecayShell({
                 Skip to Phase 2
               </button>
             </Fold>
+            <div data-tour="absence-clock">
             <Fold title="Absence Clock" defaultOpen>
               <p className="decay-hint">
                 Age thresholds (same shape as Weathering v3). Decay speed scales age after onset.
@@ -603,6 +622,7 @@ export function DecayShell({
                 onChange={(reclaimedAt) => onAbsenceClock({ reclaimedAt })}
               />
             </Fold>
+            </div>
             <Fold title="Roads" defaultOpen={false}>
               <button type="button" className="decay-btn" onClick={() => onScreen('roads')}>
                 Open road graph
@@ -624,7 +644,7 @@ export function DecayShell({
             </Fold>
           </aside>
           <div className="decay-dock decay-dock-wide">
-            <div className="decay-chart">
+            <div className="decay-chart" data-tour="stage-chart">
               <div className="decay-chart-head">
                 <p className="decay-chart-title">Lots by stage over time</p>
                 <div className="decay-chart-counts" aria-label="Stage counts">
@@ -2035,6 +2055,15 @@ export function DecayShell({
           ) : null}
         </>
       ) : null}
+
+      <DecayTutorial
+        open={tutorialOpen && screen !== 'entry'}
+        timelinePlaying={timelinePlaying}
+        onClose={(reason) => {
+          setTutorialSeen(true)
+          onTutorialClose?.(reason)
+        }}
+      />
     </div>
   )
 }

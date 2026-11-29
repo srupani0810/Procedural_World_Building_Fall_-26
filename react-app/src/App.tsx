@@ -363,6 +363,7 @@ function App() {
   const [decayScreen, setDecayScreen] = useState<DecayScreen>('entry')
   /** City canvas mounts on first Enter/Watch and stays until Leave DECAY (reuse on Exit field). */
   const [decayCityLive, setDecayCityLive] = useState(false)
+  const [decayTutorialOpen, setDecayTutorialOpen] = useState(false)
   const onDecayScreen = useCallback((s: DecayScreen) => {
     setDecayScreen(s)
     if (s !== 'entry') {
@@ -793,10 +794,14 @@ function App() {
             setDecayGraphReset((n) => n + 1)
           }}
           onLeaveApp={() => {
+            setDecayTutorialOpen(false)
             setDecayCityLive(false)
             setDecayScreen('entry')
             handleMode('3d')
           }}
+          tutorialOpen={decayTutorialOpen}
+          onTutorialOpen={() => setDecayTutorialOpen(true)}
+          onTutorialClose={() => setDecayTutorialOpen(false)}
         />
       ) : null}
       {mode === 'decay' && decayDebug ? (
