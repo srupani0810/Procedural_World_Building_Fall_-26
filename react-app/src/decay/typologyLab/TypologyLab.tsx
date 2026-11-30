@@ -1,12 +1,12 @@
 /**
- * Typology lab — labeled grid of each form × 6 seeded near-LOD variants.
- * Reuses city form builders; New-stage palette by default; wear stage 0–3.
+ * Typology lab — labeled grid of each form × 6 seeded near-LOD variants
+ * on typical in-city plot footprints. Reuses city form builders.
  */
 
 import { Canvas, useThree } from '@react-three/fiber'
 import { Html, OrthographicCamera } from '@react-three/drei'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { Color } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Line, LineBasicMaterial } from 'three'
 import {
   BUILDING_TYPE_DEFAULTS,
   type BuildingFormId,
@@ -25,22 +25,25 @@ import {
   TYPOLOGY_FORMS,
   TYPOLOGY_VARIANT_COUNT,
 } from './formNearGeo.ts'
+import {
+  LAB_PLOT_SIZE,
+  LAB_STORY_HEIGHT,
+  labMassSize,
+  labStoriesForVariant,
+  maxPlotSpan,
+} from './plotSizes.ts'
 import './TypologyLab.css'
 
 export type TypologyFamily = 'all' | 'housing' | 'commerce' | 'industry' | 'civic'
+export type TypologyViewMode = 'threeQuarter' | 'side'
 
 type Props = {
   open: boolean
   onClose: () => void
-  /** Optional external control of family filter (screenshots). */
   initialFamily?: TypologyFamily
   initialSeed?: number
   initialWear?: number
 }
-
-const COL_GAP = 3.4
-const ROW_GAP = 5.6
-const FAMILY_GAP = 1.8
 
 const FAMILY_ORDER: Array<'housing' | 'commerce' | 'industry' | 'civic'> = [
   'housing',
@@ -54,19 +57,81 @@ function formsForFamily(family: TypologyFamily): BuildingFormId[] {
   return TYPOLOGY_FORMS.filter((id) => BUILDING_TYPE_DEFAULTS[id].family === family)
 }
 
-function VariantMesh({
+function PlotFootprint({ w, d }: { w: number; d: number }) {
+  const line = useMemo(() => {
+    const hw = w * 0.5
+    const hd = d * 0.5
+    const geo = new BufferGeometry()
+    geo.setAttribute(
+      'position',
+      new BufferAttribute(
+        new Float32Array([
+          -hw, 0.04, -hd,
+          hw, 0.04, -hd,
+          hw, 0.04, hd,
+          -hw, 0.04, hd,
+          -hw, 0.04, -hd,
+        ]),
+        3,
+      ),
+    )
+    const mat = new LineBasicMaterial({
+      color: '#cbb9a8',
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+    })
+    const obj = new Line(geo, mat)
+    obj.raycast = () => null
+    return obj
+  }, [w, d])
+
+  useEffect(
+    () => () => {
+      line.geometry.dispose()
+      ;(line.material as LineBasicMaterial).dispose()
+    },
+    [line],
+  )
+
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} raycast={() => null}>
+        <planeGeometry args={[w, d]} />
+        <meshBasicMaterial
+          color="#f6ebd2"
+          transparent
+          opacity={0.06}
+          side={DoubleSide}
+          depthWrite={false}
+        />
+      </mesh>
+      <primitive object={line} />
+    </group>
+  )
+}
+
+function VariantCell({
   form,
   seed,
   variantIndex,
   wear,
   material,
+  x,
+  z,
 }: {
   form: BuildingFormId
   seed: number
   variantIndex: number
   wear: number
   material: ReturnType<typeof createLabBuildingWearMaterial>['material']
+  x: number
+  z: number
 }) {
+  const plot = LAB_PLOT_SIZE[form]
+  const stories = labStoriesForVariant(form, variantIndex)
+  const mass = labMassSize(form, stories)
+
   const geo = useMemo(() => {
     const base = nearGeometryForFormVariant(form, seed, variantIndex)
     return attachTypologyWearAttrs(base, wear, form, seed, variantIndex)
@@ -74,19 +139,23 @@ function VariantMesh({
 
   useEffect(() => () => geo.dispose(), [geo])
 
-  const sy = Math.max(
-    1.6,
-    BUILDING_TYPE_DEFAULTS[form].size.storyMin * (form === 'civic' ? 1.2 : 0.55),
-  )
+  // City: scale X/Z = footprint, Y = storyHeight (3.1); local Y encodes stories.
+  // Civic unit box is 1 tall → scale Y to full mass height.
+  const sx = mass.width
+  const sy = form === 'civic' ? mass.height : LAB_STORY_HEIGHT
+  const sz = mass.depth
 
   return (
-    <mesh
-      geometry={geo}
-      material={material}
-      scale={[1.15, sy, 1.15]}
-      castShadow={false}
-      receiveShadow={false}
-    />
+    <group position={[x, 0, z]}>
+      <PlotFootprint w={plot.w} d={plot.d} />
+      <mesh
+        geometry={geo}
+        material={material}
+        scale={[sx, sy, sz]}
+        castShadow={false}
+        receiveShadow={false}
+      />
+    </group>
   )
 }
 
@@ -96,31 +165,64 @@ function FormRow({
   wear,
   material,
   z,
+  cellPitch,
 }: {
   form: BuildingFormId
   seed: number
   wear: number
   material: ReturnType<typeof createLabBuildingWearMaterial>['material']
   z: number
+  cellPitch: number
 }) {
   const label = BUILDING_TYPE_DEFAULTS[form].label
-  const rowWidth = (TYPOLOGY_VARIANT_COUNT - 1) * COL_GAP
+  const plot = LAB_PLOT_SIZE[form]
+  const rowWidth = (TYPOLOGY_VARIANT_COUNT - 1) * cellPitch
+  const labelZ = plot.d * 0.5 + 2.4
+
   return (
     <group position={[0, 0, z]}>
-      <Html position={[-rowWidth * 0.5 - 1.6, 1.2, 0]} center className="typology-lab-html-label">
+      {Array.from({ length: TYPOLOGY_VARIANT_COUNT }, (_, i) => (
+        <VariantCell
+          key={i}
+          form={form}
+          seed={seed}
+          variantIndex={i}
+          wear={wear}
+          material={material}
+          x={-rowWidth * 0.5 + i * cellPitch}
+          z={0}
+        />
+      ))}
+      <Html
+        position={[0, 0.05, labelZ]}
+        center
+        className="typology-lab-html-label"
+        style={{ pointerEvents: 'none' }}
+      >
         {label}
       </Html>
-      {Array.from({ length: TYPOLOGY_VARIANT_COUNT }, (_, i) => (
-        <group key={i} position={[-rowWidth * 0.5 + i * COL_GAP, 0, 0]}>
-          <VariantMesh
-            form={form}
-            seed={seed}
-            variantIndex={i}
-            wear={wear}
-            material={material}
-          />
-        </group>
-      ))}
+    </group>
+  )
+}
+
+function ScaleBar({ x, z }: { x: number; z: number }) {
+  return (
+    <group position={[x, 0.05, z]}>
+      <mesh position={[5, 0, 0]}>
+        <boxGeometry args={[10, 0.1, 0.4]} />
+        <meshBasicMaterial color="#f6ebd2" />
+      </mesh>
+      <mesh position={[0, 0, 0]}>
+        <boxGeometry args={[0.25, 0.28, 0.55]} />
+        <meshBasicMaterial color="#d12e1f" />
+      </mesh>
+      <mesh position={[10, 0, 0]}>
+        <boxGeometry args={[0.25, 0.28, 0.55]} />
+        <meshBasicMaterial color="#d12e1f" />
+      </mesh>
+      <Html position={[5, 0.7, 0]} center className="typology-lab-html-label is-scale">
+        10 m
+      </Html>
     </group>
   )
 }
@@ -129,12 +231,22 @@ function LabScene({
   family,
   seed,
   wear,
+  viewMode,
 }: {
   family: TypologyFamily
   seed: number
   wear: number
+  viewMode: TypologyViewMode
 }) {
   const forms = useMemo(() => formsForFamily(family), [family])
+  const pitch = useMemo(() => maxPlotSpan(forms) * 1.5, [forms])
+  const rowPitch = useMemo(() => {
+    let maxD = 1
+    for (const f of forms) maxD = Math.max(maxD, LAB_PLOT_SIZE[f].d)
+    // Clearance below label + next row's plot: ≥ 1.5× largest footprint.
+    return Math.max(pitch, maxD * 1.5 + 6)
+  }, [forms, pitch])
+
   const matLive = useMemo(
     () => materialityForCompare(createDefaultMateriality()),
     [],
@@ -144,7 +256,6 @@ function LabScene({
   useEffect(() => {
     syncWearUniforms(bundle.uniforms, matLive, 'normal')
     bundle.uniforms.uUseVertexBase.value = 1
-    // New-stage look: keep wear scrub at the selected stage via vertex attrs.
     bundle.material.needsUpdate = true
   }, [bundle, matLive, wear])
 
@@ -156,65 +267,113 @@ function LabScene({
       form?: BuildingFormId
       family?: string
       z: number
+      x: number
     }> = []
+    // Side/elevation: forms side-by-side along X so façades don't occlude.
+    // 3/4: forms stacked along Z.
+    if (viewMode === 'side') {
+      const blockW = (TYPOLOGY_VARIANT_COUNT - 1) * pitch + maxPlotSpan(forms) + pitch * 0.35
+      let x = 0
+      const formList: BuildingFormId[] = []
+      if (family === 'all') {
+        for (const fam of FAMILY_ORDER) {
+          formList.push(
+            ...forms.filter((f) => BUILDING_TYPE_DEFAULTS[f].family === fam),
+          )
+        }
+      } else {
+        formList.push(...forms)
+      }
+      for (const form of formList) {
+        rows.push({ kind: 'form', form, z: 0, x })
+        x += blockW
+      }
+      return { rows, depth: rowPitch, rowPitch, width: Math.max(x, blockW), mode: 'side' as const }
+    }
+
     let z = 0
     if (family === 'all') {
       for (const fam of FAMILY_ORDER) {
         const group = forms.filter((f) => BUILDING_TYPE_DEFAULTS[f].family === fam)
         if (group.length === 0) continue
-        rows.push({ kind: 'family', family: fam, z })
-        z += 1.1
+        rows.push({ kind: 'family', family: fam, z, x: 0 })
+        z += 3
         for (const form of group) {
-          rows.push({ kind: 'form', form, z })
-          z += ROW_GAP
+          rows.push({ kind: 'form', form, z, x: 0 })
+          z += rowPitch
         }
-        z += FAMILY_GAP
+        z += rowPitch * 0.2
       }
     } else {
       for (const form of forms) {
-        rows.push({ kind: 'form', form, z })
-        z += ROW_GAP
+        rows.push({ kind: 'form', form, z, x: 0 })
+        z += rowPitch
       }
     }
-    return { rows, depth: Math.max(z, ROW_GAP) }
-  }, [family, forms])
+    return {
+      rows,
+      depth: Math.max(z, rowPitch),
+      rowPitch,
+      width: (TYPOLOGY_VARIANT_COUNT - 1) * pitch + maxPlotSpan(forms),
+      mode: 'threeQuarter' as const,
+    }
+  }, [family, forms, rowPitch, pitch, viewMode])
 
   const { camera, invalidate } = useThree()
   useLayoutEffect(() => {
-    const midZ = layout.depth * 0.5 - ROW_GAP * 0.5
-    const spanX = (TYPOLOGY_VARIANT_COUNT - 1) * COL_GAP + 2
-    const spanZ = Math.max(layout.depth, ROW_GAP)
-    const dist = Math.max(spanX, spanZ) * 0.72
-    // Isometric-style 3/4: equal X/Z bias, elevated Y.
-    camera.position.set(dist * 0.92, dist * 0.78, midZ + dist * 0.92)
-    camera.lookAt(0, 0.8, midZ)
+    const midZ = layout.mode === 'side' ? 0 : layout.depth * 0.5 - layout.rowPitch * 0.5
+    const midX = layout.mode === 'side' ? layout.width * 0.5 - pitch : 0
+    const spanX = layout.width
+    const spanZ = Math.max(layout.depth, layout.rowPitch)
+    const span = Math.max(spanX, spanZ)
+
+    if (viewMode === 'side') {
+      // Straight-on elevation of −Z façades.
+      const dist = Math.max(40, maxPlotSpan(forms) * 2.2)
+      const tallest = Math.max(
+        ...forms.map((f) => labMassSize(f, BUILDING_TYPE_DEFAULTS[f].size.storyMax).height),
+        20,
+      )
+      camera.position.set(midX, tallest * 0.45, midZ - dist)
+      camera.lookAt(midX, tallest * 0.35, midZ)
+    } else {
+      const dist = span * 0.75
+      camera.position.set(dist * 0.95, dist * 0.68, midZ + dist * 0.95)
+      camera.lookAt(0, span * 0.06, midZ)
+    }
+
     if ('zoom' in camera) {
       const ortho = camera as typeof camera & { zoom: number }
-      const fit = Math.min(38, 520 / Math.max(spanX, spanZ))
-      ortho.zoom = Math.max(18, fit)
+      const fit = viewMode === 'side' ? 520 / Math.max(spanX, 40) : 280 / span
+      ortho.zoom = Math.max(1.6, Math.min(viewMode === 'side' ? 12 : 14, fit))
     }
     camera.updateProjectionMatrix()
     invalidate()
-  }, [camera, invalidate, layout.depth, family, seed, wear])
+  }, [camera, invalidate, layout, family, seed, wear, viewMode, pitch, forms])
 
-  const groundW = (TYPOLOGY_VARIANT_COUNT - 1) * COL_GAP + 8
-  const groundD = layout.depth + 6
-  const midZ = layout.depth * 0.5 - ROW_GAP * 0.5
+  const groundW = layout.width + 28
+  const groundD = layout.mode === 'side' ? maxPlotSpan(forms) + 24 : layout.depth + 20
+  const midZ = layout.mode === 'side' ? 0 : layout.depth * 0.5 - layout.rowPitch * 0.5
+  const midX = layout.mode === 'side' ? layout.width * 0.5 - pitch : 0
+  const scaleX = midX - groundW * 0.42
+  const scaleZ = midZ + groundD * 0.38
 
   return (
     <>
       <color attach="background" args={['#14090e']} />
-      <ambientLight intensity={0.72} />
-      <directionalLight position={[8, 14, 6]} intensity={1.05} color="#fff4e6" />
-      <directionalLight position={[-6, 6, -4]} intensity={0.35} color="#9a8dba" />
+      {/* Same sun + fill as DecayScene (New-stage illustration lighting). */}
+      <hemisphereLight args={['#D8C8B8', '#B8B1B6', 0.82]} />
+      <ambientLight intensity={0.44} color="#F0E8E0" />
+      <directionalLight position={[8, 14, 4]} intensity={1.55} color="#FFF0D8" castShadow={false} />
+      <directionalLight position={[-5, 4, -3]} intensity={0.24} color="#C8B8D8" />
 
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, -0.01, midZ]}
+        position={[midX, 0, midZ]}
         receiveShadow={false}
       >
         <planeGeometry args={[groundW, groundD]} />
-        <meshBasicMaterial color={new Color('#2b1a24')} />
+        <meshBasicMaterial color={new Color('#1a0f14')} />
       </mesh>
 
       {layout.rows.map((row, i) =>
@@ -222,9 +381,9 @@ function LabScene({
           <Html
             key={`fam-${row.family}-${i}`}
             position={[
-              -((TYPOLOGY_VARIANT_COUNT - 1) * COL_GAP) * 0.5 - 1.6,
-              2.2,
-              row.z,
+              -((TYPOLOGY_VARIANT_COUNT - 1) * pitch) * 0.5,
+              0.1,
+              row.z + 2,
             ]}
             center
             className="typology-lab-html-label is-family"
@@ -232,16 +391,20 @@ function LabScene({
             {row.family}
           </Html>
         ) : row.form ? (
-          <FormRow
-            key={`${row.form}-${seed}-${wear}`}
-            form={row.form}
-            seed={seed}
-            wear={wear}
-            material={bundle.material}
-            z={row.z}
-          />
+          <group key={`${row.form}-${seed}-${wear}-${viewMode}`} position={[row.x, 0, 0]}>
+            <FormRow
+              form={row.form}
+              seed={seed}
+              wear={wear}
+              material={bundle.material}
+              z={row.z}
+              cellPitch={pitch}
+            />
+          </group>
         ) : null,
       )}
+
+      <ScaleBar x={scaleX} z={scaleZ} />
     </>
   )
 }
@@ -257,6 +420,8 @@ export function TypologyLab({
   const [seed, setSeed] = useState(initialSeed)
   const [seedDraft, setSeedDraft] = useState(String(initialSeed))
   const [wear, setWear] = useState(initialWear)
+  const [viewMode, setViewMode] = useState<TypologyViewMode>('threeQuarter')
+  const [labFps, setLabFps] = useState(0)
 
   useEffect(() => {
     if (!open) return
@@ -264,7 +429,26 @@ export function TypologyLab({
     setSeed(initialSeed)
     setSeedDraft(String(initialSeed))
     setWear(initialWear)
+    setViewMode('threeQuarter')
   }, [open, initialFamily, initialSeed, initialWear])
+
+  useEffect(() => {
+    if (!open) return
+    let frames = 0
+    let last = performance.now()
+    let raf = 0
+    const tick = (now: number) => {
+      frames += 1
+      if (now - last >= 500) {
+        setLabFps(Math.round((frames * 1000) / (now - last)))
+        frames = 0
+        last = now
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [open])
 
   if (!open) return null
 
@@ -330,6 +514,29 @@ export function TypologyLab({
           ))}
         </span>
 
+        <span className="typology-lab-stage" aria-label="View">
+          <button
+            type="button"
+            className={viewMode === 'threeQuarter' ? 'is-on' : undefined}
+            onClick={() => setViewMode('threeQuarter')}
+            data-testid="typology-view-34"
+          >
+            3/4
+          </button>
+          <button
+            type="button"
+            className={viewMode === 'side' ? 'is-on' : undefined}
+            onClick={() => setViewMode('side')}
+            data-testid="typology-view-side"
+          >
+            Side
+          </button>
+        </span>
+
+        <span className="typology-lab-fps" data-testid="typology-fps">
+          {labFps > 0 ? `${labFps} fps` : '— fps'}
+        </span>
+
         <button type="button" className="is-primary" onClick={onClose}>
           Close
         </button>
@@ -339,13 +546,12 @@ export function TypologyLab({
         <Canvas
           gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
           dpr={[1, 1.5]}
-          frameloop="demand"
+          frameloop="always"
         >
-          <OrthographicCamera makeDefault zoom={28} near={0.1} far={800} />
-          <LabScene family={family} seed={seed} wear={wear} />
+          <OrthographicCamera makeDefault zoom={10} near={0.1} far={4000} />
+          <LabScene family={family} seed={seed} wear={wear} viewMode={viewMode} />
         </Canvas>
       </div>
     </div>
   )
 }
-

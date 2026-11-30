@@ -31,6 +31,7 @@ import { readDebugEnabled, writeDebugEnabled } from './decay/debug/debugPrefs.ts
 import { DecayDebugPanel } from './decay/debug/DecayDebugPanel.tsx'
 import { TypologyLab } from './decay/typologyLab/TypologyLab.tsx'
 import {
+  clearPerfSample,
   recordJumpDebug,
   recordKeysDown,
   setDebugRuntimeEnabled,
@@ -657,6 +658,10 @@ function App() {
   const [decayDebug, setDecayDebug] = useState(() => readDebugEnabled())
   /** Typology lab overlay — opened from Debug; reuses form builders only. */
   const [decayTypologyLab, setDecayTypologyLab] = useState(false)
+  useEffect(() => {
+    document.body.classList.toggle('typology-lab-open', decayTypologyLab)
+    return () => document.body.classList.remove('typology-lab-open')
+  }, [decayTypologyLab])
   /** Lab Apply bumps this so city row meshes rebuild without remorphing. */
   const [decayRowMeshRevision, setDecayRowMeshRevision] = useState(0)
   const setDecayDebugPersist = useCallback((on: boolean) => {
@@ -905,7 +910,7 @@ function App() {
               onRowMeshRebuild={() => setDecayRowMeshRevision((n) => n + 1)}
               onApplyMateriality={setDecayMateriality}
             />
-          ) : (
+          ) : decayTypologyLab ? null : (
             <DecayScene
               terrain={decayTerrain}
               view={decayView}
@@ -1155,8 +1160,15 @@ function App() {
           era={decayMateriality.wear}
           hover={decayBuildingHover.info}
           typologyLabOpen={decayTypologyLab}
-          onOpenTypologyLab={() => setDecayTypologyLab(true)}
-          onCloseTypologyLab={() => setDecayTypologyLab(false)}
+          onOpenTypologyLab={() => {
+            setDecayTimelinePlaying(false)
+            clearPerfSample()
+            setDecayTypologyLab(true)
+          }}
+          onCloseTypologyLab={() => {
+            clearPerfSample()
+            setDecayTypologyLab(false)
+          }}
         />
       ) : null}
       {mode === 'decay' ? null : (

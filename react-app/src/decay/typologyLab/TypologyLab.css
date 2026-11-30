@@ -1,5 +1,10 @@
 /* Typology lab — debug grid of seeded form variants. */
 
+body.typology-lab-open .decay-shell {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .typology-lab {
   position: absolute;
   inset: 0;
@@ -116,4 +121,17 @@
   color: #d12e1f;
   font-size: 11px;
   letter-spacing: 0.14em;
+}
+
+.typology-lab-html-label.is-scale {
+  color: #f6ebd2;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.typology-lab-fps {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: #9a8a96;
 }
