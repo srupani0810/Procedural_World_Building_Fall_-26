@@ -1,7 +1,7 @@
 # STAGE 1 READY
 
 **Branch:** `typology-v3`  
-**Stage 1 commit:** (pending)  
+**Stage 1 commit:** `a48cfe7`  
 **Hard rules:** attrs 12 · draws < 250 · FPS ≥ 60 · archetypes ≤ 120
 
 ## Stage 1 — checklist
@@ -58,7 +58,7 @@
 | Stage | Status | Commit | Notes |
 | --- | --- | --- | --- |
 | 0 Lab + typologyRules | done | `f5950d0` | look unchanged |
-| 1 City mix from rules | done | (this commit) | no new archetypes |
+| 1 City mix from rules | done | `a48cfe7` | no new archetypes |
 | 2–7 | pending | | wait for continue |
 
 ---
