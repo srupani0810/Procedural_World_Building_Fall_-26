@@ -589,26 +589,35 @@ const PROPS_FROM_SITE: TypologyRule = {
       props = filterProps(ctx.form, ['rooftopBox'])
       reason = 'office — setback crown + single rooftop mechanical box'
     } else if (ctx.form === 'factory') {
-      const stackOn = area >= STACK_AREA_M2 || ctx.preferIndustrialProps
+      // Stack count ≈ floor(area / STACK_AREA_M2); presence when ≥1 (or lab prefer).
+      const stackN = Math.floor(area / STACK_AREA_M2)
+      const stackOn = stackN >= 1 || ctx.preferIndustrialProps
       props = filterProps(ctx.form, [stackOn ? 'stack' : 'none', 'dockDoor'])
       reason = stackOn
-        ? `area≥${STACK_AREA_M2} or industrial yard → stack`
-        : 'no stack'
+        ? `area ${area.toFixed(0)} / ${STACK_AREA_M2} → ≥1 stack`
+        : `area < ${STACK_AREA_M2} → no stack`
     } else if (ctx.form === 'warehouse') {
-      props = filterProps(ctx.form, ['dockDoor', area >= 700 ? 'gantry' : 'pipeLink'])
-      reason = 'dock + link from area'
+      // Dock doors from frontage (geometry uses 2–3); props mark dockDoor.
+      const { w } = siteDims(ctx)
+      const docks = Math.max(2, Math.min(3, Math.round(w / BAY_WIDTH_M)))
+      props = filterProps(ctx.form, ['dockDoor'])
+      reason = `frontage ${w.toFixed(1)} / ${BAY_WIDTH_M} → ~${docks} dock doors`
     } else if (ctx.form === 'heavyPlant') {
-      const stacks = area >= STACK_AREA_M2 * 1.5 ? 2 : 1
+      const stacks = Math.min(2, Math.max(1, Math.floor(area / STACK_AREA_M2) || 1))
       const tankOn = area >= TANK_YARD_M2
       props = filterProps(ctx.form, [
         'stack',
         tankOn ? 'tank' : 'none',
         stacks === 2 ? 'pipeLink' : 'none',
+        'gantry',
       ])
-      reason = `stacks~${stacks} tank=${tankOn} from footprint`
+      reason = `stacks ${stacks} (=area/${STACK_AREA_M2}) tank=${tankOn} (≥${TANK_YARD_M2})`
     } else if (ctx.form === 'railYard') {
-      props = filterProps(ctx.form, [area >= 600 ? 'tank' : 'dockDoor'])
-      reason = 'rail yard prop from area'
+      props = filterProps(ctx.form, [area >= TANK_YARD_M2 ? 'tank' : 'dockDoor'])
+      reason =
+        area >= TANK_YARD_M2
+          ? `area≥${TANK_YARD_M2} → water tower + ground tank`
+          : 'engine shed + bumpers'
     } else if (ctx.form === 'civic') {
       // Provisional Stage-1 civic kind from district noise + area + centrality (Stage 5 refines look).
       const n = clamp01(ctx.districtNoise)

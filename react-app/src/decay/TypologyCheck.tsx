@@ -132,7 +132,7 @@ export const TYPOLOGY_SPEC: Record<
     glass: RAMP_GLASS.base,
   },
   warehouse: {
-    wall: RAMP_LAV.base,
+    wall: RAMP_IND_BRICK.base,
     trim: RAMP_CREAM.base,
     roof: RAMP_SLATE.base,
     glass: RAMP_GLASS.base,
@@ -144,7 +144,7 @@ export const TYPOLOGY_SPEC: Record<
     glass: RAMP_GLASS.base,
   },
   railYard: {
-    wall: RAMP_LAV.base,
+    wall: RAMP_IND_BRICK.base,
     trim: RAMP_CREAM.base,
     roof: RAMP_SLATE.base,
     glass: RAMP_GLASS.base,

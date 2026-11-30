@@ -44,9 +44,9 @@ export const RAMP_BRICK_DEEP: Ramp = {
   deep: AFTER.brickDeep,
 }
 
-/** Industry brick / stacks — New factory brick; deep → maroon After. */
+/** Industry brick / stacks — Stage 4 factory brick; deep → maroon After. */
 export const RAMP_IND_BRICK: Ramp = {
-  light: '#C05848',
+  light: NEW.facMid ?? '#8A3430',
   base: NEW.facLit,
   shadow: NEW.facSh,
   deep: AFTER.brickDeep,
@@ -309,11 +309,11 @@ export const FORM_WALL_FAMILY: Record<string, WallFamilyId> = {
   downtownBlock: WallFamily.cream,
   officeTower: WallFamily.cream,
   factory: WallFamily.indBrick,
-  warehouse: WallFamily.lav,
-  heavyPlant: WallFamily.lav,
+  warehouse: WallFamily.indBrick,
+  heavyPlant: WallFamily.indBrick,
   heavy: WallFamily.indBrick,
-  railYard: WallFamily.lav,
-  rail: WallFamily.lav,
+  railYard: WallFamily.indBrick,
+  rail: WallFamily.indBrick,
   civic: WallFamily.lav,
   housing: WallFamily.brick,
   commerce: WallFamily.cream,

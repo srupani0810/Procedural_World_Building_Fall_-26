@@ -7,10 +7,8 @@
  *   Warehouse: massing(2) × tone(3) = 6
  *   Heavy: stacks(2) × tank(2) × tone(3) = 12
  *   Rail: prop(2) × tone(3) = 6
- *
- * Pick: Heavy on largest flat farthest from housing (few);
- * Warehouse on main-road plots; Factory for the rest.
- * Rail yard on Yard land-use along the reserved main spine.
+ * Stage 4: restored warehouse + rail axes (budget 120). Near = full recipe;
+ * mid = body + roof + main feature (stack / sawtooth / docks / tower).
  */
 
 import { BufferGeometry } from 'three'
@@ -24,23 +22,25 @@ import { INDUSTRY_BEFORE } from './industryPalette.ts'
 import { FORM_PALETTE_REV } from './formPalette.ts'
 import { sampleRecipe } from './typologyGrammar.ts'
 import {
+  indAllFaceWindows,
   indBandedStack,
+  indBoilerHouse,
   indBoxTrimBelt,
   indEndWindows,
-  indFacadeWindows,
   indFlatCorniceRoof,
   indGantryBridge,
   indLoadingDocks,
-  indLoadingYard,
   indLowShed,
   indPipes,
-  indRailGroundTank,
   indRailShed,
   indRoundTank,
   indSawtoothRoof,
   indShedRoof,
   indTankCluster,
+  indTrackBumpers,
+  indTracks,
   indWallMass,
+  indWaterTower,
   mergeIndParts,
 } from './industryParts.ts'
 
@@ -461,50 +461,63 @@ export function industryVariantFromIndex(
 }
 
 export function industryArchetypeKey(v: IndustryVariant): string {
-  // i2: illustration parts (banded stack, cream sawtooth, round tanks, facade grid).
+  // i4: Stage 4 brick palette, 4-face windows, boiler / docks / tower.
   if (v.kind === 'factory') {
-    return `${FORM_PALETTE_REV}|ind|fac|b${v.bodyToneIndex}|r${v.roof === 'sawtooth' ? 's' : 'f'}|k${v.hasStack ? 1 : 0}|i2`
+    return `${FORM_PALETTE_REV}|ind|fac|b${v.bodyToneIndex}|r${v.roof === 'sawtooth' ? 's' : 'f'}|k${v.hasStack ? 1 : 0}|i4`
   }
   if (v.kind === 'warehouse') {
-    // Stage 3: massing locked to tall (shed dropped — least visible) for awning budget.
-    return `${FORM_PALETTE_REV}|ind|wh|b${v.bodyToneIndex}|i3`
+    return `${FORM_PALETTE_REV}|ind|wh|b${v.bodyToneIndex}|m${v.massing === 'shed' ? 's' : 't'}|i4`
   }
   if (v.kind === 'heavy') {
-    return `${FORM_PALETTE_REV}|ind|hv|b${v.bodyToneIndex}|k${v.stackCount}|t${v.hasTank ? 1 : 0}|i2`
+    return `${FORM_PALETTE_REV}|ind|hv|b${v.bodyToneIndex}|k${v.stackCount}|t${v.hasTank ? 1 : 0}|i4`
   }
-  // Stage 3: rail prop locked to shed (tank dropped — least visible).
-  return `${FORM_PALETTE_REV}|ind|rl|b${v.bodyToneIndex}|i3`
+  return `${FORM_PALETTE_REV}|ind|rl|b${v.bodyToneIndex}|p${v.railProp === 'tank' ? 't' : 's'}|i4`
 }
 
 function bodyOf(v: IndustryVariant): string {
   return v.wallHex
 }
 
-/** Near: full illustration parts. */
+/** Near: full Stage 4 recipe. */
 function buildNear(v: IndustryVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
   const body = bodyOf(v)
   const stories = v.stories
+  // Stack height scales with stories (named rule).
+  const stackH = 2.8 + stories * 0.85
 
   if (v.kind === 'rail') {
     parts.push(...indRailShed(stories, body))
+    parts.push(...indTracks(3))
+    parts.push(...indTrackBumpers(2))
+    // Water tower on legs — always; ground tank when prop=tank.
+    parts.push(...indWaterTower(stories, v.railProp === 'tank'))
     if (v.railProp === 'tank') {
-      parts.push(indRailGroundTank())
+      parts.push(
+        indRoundTank(stories, -0.34, 0.22, {
+          h: 0.42,
+          r: 0.14,
+          dome: true,
+          hex: INDUSTRY_BEFORE.tankRust,
+        }),
+      )
     }
     return mergeIndParts(parts)
   }
 
   if (v.kind === 'warehouse') {
+    // Dock count from frontage bake: shed 2, tall 3 (frontage÷bayWidth capped).
+    const docks = v.massing === 'shed' ? 2 : 3
     if (v.massing === 'shed') {
-      parts.push(...indLowShed(body, 3))
-      parts.push(...indLoadingDocks(2))
+      parts.push(...indLowShed(body, docks))
+      parts.push(...indEndWindows(1))
     } else {
       parts.push(indWallMass(stories, body))
       parts.push(indShedRoof(stories))
       parts.push(indBoxTrimBelt(stories))
-      parts.push(...indFacadeWindows(stories, 4, 1))
+      parts.push(...indAllFaceWindows(stories, 4, 1))
       parts.push(...indEndWindows(stories))
-      parts.push(...indLoadingDocks(3))
+      parts.push(...indLoadingDocks(docks))
     }
     return mergeIndParts(parts)
   }
@@ -513,43 +526,57 @@ function buildNear(v: IndustryVariant): BufferGeometry {
     parts.push(indWallMass(stories, body))
     parts.push(indShedRoof(stories))
     parts.push(indBoxTrimBelt(stories))
+    parts.push(...indAllFaceWindows(stories, 4, 1))
     const xs = v.stackCount === 1 ? [0.32] : [-0.32, 0.32]
-    for (const x of xs) parts.push(indBandedStack(stories, x, 0.28, 4.4, 3))
-    if (v.hasTank) parts.push(...indTankCluster(stories))
-    else parts.push(indRoundTank(stories, -0.32, 0.32, { h: 0.55, r: 0.16, dome: false }))
+    for (const x of xs) parts.push(indBandedStack(stories, x, 0.28, stackH, 3))
+    // Tank count from yard rule: cluster when hasTank, else one ochre.
+    if (v.hasTank) parts.push(...indTankCluster(stories, 3))
+    else
+      parts.push(
+        indRoundTank(stories, -0.32, 0.32, {
+          h: 0.55,
+          r: 0.16,
+          dome: false,
+          hex: INDUSTRY_BEFORE.tank,
+        }),
+      )
     parts.push(...indPipes(stories))
     parts.push(indGantryBridge(stories))
     return mergeIndParts(parts)
   }
 
-  // factory
+  // factory — 1–3 story brick hall
   parts.push(indWallMass(stories, body))
   if (v.roof === 'sawtooth') parts.push(...indSawtoothRoof(stories, 4))
   else parts.push(...indFlatCorniceRoof(stories))
   parts.push(indBoxTrimBelt(stories))
-  parts.push(...indFacadeWindows(stories, 5, 1))
-  if (v.hasStack) parts.push(indBandedStack(stories, 0.42, 0.2, 4.4, 3))
-  parts.push(...indLoadingYard())
+  parts.push(...indAllFaceWindows(stories, 5, 1))
+  if (v.hasStack) parts.push(indBandedStack(stories, 0.42, 0.18, stackH, 3))
+  parts.push(...indBoilerHouse(body))
   return mergeIndParts(parts)
 }
 
-/** Mid: body + roof + stack only. */
+/** Mid: body + roof + main feature (stack / sawtooth / docks / tower). */
 function buildMid(v: IndustryVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
   const body = bodyOf(v)
   const stories = v.stories
+  const stackH = 2.8 + stories * 0.85
 
   if (v.kind === 'rail') {
     parts.push(...indRailShed(stories, body))
+    parts.push(...indWaterTower(stories, v.railProp === 'tank'))
     return mergeIndParts(parts)
   }
 
   if (v.kind === 'warehouse') {
+    const docks = v.massing === 'shed' ? 2 : 3
     if (v.massing === 'shed') {
-      parts.push(...indLowShed(body, 0))
+      parts.push(...indLowShed(body, docks))
     } else {
       parts.push(indWallMass(stories, body))
       parts.push(indShedRoof(stories))
+      parts.push(...indLoadingDocks(docks))
     }
     return mergeIndParts(parts)
   }
@@ -558,15 +585,25 @@ function buildMid(v: IndustryVariant): BufferGeometry {
     parts.push(indWallMass(stories, body))
     parts.push(indShedRoof(stories))
     const xs = v.stackCount === 1 ? [0.32] : [-0.32, 0.32]
-    for (const x of xs) parts.push(indBandedStack(stories, x, 0.28, 4.4, 3))
+    for (const x of xs) parts.push(indBandedStack(stories, x, 0.28, stackH, 3))
+    if (v.hasTank) {
+      parts.push(
+        indRoundTank(stories, -0.3, 0.3, {
+          h: 0.7,
+          r: 0.18,
+          dome: true,
+          hex: INDUSTRY_BEFORE.tank,
+        }),
+      )
+    }
     return mergeIndParts(parts)
   }
 
-  // factory
+  // factory — roof (sawtooth or parapet) + stack are the mid features
   parts.push(indWallMass(stories, body))
   if (v.roof === 'sawtooth') parts.push(...indSawtoothRoof(stories, 4))
   else parts.push(...indFlatCorniceRoof(stories))
-  if (v.hasStack) parts.push(indBandedStack(stories, 0.42, 0.2, 4.4, 3))
+  if (v.hasStack) parts.push(indBandedStack(stories, 0.42, 0.18, stackH, 3))
   return mergeIndParts(parts)
 }
 
@@ -633,18 +670,23 @@ export function listIndustryArchetypes(): IndustryVariant[] {
     }
   }
   for (const b of tones) {
-    out.push({
-      kind: 'warehouse',
-      bodyToneIndex: b,
-      wallHex: INDUSTRY_BEFORE.warehouseBodies[b]!,
-      stories: INDUSTRY_MESH_STORIES.warehouseTall,
-      roof: 'flat',
-      hasStack: false,
-      massing: 'tall',
-      stackCount: 1,
-      hasTank: false,
-      railProp: 'shed',
-    })
+    for (const massing of ['shed', 'tall'] as const) {
+      out.push({
+        kind: 'warehouse',
+        bodyToneIndex: b,
+        wallHex: INDUSTRY_BEFORE.warehouseBodies[b]!,
+        stories:
+          massing === 'shed'
+            ? INDUSTRY_MESH_STORIES.warehouseShed
+            : INDUSTRY_MESH_STORIES.warehouseTall,
+        roof: 'flat',
+        hasStack: false,
+        massing,
+        stackCount: 1,
+        hasTank: false,
+        railProp: 'shed',
+      })
+    }
   }
   for (const b of tones) {
     for (const stackCount of [1, 2] as const) {
@@ -665,18 +707,20 @@ export function listIndustryArchetypes(): IndustryVariant[] {
     }
   }
   for (const b of tones) {
-    out.push({
-      kind: 'rail',
-      bodyToneIndex: b,
-      wallHex: INDUSTRY_BEFORE.railBodies[b]!,
-      stories: INDUSTRY_MESH_STORIES.rail,
-      roof: 'flat',
-      hasStack: false,
-      massing: 'shed',
-      stackCount: 1,
-      hasTank: false,
-      railProp: 'shed',
-    })
+    for (const railProp of ['shed', 'tank'] as const) {
+      out.push({
+        kind: 'rail',
+        bodyToneIndex: b,
+        wallHex: INDUSTRY_BEFORE.railBodies[b]!,
+        stories: INDUSTRY_MESH_STORIES.rail,
+        roof: 'flat',
+        hasStack: false,
+        massing: 'shed',
+        stackCount: 1,
+        hasTank: false,
+        railProp,
+      })
+    }
   }
   return out
 }

@@ -1,4 +1,120 @@
-# LOD FIX READY
+# STAGE 4 READY
+
+**Branch:** `typology-v3`  
+**Hard rules:** attrs 12 · draws < 250 · FPS ≥ 60 · archetypes ≤ 120  
+**Palette rev:** `n5-h4i`
+
+## Stage 4 — industry (factories, warehouses, heavy plants, rail yards)
+
+| # | Check | Result |
+| ---: | --- | --- |
+| 1 | Build (`npm run build`, loads, no console errors) | **pass** |
+| 2 | Budgets at 0 s and 48 s | **pass** — Ill t=0 draws **95** FPS **121**; t=24 draws **96** FPS **121**; t=48 draws **98** FPS **121**; mid industry draws **100** FPS **122**; attrs **12**; archetypes **120** |
+| 3 | Sawtooth / stacks / tanks / docks vs Stage 3 mid | **pass** — lab grid + city mid MAD≈**84** vs `s3-mid.png`; brick `#A8453A` family; banded stacks; sawtooth glazing; ochre/rust tanks; dock doors |
+| 4 | Lab industry grid + rule traces | **pass** — `lab-industry-grid-s4.png` (12 factory variants); traces below |
+| 5 | Decay 24 / 48 + Claim on industry | **pass** — t=24 Abandoned (N 1978 · S 968 · A 516); t=48 Reclaimed (R 787); Claim by rule → claimed **48** |
+| 6 | Welcome flows | **pass** — Watch the timeline · 48s; Skip to Phase 2 |
+| 7 | Rules + determinism | **pass** — `runDeterminismTest(): ok=true, compared=72, mismatches=[]` |
+
+### Industry palette (Stage 4)
+
+| Role | Hex | Notes |
+| --- | --- | --- |
+| Brick lit | `#A8453A` | Factory primary — darker/redder than housing |
+| Brick mid | `#8A3430` | Tone 1 |
+| Brick shade | `#6E2A2A` | Tone 2 / deep |
+| Roof slate | `#4A5E68` / `#2E3E48` | Flat / deep parapet |
+| Trim | `#EBD9B4` | Cream cornice / sills / stack bands |
+| Tank ochre | `#E0A52A` | Heavy / rail tanks |
+| Tank rust | `#C9622E` | Alternate tank |
+| Glass | `#E8D4C0` | Lit-cream panes (Stage 2b) |
+| Smoke | `#E8DDC0` | Stack / plume cue |
+
+Warehouse / heavy / rail wall families → **indBrick** (no more green warehouse). Housing brick hexes unchanged.
+
+### Named constants (rules)
+
+| Constant | Value | Use |
+| --- | ---: | --- |
+| `SAWTOOTH_MIN_DEPTH` | 28 m | Factory sawtooth when plot depth fits |
+| `STACK_AREA_M2` | 420 | One stack per N m² footprint |
+| `TANK_YARD_M2` | 520 | Heavy tank cluster / rail ground tank |
+| `BAY_WIDTH_M` | 3.2 | Window cols + warehouse dock count |
+
+### Archetype budget (120)
+
+Restored Stage-3 cuts for industry (commerce awning budget kept):
+
+| Form | Was (S3) | Now | Change |
+| --- | ---: | ---: | --- |
+| warehouse | 3 | **6** | restored massing shed/tall |
+| railYard | 3 | **6** | restored prop shed/tank |
+| factory / heavy | 12 / 12 | same | — |
+| **total** | 114 | **120** | |
+
+Nothing else dropped this stage.
+
+### LOD (respects projected-size fix)
+
+| Band | Industry content |
+| --- | --- |
+| Near | Full recipe — 4-face window grid, sawtooth/parapet, banded stacks, boiler/docks, tanks, gantry, water tower + bumpers |
+| Mid | Body + roof + main feature (stack / sawtooth / docks / water tower) |
+| Far | Box |
+
+### Capture framing
+
+- `s4-city.png` — full plate
+- `s4-mid.png` — ½ distance, industry focus (`frameIllustration('mid','industry')`)
+- `s4-close.png` — ¼ distance, industry focus
+- `lab-industry-grid-s4.png` — Typology lab · Industry · Factory · 12 variants
+
+### Screenshots
+
+- `react-app/public/typology-v3/s4-city.png`
+- `react-app/public/typology-v3/s4-mid.png`
+- `react-app/public/typology-v3/s4-close.png`
+- `react-app/public/typology-v3/lab-industry-grid-s4.png`
+
+### Rules added / changed
+
+| Rule | Change |
+| --- | --- |
+| `FORM_PALETTES` industry | Brick `#A8453A` / `#6E2A2A`; slate roofs; cream trim; tank ochre/rust |
+| `FORM_PALETTE_REV` | `n5-h3b` → **`n5-h4i`** |
+| `PROPS_FROM_SITE` factory | Stack when `area/STACK_AREA_M2 ≥ 1` |
+| `PROPS_FROM_SITE` warehouse | Dock count from frontage ÷ `BAY_WIDTH_M` |
+| `PROPS_FROM_SITE` heavy | Stacks + tank from footprint; gantry/pipe link |
+| `ROOF_FROM_SITE` | Sawtooth when depth ≥ `SAWTOOTH_MIN_DEPTH` |
+| Wall family | warehouse / heavyPlant / railYard → `indBrick` |
+| Geometry | 4-face windows; boiler house; banded stacks; tank cluster; water tower on legs; track bumpers |
+
+### Rule traces (3 buildings)
+
+**Factory** (area 900 · 32×36) — massing block · roof **sawtooth** · bays 4 · props stack, dockDoor  
+- tone → `TONE_FROM_DISTRICT`  
+- stories 2 → `STORIES_FROM_SITE`  
+- props stack → `PROPS_FROM_SITE` (`area/420 ≥ 1`)  
+- roof sawtooth → `ROOF_FROM_SITE` (`depth≥28`)  
+- bays 4 · grid → `FACADE_FROM_BAYS`
+
+**Warehouse** (area 800 · 28×50) — massing **wing** · props dockDoor  
+- massing wing → `MASSING` (deep lot)  
+- props dockDoor → `PROPS_FROM_SITE` (`frontage/3.2 → ~3 docks`)  
+- stories 1 → `STORIES_FROM_SITE`
+
+**Heavy plant** (area 1200 · 40×50) — stacks 2 · tank · pipeLink  
+- stories 3 → `STORIES_FROM_SITE`  
+- props stack+tank+pipeLink → `PROPS_FROM_SITE` (`stacks=2`, `tank≥520`)
+
+### Determinism
+
+`runDeterminismTest(): ok=true, compared=72, mismatches=[]`  
+`FORM_PALETTE_REV` **n5-h4i** · archetypes **120**.
+
+---
+
+# LOD FIX READY (prior)
 
 **Branch:** `typology-v3`  
 **Hard rules:** attrs 12 · draws < 250 · FPS ≥ 60 · archetypes ≤ 120
@@ -170,7 +286,8 @@ Funded commerce awning pairs by dropping least-visible industry axes:
 | 2 Bold housing | done | framing fix + housing kits |
 | 2b Housing + mid-rise fixes | done | 4-face windows, street rhythm, roofs |
 | 3 Commerce dusty blue | done | shopfronts, corners, cornice, arcade, tower |
-| 4–7 | pending | wait for continue |
+| 4 Industry brick | done | sawtooth, stacks, tanks, docks, rail tower |
+| 5–7 | pending | wait for continue |
 
 ---
 

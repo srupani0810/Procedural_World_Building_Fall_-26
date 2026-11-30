@@ -16,6 +16,7 @@ import {
   residentialFocusOrFallback,
   commerceFocusOrFallback,
   cornerShopFocusOrFallback,
+  industryFocusOrFallback,
   setIllustrationFrame,
   type IllustrationFrameKind,
 } from './IllustrationCamera.tsx'
@@ -42,7 +43,7 @@ function DecayViewApi() {
   useEffect(() => {
     const frameIllustration = (
       kind: IllustrationFrameKind = 'city',
-      focusMode: 'housing' | 'commerce' | 'corner' = 'housing',
+      focusMode: 'housing' | 'commerce' | 'corner' | 'industry' = 'housing',
     ) => {
       const focus =
         kind === 'city'
@@ -51,7 +52,9 @@ function DecayViewApi() {
             ? commerceFocusOrFallback()
             : focusMode === 'corner'
               ? cornerShopFocusOrFallback()
-              : residentialFocusOrFallback()
+              : focusMode === 'industry'
+                ? industryFocusOrFallback()
+                : residentialFocusOrFallback()
       return setIllustrationFrame(kind, focus)
     }
     ;(window as unknown as { __decayView?: unknown }).__decayView = {
@@ -64,6 +67,7 @@ function DecayViewApi() {
       residentialFocusOrFallback,
       commerceFocusOrFallback,
       cornerShopFocusOrFallback,
+      industryFocusOrFallback,
       /** True when Illustration ortho is the active R3F default camera. */
       isIllustration: !!(camera as { isOrthographicCamera?: boolean })
         .isOrthographicCamera,

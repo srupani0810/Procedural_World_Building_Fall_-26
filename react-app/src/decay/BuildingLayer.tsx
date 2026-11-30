@@ -193,6 +193,71 @@ function cornerShopFocusFromInstances(
   return { x: best.x, z: best.z, n: 1 }
 }
 
+/** Densest industry cell — Stage 4 mid/close framing (prefer factories inward). */
+function industryFocusFromInstances(
+  instances: {
+    x: number
+    z: number
+    landUse?: string | null
+    industryKind?: string | null
+    part?: string | null
+  }[],
+): { x: number; z: number; n: number } {
+  const plants = instances.filter(
+    (b) =>
+      b.landUse === 'industry' &&
+      b.part !== 'accent' &&
+      (b.industryKind === 'factory' ||
+        b.industryKind === 'heavy' ||
+        b.industryKind === 'warehouse'),
+  )
+  if (plants.length === 0) return { x: -48, z: 42, n: 0 }
+  const cell = 28
+  const bins = new Map<
+    string,
+    { n: number; sx: number; sz: number; factories: number }
+  >()
+  for (const b of plants) {
+    const ix = Math.floor(b.x / cell)
+    const iz = Math.floor(b.z / cell)
+    const key = `${ix}:${iz}`
+    const row = bins.get(key) ?? { n: 0, sx: 0, sz: 0, factories: 0 }
+    row.n += 1
+    row.sx += b.x
+    row.sz += b.z
+    if (b.industryKind === 'factory' || b.industryKind === 'heavy') {
+      row.factories += 1
+    }
+    bins.set(key, row)
+  }
+  let best: {
+    n: number
+    sx: number
+    sz: number
+    factories: number
+    score: number
+  } | null = null
+  for (const row of bins.values()) {
+    const cx = row.sx / row.n
+    const cz = row.sz / row.n
+    const r = Math.hypot(cx, cz)
+    // Prefer dense factory cells that are still on-plate (not extreme rim).
+    const score =
+      row.n * 2 +
+      row.factories * 3 -
+      (r > 160 ? (r - 160) * 0.08 : 0) +
+      (r >= 50 && r <= 140 ? 8 : 0)
+    if (!best || score > best.score) {
+      best = { ...row, score }
+    }
+  }
+  if (best && best.n >= 2) {
+    return { x: best.sx / best.n, z: best.sz / best.n, n: best.n }
+  }
+  const b = plants[0]!
+  return { x: b.x, z: b.z, n: 1 }
+}
+
 /** Densest housing cell off the downtown core — for mid/close Illustration framing. */
 function housingFocusFromInstances(
   instances: { x: number; z: number; landUse?: string | null; housingKind?: string | null; part?: string | null }[],
@@ -538,6 +603,11 @@ export function BuildingLayer({
           ).__decayCornerShopFocus = cornerShopFocusFromInstances(
             built.instances,
           )
+          ;(
+            window as unknown as {
+              __decayIndustryFocus?: { x: number; z: number; n: number }
+            }
+          ).__decayIndustryFocus = industryFocusFromInstances(built.instances)
         }
         if (graph) {
           ;(
@@ -690,6 +760,11 @@ export function BuildingLayer({
         __decayCornerShopFocus?: { x: number; z: number; n: number }
       }
     ).__decayCornerShopFocus = cornerShopFocusFromInstances(seedInstances)
+    ;(
+      window as unknown as {
+        __decayIndustryFocus?: { x: number; z: number; n: number }
+      }
+    ).__decayIndustryFocus = industryFocusFromInstances(seedInstances)
   }, [seedInstances])
   const formCensus = seedBuild.formCensus
 

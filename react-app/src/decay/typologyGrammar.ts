@@ -123,11 +123,11 @@ export const ARCHETYPE_BUDGET: Record<GrammarFormId, number> = {
   downtownBlock: 9,
   officeTower: 9,
   factory: 12,
-  /** Stage 3: dropped massing axis (least visible) to fund commerce awning pairs. */
-  warehouse: 3,
+  /** Stage 4: restored massing (shed/tall) — industry needs dock variety at mid. */
+  warehouse: 6,
   heavyPlant: 12,
-  /** Stage 3: dropped prop axis (least visible) to fund commerce awning pairs. */
-  railYard: 3,
+  /** Stage 4: restored prop (shed/tank) — water tower / engine shed read. */
+  railYard: 6,
   civic: 6,
 }
 
@@ -174,13 +174,19 @@ export const GRAMMAR_AXES: Record<
     { name: 'roof', values: ['sawtooth', 'flatCornice'] },
     { name: 'stack', values: ['0', '1'] },
   ],
-  warehouse: [{ name: 'tone', values: ['0', '1', '2'] }],
+  warehouse: [
+    { name: 'tone', values: ['0', '1', '2'] },
+    { name: 'massing', values: ['shed', 'tall'] },
+  ],
   heavyPlant: [
     { name: 'tone', values: ['0', '1', '2'] },
     { name: 'stacks', values: ['1', '2'] },
     { name: 'tank', values: ['0', '1'] },
   ],
-  railYard: [{ name: 'tone', values: ['0', '1', '2'] }],
+  railYard: [
+    { name: 'tone', values: ['0', '1', '2'] },
+    { name: 'prop', values: ['shed', 'tank'] },
+  ],
   civic: [{ name: 'kind', values: ['0', '1', '2', '3', '4', '5'] }],
 }
 
