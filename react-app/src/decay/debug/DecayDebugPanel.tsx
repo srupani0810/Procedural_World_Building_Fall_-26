@@ -26,6 +26,9 @@ export type DebugPanelProps = {
   /** materiality.wear — global era / wear scrub. */
   era: number
   hover: BuildingHoverInfo | null
+  typologyLabOpen?: boolean
+  onOpenTypologyLab?: () => void
+  onCloseTypologyLab?: () => void
 }
 
 function modeLabel(tab: DecayViewTab): string {
@@ -126,6 +129,9 @@ export function DecayDebugPanel({
   claimStats,
   era,
   hover,
+  typologyLabOpen = false,
+  onOpenTypologyLab,
+  onCloseTypologyLab,
 }: DebugPanelProps) {
   const [live, setLive] = useState<DebugLive>(() => readDebugLive())
   const [collapsed, setCollapsed] = useState(false)
@@ -300,6 +306,33 @@ export function DecayDebugPanel({
             <Row k="corner shop" v={forms.cornerShop} />
             <Row k="main block" v={forms.mainBlock} />
             <Row k="civic" v={forms.civic} />
+          </Section>
+
+          <Section title="Typology lab">
+            <p className="decay-debug-sub">
+              12 forms × 6 seeded near-LOD variants · New palette · flat ground
+            </p>
+            <Row k="Status" v={typologyLabOpen ? 'open' : 'closed'} />
+            {typologyLabOpen ? (
+              <button
+                type="button"
+                className="decay-debug-collapse"
+                style={{ width: '100%', marginTop: 6 }}
+                onClick={() => onCloseTypologyLab?.()}
+              >
+                Close Typology lab
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="decay-debug-collapse"
+                style={{ width: '100%', marginTop: 6 }}
+                onClick={() => onOpenTypologyLab?.()}
+                data-testid="open-typology-lab"
+              >
+                Open Typology lab
+              </button>
+            )}
           </Section>
 
           <Section title="Mode and input">

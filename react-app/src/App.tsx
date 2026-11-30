@@ -29,6 +29,7 @@ import { BuildingLab, type LabPage } from './decay/lab/BuildingLab.tsx'
 import { TypologyCheckApp } from './decay/TypologyCheck.tsx'
 import { readDebugEnabled, writeDebugEnabled } from './decay/debug/debugPrefs.ts'
 import { DecayDebugPanel } from './decay/debug/DecayDebugPanel.tsx'
+import { TypologyLab } from './decay/typologyLab/TypologyLab.tsx'
 import {
   recordJumpDebug,
   recordKeysDown,
@@ -654,6 +655,8 @@ function App() {
   }, [])
   /** Debug mode — off by default; persisted. When false, no debug systems mount. */
   const [decayDebug, setDecayDebug] = useState(() => readDebugEnabled())
+  /** Typology lab overlay — opened from Debug; reuses form builders only. */
+  const [decayTypologyLab, setDecayTypologyLab] = useState(false)
   /** Lab Apply bumps this so city row meshes rebuild without remorphing. */
   const [decayRowMeshRevision, setDecayRowMeshRevision] = useState(0)
   const setDecayDebugPersist = useCallback((on: boolean) => {
@@ -1138,6 +1141,9 @@ function App() {
       {mode === 'decay' && (decayLoading || decayLoadingFade) ? (
         <DecayLoadingOverlay visible={decayLoading} fading={decayLoadingFade} />
       ) : null}
+      {mode === 'decay' ? (
+        <TypologyLab open={decayTypologyLab} onClose={() => setDecayTypologyLab(false)} />
+      ) : null}
       {mode === 'decay' && decayDebug ? (
         <DecayDebugPanel
           viewTab={decayViewTab}
@@ -1148,6 +1154,9 @@ function App() {
           claimStats={decayClaimStats}
           era={decayMateriality.wear}
           hover={decayBuildingHover.info}
+          typologyLabOpen={decayTypologyLab}
+          onOpenTypologyLab={() => setDecayTypologyLab(true)}
+          onCloseTypologyLab={() => setDecayTypologyLab(false)}
         />
       ) : null}
       {mode === 'decay' ? null : (

@@ -1679,7 +1679,7 @@
 /* —— Debug panel —— */
 .decay-debug-panel {
   position: fixed;
-  z-index: 40;
+  z-index: 45;
   width: 280px;
   max-height: min(72vh, 640px);
   display: flex;
