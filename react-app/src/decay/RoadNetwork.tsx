@@ -1642,15 +1642,25 @@ export function RoadNetwork({
 
   /** Jump In: hide plot fills, corner/open marks, building lines, nodes — restore on exit. */
   const drawView = useMemo(() => {
-    if (!jumpIn) return view
-    return {
-      ...view,
-      showPlots: false,
-      showCornerPlots: false,
-      showOpenPlots: false,
-      showBuildingLine: false,
-      showNodes: false,
+    if (jumpIn) {
+      return {
+        ...view,
+        showPlots: false,
+        showCornerPlots: false,
+        showOpenPlots: false,
+        showBuildingLine: false,
+        showNodes: false,
+      }
     }
+    // Illustration plate: no debug outlines / node markers / building-line strokes.
+    if (view.illustrationView) {
+      return {
+        ...view,
+        showBuildingLine: false,
+        showNodes: false,
+      }
+    }
+    return view
   }, [view, jumpIn])
 
   useEffect(() => {
@@ -2066,16 +2076,18 @@ export function RoadNetwork({
           <lineBasicMaterial color={DECAY_MORPH.buildingLine} transparent opacity={0.85} />
         </lineSegments>
       ) : null}
-      {largestBlockOutline ? (
+      {!illustration && largestBlockOutline ? (
         <lineLoop geometry={largestBlockOutline} frustumCulled={false} renderOrder={7} raycast={() => null}>
           <lineBasicMaterial color="#e8c36a" linewidth={2} />
         </lineLoop>
       ) : null}
-      {fallbackOutlines.map((o) => (
-        <lineLoop key={o.key} geometry={o.geo} frustumCulled={false} renderOrder={8} raycast={() => null}>
-          <lineBasicMaterial color={o.color} linewidth={2} />
-        </lineLoop>
-      ))}
+      {!illustration
+        ? fallbackOutlines.map((o) => (
+            <lineLoop key={o.key} geometry={o.geo} frustumCulled={false} renderOrder={8} raycast={() => null}>
+              <lineBasicMaterial color={o.color} linewidth={2} />
+            </lineLoop>
+          ))
+        : null}
       {drawView.showNodes && graph.nodes.length > 0 ? (
         <instancedMesh
           ref={nodeMeshRef}
