@@ -12,7 +12,7 @@
 - **Archetype table:** Part 1 below — **total 114**
 - **Regeneration times (warm caches, after hook fix):** Spacing 14 / 28 / 20 → **~9.3 / 9.1 / 14.8 s** prebuild (`last.ms`); Angle 40 / 5 / 25 → **~12.2 / 14.7 / 14.8 s**. **Misses &lt;3 s target.** Cause: full road-graph + morph + building seed rebuild on `spacing` / `angleDeg` (cache miss every distinct value); chunked prebuild still spends multi-second slices when swapping the city. RAF worst during those runs **~0.7–1.2 s** (also over **250 ms**). Same path for other generation sliders that change `decayCityGenKey` / morph key.
 - **Performance:** Idle 3D ~**160** draw calls, **~996k** tris, **~121 FPS**; Illustration View ~**250** draws (at budget), **~1.12M** tris. Attrs **12**. 3D at dense angles earlier touched **~250–252** draws — borderline.
-- **Final commit:** `d81f498`
+- **Final commit:** `671e18b` (substantive tip `d81f498`). **Push blocked:** no GitHub HTTPS credentials / SSH publickey (`git push origin typology-proc` failed). Branch is local only until credentials are available.
 
 ---
 
