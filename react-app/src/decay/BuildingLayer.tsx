@@ -63,6 +63,7 @@ import {
   syncWearUniforms,
   wallFamilyIdForBuilding,
 } from './buildingWearMaterial.ts'
+import { IllustrationSmoke } from './IllustrationSmoke.tsx'
 import { LifeLayer } from './LifeLayer.tsx'
 import {
   addBandUse,
@@ -1166,6 +1167,10 @@ export function BuildingLayer({
         vacateById={vacateById}
         absenceClock={absenceClock}
         visible={view.showBuildings}
+      />
+      <IllustrationSmoke
+        instances={instances}
+        active={!!view.illustrationView && !!view.showBuildings}
       />
       <instancedMesh
         key={`b-${buildingCap}`}
