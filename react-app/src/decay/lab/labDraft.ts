@@ -11,11 +11,13 @@ import {
   type BuildingTypeParams,
 } from '../buildingTypeTable.ts'
 import {
+  ROW_MESH_STORIES,
   rowVariantFromSeed,
   type RowVariant,
 } from '../rowHouseForm.ts'
 
 export type LabPreview = {
+  /** Lab height slider — mesh itself stays at ROW_MESH_STORIES. */
   stories: 2 | 3 | 4
   doorSide: -1 | 1
   doorColorIndex: number
@@ -25,6 +27,8 @@ export type LabPreview = {
   /** 0…5 — position along a 6-unit block (variant strip). */
   lotPosition: number
   roof: RowVariant['roof']
+  stoopStyle: RowVariant['stoopStyle']
+  bodyToneIndex: 0 | 1 | 2
   wallHex: string
 }
 
@@ -68,8 +72,11 @@ export function previewFromLotPosition(
   lotPosition: number,
 ): LabPreview {
   const v = labVariantAt(draft, lotPosition)
+  const liveStories = (
+    draft.size.storyMin >= 4 ? 4 : draft.size.storyMin >= 3 ? 3 : 2
+  ) as 2 | 3 | 4
   return {
-    stories: v.stories,
+    stories: liveStories,
     doorSide: v.doorSide,
     doorColorIndex: v.doorColorIndex,
     windows: v.windows,
@@ -77,6 +84,8 @@ export function previewFromLotPosition(
     chimneySide: v.chimneySide,
     lotPosition: Math.max(0, Math.min(LAB_VARIANT_COUNT - 1, Math.floor(lotPosition))),
     roof: v.roof,
+    stoopStyle: v.stoopStyle,
+    bodyToneIndex: v.bodyToneIndex,
     wallHex: v.wallHex,
   }
 }
@@ -96,24 +105,19 @@ export function labRowVariant(
   draft: BuildingTypeParams,
   preview: LabPreview,
 ): RowVariant {
-  const stories = (
-    preview.stories > draft.size.storyMax
-      ? draft.size.storyMax
-      : preview.stories < draft.size.storyMin
-        ? draft.size.storyMin
-        : preview.stories
-  ) as 2 | 3 | 4
   let windows = preview.windows
   if (windows === 'bay' && !draft.windows.bayAllowed) windows = 'even'
   return {
-    stories,
+    stories: ROW_MESH_STORIES,
     roof: preview.roof,
+    stoopStyle: preview.stoopStyle,
     doorSide: preview.doorSide,
     doorColorIndex: preview.doorColorIndex,
     windows,
     corner: preview.corner,
     chimneySide: preview.chimneySide,
     roofStep: 0,
+    bodyToneIndex: preview.bodyToneIndex,
     wallHex: preview.wallHex,
   }
 }

@@ -4,18 +4,13 @@
  * Detail level only changes band thresholds — no city rebuild.
  */
 
-import { useLayoutEffect, useMemo, useRef } from 'react'
-import {
-  InstancedBufferAttribute,
-  InstancedMesh,
-  Object3D,
-  type BufferGeometry,
-} from 'three'
+import { useMemo } from 'react'
 import type { BuildingInstance } from './buildings.ts'
 import type { DetailLevel } from './detailLod.ts'
 import { LodArchetypeMeshes } from './LodArchetypeMesh.tsx'
 import type { WearLookupProps } from './wearLookup.ts'
 import {
+  ROW_MESH_STORIES,
   rowArchetypeKey,
   rowHouseGeometryCached,
   rowVariantFromSeed,
@@ -188,10 +183,12 @@ export function HousingDetailLayer({
   return (
     <group>
       {[...rowsByKey.entries()].map(([key, list]) => (
-        <RowArchetypeMesh
+        <RowLodMesh
           key={`${key}|${rowMeshRevision}`}
           places={list}
           revision={rowMeshRevision}
+          detailLevel={detailLevel}
+          halfExtent={halfExtent}
           {...wear}
         />
       ))}
@@ -217,21 +214,11 @@ export function HousingDetailLayer({
   )
 }
 
-function landIdx(lu: BuildingInstance['landUse']): number {
-  if (lu === 'industry') return 0
-  if (lu === 'commerce') return 1
-  if (lu === 'housing') return 2
-  if (lu === 'civic') return 3
-  if (lu === 'park') return 4
-  if (lu === 'farm') return 5
-  if (lu === 'yard') return 6
-  if (lu === 'backYard') return 7
-  return 2
-}
-
-function RowArchetypeMesh({
+function RowLodMesh({
   places,
   revision,
+  detailLevel,
+  halfExtent,
   wearMaterial,
   wearOf,
   stageOf,
@@ -241,87 +228,41 @@ function RowArchetypeMesh({
 }: {
   places: RowPlace[]
   revision: number
+  detailLevel: DetailLevel
+  halfExtent: number
 } & WearLookupProps) {
-  const mesh = useRef<InstancedMesh>(null)
-  const dummy = useMemo(() => new Object3D(), [])
-  const geo: BufferGeometry = useMemo(
+  const v = places[0]!.variant
+  const geos = useMemo(
     () =>
-      timedRebuild('row house mesh', `archetype ${places[0]!.key}`, () =>
-        rowHouseGeometryCached(places[0]!.variant),
-      ),
+      timedRebuild('row house mesh', `lod ${places[0]!.key}`, () => ({
+        near: rowHouseGeometryCached(v, 'near'),
+        mid: rowHouseGeometryCached(v, 'mid'),
+        far: rowHouseGeometryCached(v, 'far'),
+      })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [places[0]!.key, revision],
   )
-  const cap = Math.max(4, places.length)
-
-  useLayoutEffect(() => {
-    const m = mesh.current
-    if (!m) return
-    const storyH = places[0]?.inst.storyHeight ?? 3
-    for (let i = 0; i < places.length; i++) {
-      const { inst } = places[i]!
-      dummy.position.set(inst.x, inst.floorY, inst.z)
-      dummy.rotation.set(0, inst.yaw, 0)
-      dummy.scale.set(inst.width, storyH, inst.depth)
-      dummy.updateMatrix()
-      m.setMatrixAt(i, dummy.matrix)
-    }
-    m.count = places.length
-    m.instanceMatrix.needsUpdate = true
-  }, [places, dummy])
-
-  useLayoutEffect(() => {
-    const m = mesh.current
-    if (!m || !wearOf || !wearMaterial) return
-    const n = Math.max(places.length, 1)
-    const wears = new Float32Array(n)
-    const stages = new Float32Array(n)
-    const lands = new Float32Array(n)
-    const seeds = new Float32Array(n)
-    const fails = new Float32Array(n)
-    const matIds = new Float32Array(n)
-    const lit = new Float32Array(n)
-    for (let i = 0; i < places.length; i++) {
-      const { inst } = places[i]!
-      wears[i] = wearOf(inst.plotId)
-      stages[i] = stageOf?.(inst.plotId) ?? 0
-      lands[i] = landIdx(inst.landUse)
-      seeds[i] = ((inst.plotId * 2654435761) >>> 0) / 4294967295
-      lit[i] = reclaimLitOf?.(inst.plotId) ?? 0
-      matIds[i] = 0 // row → brick family
-    }
-    const g = m.geometry
-    g.setAttribute('aWear', new InstancedBufferAttribute(wears, 1))
-    g.setAttribute('aStage', new InstancedBufferAttribute(stages, 1))
-    g.setAttribute('aLandUse', new InstancedBufferAttribute(lands, 1))
-    g.setAttribute('aSeed', new InstancedBufferAttribute(seeds, 1))
-    g.setAttribute('aFailSide', new InstancedBufferAttribute(fails, 1))
-    g.setAttribute('aMatId', new InstancedBufferAttribute(matIds, 1))
-    g.setAttribute('aReclaimLit', new InstancedBufferAttribute(lit, 1))
-    const claimBands = new Float32Array(n * 3)
-    for (let i = 0; i < places.length; i++) {
-      const bands = claimBandsOf?.(places[i]!.inst.plotId) ?? { g: 0, m: 0, t: 0 }
-      const o = i * 3
-      claimBands[o] = bands.g
-      claimBands[o + 1] = bands.m
-      claimBands[o + 2] = bands.t
-    }
-    g.setAttribute('aClaimBands', new InstancedBufferAttribute(claimBands, 3))
-  }, [places, wearOf, stageOf, reclaimLitOf, claimBandsOf, wearMaterial, wearRevision])
-
   return (
-    <instancedMesh
-      ref={mesh}
-      args={[geo, wearMaterial, cap]}
-      frustumCulled={false}
-      raycast={() => null}
-      castShadow={false}
-      receiveShadow={false}
-    >
-      {!wearMaterial ? (
-        <meshStandardMaterial vertexColors roughness={0.82} metalness={0.04} />
-      ) : null}
-    </instancedMesh>
+    <LodArchetypeMeshes
+      places={places}
+      detailLevel={detailLevel}
+      halfExtent={halfExtent}
+      geoNear={geos.near}
+      geoMid={geos.mid}
+      geoFar={geos.far}
+      scaleY={(inst) => {
+        const storyH = inst.storyHeight ?? 3
+        const live = Math.max(2, Math.round(inst.stories ?? ROW_MESH_STORIES))
+        return storyH * (live / ROW_MESH_STORIES)
+      }}
+      wearMaterial={wearMaterial}
+      wearOf={wearOf}
+      stageOf={stageOf}
+      reclaimLitOf={reclaimLitOf}
+      claimBandsOf={claimBandsOf}
+      wearRevision={wearRevision}
+      wallForm="row"
+    />
   )
 }
 

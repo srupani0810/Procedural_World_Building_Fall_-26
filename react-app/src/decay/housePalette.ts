@@ -22,7 +22,8 @@ export const HOUSE_BEFORE = {
   concrete: FORM_PALETTES.civic.shadow,
   stone: FORM_PALETTES.civic.trim,
   glassAmber: GLASS_LIT,
-  glassDay: RAMP_GLASS.base,
+  /** Lit cream — reads as a pane, not a teal pin-dot on brick. */
+  glassDay: '#E8D4C0',
   roof: FORM_PALETTES.row.roof,
   cornice: FORM_PALETTES.row.trim,
   parapet: FORM_PALETTES.row.trim,

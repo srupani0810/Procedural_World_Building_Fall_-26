@@ -101,6 +101,37 @@ export function partFlatRoofCornice(
   return [deck, cornice, parapetN, parapetS, parapetE, parapetW]
 }
 
+/**
+ * Small gabled front on a flat roof — street pediment only (−Z), not a full ridge.
+ * Reads as a civic/row frontispiece without a whole-house pitch.
+ */
+export function partSmallFrontGable(
+  stories: number,
+  wallHex: string = HOUSE_BEFORE.brick,
+  roofHex: string = HOUSE_BEFORE.roof,
+  trimHex: string = HOUSE_BEFORE.cornice,
+): BufferGeometry[] {
+  const y0 = stories
+  const rise = 0.28
+  const tympanum = partBox(0.72, rise, 0.06, wallHex, 0, y0 + rise * 0.45, -0.5)
+  const left = new BoxGeometry(0.42, 0.06, 0.08)
+  paint(left, roofHex)
+  left.applyMatrix4(
+    new Matrix4()
+      .makeTranslation(-0.18, y0 + rise * 0.72, -0.5)
+      .multiply(new Matrix4().makeRotationZ(0.55)),
+  )
+  const right = new BoxGeometry(0.42, 0.06, 0.08)
+  paint(right, roofHex)
+  right.applyMatrix4(
+    new Matrix4()
+      .makeTranslation(0.18, y0 + rise * 0.72, -0.5)
+      .multiply(new Matrix4().makeRotationZ(-0.55)),
+  )
+  const shelf = partBox(0.78, 0.05, 0.14, trimHex, 0, y0 + 0.04, -0.48)
+  return [tympanum, left, right, shelf]
+}
+
 /** Chimney on a shared side wall (sx = −1 left / +1 right). */
 export function partChimney(stories: number, side: -1 | 1): BufferGeometry {
   return partBox(
@@ -261,7 +292,7 @@ export function partMechBox(stories: number, seed: number): BufferGeometry {
 }
 
 /** Mid-LOD strip window — single glass band, no frame/sill. */
-export function partStripWindow(y: number, w = 0.88, h = 0.12): BufferGeometry {
+export function partStripWindow(y: number, w = 0.88, h = 0.18): BufferGeometry {
   return partBox(w, h, 0.04, HOUSE_BEFORE.glassDay, 0, y, -0.51)
 }
 

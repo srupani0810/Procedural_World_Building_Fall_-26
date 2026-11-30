@@ -3,9 +3,7 @@
  */
 
 import {
-  BoxGeometry,
   BufferAttribute,
-  Color,
   type BufferGeometry,
 } from 'three'
 import {
@@ -17,6 +15,10 @@ import {
   commerceVariantFromInstance,
   commerceVariantFromSeed,
 } from '../commerceForms.ts'
+import {
+  civicGeometryCached,
+  civicVariantFromIndex,
+} from '../civicForms.ts'
 import {
   industryGeometryCached,
   industryVariantFromSeed,
@@ -69,22 +71,6 @@ function plotIdFor(form: BuildingFormId, seed: number, variantIndex: number): nu
   return Math.abs(seed | 0) * 97 + variantIndex * 131 + fi * 17 + 40
 }
 
-function civicNearGeo(wallHex: string): BufferGeometry {
-  const g = new BoxGeometry(1, 1, 1)
-  g.translate(0, 0.5, 0)
-  const n = g.getAttribute('position').count
-  const colors = new Float32Array(n * 3)
-  const c = new Color(wallHex)
-  c.convertSRGBToLinear()
-  for (let i = 0; i < n; i++) {
-    colors[i * 3] = c.r
-    colors[i * 3 + 1] = c.g
-    colors[i * 3 + 2] = c.b
-  }
-  g.setAttribute('color', new BufferAttribute(colors, 3))
-  return g
-}
-
 /** Near-LOD mesh for one seeded variant — clones are owned by the caller. */
 export function nearGeometryForFormVariant(
   form: BuildingFormId,
@@ -96,9 +82,9 @@ export function nearGeometryForFormVariant(
   const rim = (variantIndex % 5) * 0.2
 
   if (form === 'row') {
-    const stories = (2 + (variantIndex % 3)) as 2 | 3 | 4
+    const stories = 2 + (variantIndex % 3)
     const v = rowVariantFromSeed(plotId, variantIndex % 3, 3, stories, variantIndex % 2 === 0)
-    return rowHouseGeometryCached(v).clone()
+    return rowHouseGeometryCached(v, 'near').clone()
   }
   if (form === 'walkup') {
     const stories = 4 + (variantIndex % 3)
@@ -140,8 +126,9 @@ export function nearGeometryForFormVariant(
     return commerceGeometryCached(v, 'near').clone()
   }
   if (form === 'civic') {
-    const wall = getBuildingType('civic').colors.wall
-    return civicNearGeo(wall)
+    void plotId
+    const v = civicVariantFromIndex(variantIndex)
+    return civicGeometryCached(v, 'near').clone()
   }
 
   const kind = industryKindOf(form)

@@ -1,8 +1,8 @@
 /**
  * Per-form Before wall / trim / roof / extras.
  * New-stage (wear 0) hexes sampled from the warm industrial illustration.
- * Walls: 3 tones, seeded pick ~50/30/20 (capped ≤40%), ±6% value jitter.
- * Shadows are deep same-hue — never gray/black. Deterministic — no Math.random.
+ * Walls: 3 tones, seeded pick 50/30/20. Geometry uses exact tone hexes (no ±jitter)
+ * so LOD archetype keys stay finite. Shadows are deep same-hue — never gray/black.
  */
 
 export type FormId =
@@ -31,8 +31,8 @@ export type FormPalette = {
   extras: Record<string, string>
 }
 
-/** Bump with bake when form wall hexes change. */
-export const FORM_PALETTE_REV = 'n1'
+/** Bump with bake when form wall hexes / archetype key policy change. */
+export const FORM_PALETTE_REV = 'n3'
 
 /** Illustration-refined New-stage hexes (lit / shadow). */
 export const NEW = {
@@ -176,7 +176,8 @@ export const FORM_PALETTES: Record<FormId, FormPalette> = {
     shadow: NEW.stoneSh,
     wallTones: [NEW.stoneLit, '#E8D8C8', '#C4B09C'],
     trim: NEW.trim,
-    roof: NEW.roof,
+    /** Soft lavender — distinct from maroon / slate housing roofs. */
+    roof: '#B8A8C0',
     extras: { column: NEW.trim },
   },
 }
@@ -200,14 +201,29 @@ function hash01(seed: number): number {
 }
 
 /**
- * Tone index with weights 50/30/20 intent, capped so no tone exceeds 40%:
- * seed % 10 → 40 / 30 / 30 (stable under arithmetic plot-id seeds).
+ * Tone index with weights 50 / 30 / 20 (seed % 10 → 0–4 / 5–7 / 8–9).
  */
 export function pickFormToneIndex(seed: number): 0 | 1 | 2 {
   const slot = Math.abs(seed | 0) % 10
-  if (slot < 4) return 0
-  if (slot < 7) return 1
+  if (slot < 5) return 0
+  if (slot < 8) return 1
   return 2
+}
+
+/** Snap stories into ≤bands discrete heights so archetype counts stay capped. */
+export function quantizeStoryBands(
+  stories: number,
+  min: number,
+  max: number,
+  bands = 3,
+): number {
+  const lo = Math.min(min, max)
+  const hi = Math.max(min, max)
+  const s = Math.max(lo, Math.min(hi, Math.round(stories)))
+  if (bands <= 1 || hi <= lo) return lo
+  const t = (s - lo) / (hi - lo)
+  const i = Math.min(bands - 1, Math.floor(t * bands + 1e-9))
+  return Math.round(lo + (i / (bands - 1)) * (hi - lo))
 }
 
 function clamp01(x: number): number {
@@ -231,19 +247,35 @@ function rgb01ToHex(r: number, g: number, b: number): string {
   return `#${to(r)}${to(g)}${to(b)}`.toUpperCase()
 }
 
-/** ±amt value jitter (RGB scale), seeded. Default ±6%. */
+/**
+ * ±amt value jitter (RGB scale), seeded. Default ±6%.
+ * Do not use for kit geometry / archetype keys — that exploded draw calls.
+ * Kept for non-mesh callers that still want continuous tint.
+ */
 export function jitterHexValue(hex: string, seed: number, amt = 0.06): string {
   const [r, g, b] = hexToRgb01(hex)
   const f = 1 + (hash01(seed * 31 + 7) * 2 - 1) * amt
   return rgb01ToHex(r * f, g * f, b * f)
 }
 
-/** Resolve wall hex for a building: weighted tone + jitter. */
+/** Resolve wall hex for a building: weighted discrete tone (no ±jitter). */
 export function resolveFormWallHex(form: FormId | string, seed: number): string {
   const p = FORM_PALETTES[form as FormId]
   if (!p) return NEW.brickLit
   const i = pickFormToneIndex(seed)
-  return jitterHexValue(p.wallTones[i], seed + i * 13)
+  return p.wallTones[i]!
+}
+
+/** Exact palette wall hex for tone index 0–2. */
+export function formWallToneHex(
+  form: FormId | string,
+  toneIndex: number,
+  fallback = NEW.brickLit,
+): string {
+  const p = FORM_PALETTES[form as FormId]
+  if (!p) return fallback
+  const i = Math.max(0, Math.min(2, toneIndex | 0))
+  return p.wallTones[i]!
 }
 
 export function formPalette(form: FormId | string): FormPalette | null {

@@ -43,6 +43,7 @@ import {
 import { HousingDetailLayer } from './HousingDetailLayer.tsx'
 import { CommerceDetailLayer } from './CommerceDetailLayer.tsx'
 import { IndustryDetailLayer } from './IndustryDetailLayer.tsx'
+import { CivicDetailLayer } from './CivicDetailLayer.tsx'
 import {
   isDebugRuntimeEnabled,
   recordFormInstances,
@@ -769,7 +770,8 @@ export function BuildingLayer({
               b.housingKind !== 'walkup' &&
               b.housingKind !== 'tenement' &&
               !b.industryKind &&
-              !b.commerceKind,
+              !b.commerceKind &&
+              b.landUse !== 'civic',
           )
         : instances,
     [instances, showPartsKit],
@@ -1119,6 +1121,18 @@ export function BuildingLayer({
         wearRevision={wearRevision}
       />
       <CommerceDetailLayer
+        instances={instances}
+        halfExtent={halfExtent}
+        visible={view.showBuildings && showPartsKit}
+        detailLevel={view.detailLevel ?? 'medium'}
+        wearMaterial={partsWearMaterial}
+        wearOf={wearOf}
+        stageOf={stageOf}
+        reclaimLitOf={reclaimLitOf}
+        claimBandsOf={claimBandsOf}
+        wearRevision={wearRevision}
+      />
+      <CivicDetailLayer
         instances={instances}
         halfExtent={halfExtent}
         visible={view.showBuildings && showPartsKit}

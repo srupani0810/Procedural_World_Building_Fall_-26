@@ -34,6 +34,8 @@ type PlaceLike = {
     width: number
     depth: number
     storyHeight: number
+    /** Present on city BuildingInstance — used by row scaleY stretch. */
+    stories?: number
     landUse?: string | null
   }
 }

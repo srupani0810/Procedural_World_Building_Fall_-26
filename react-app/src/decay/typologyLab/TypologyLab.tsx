@@ -140,9 +140,8 @@ function VariantCell({
   useEffect(() => () => geo.dispose(), [geo])
 
   // City: scale X/Z = footprint, Y = storyHeight (3.1); local Y encodes stories.
-  // Civic unit box is 1 tall → scale Y to full mass height.
   const sx = mass.width
-  const sy = form === 'civic' ? mass.height : LAB_STORY_HEIGHT
+  const sy = LAB_STORY_HEIGHT
   const sz = mass.depth
 
   return (

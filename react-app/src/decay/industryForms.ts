@@ -15,7 +15,11 @@ import {
 } from './buildingTypeTable.ts'
 import { storiesFromFormFields } from './formHeight.ts'
 import { INDUSTRY_BEFORE } from './industryPalette.ts'
-import { FORM_PALETTE_REV, jitterHexValue, pickFormToneIndex } from './formPalette.ts'
+import {
+  FORM_PALETTE_REV,
+  pickFormToneIndex,
+  quantizeStoryBands,
+} from './formPalette.ts'
 import {
   indBoxTrimBelt,
   indEndWindows,
@@ -30,7 +34,6 @@ import {
   indWallMass,
   indWaterTower,
   mergeIndParts,
-  pickIndex,
 } from './industryParts.ts'
 
 export type IndustryKind = 'factory' | 'warehouse' | 'heavy' | 'rail'
@@ -298,20 +301,26 @@ export function industryVariantFromSeed(
   const seed = plotId * 23
   const t = getBuildingType(industryKindToFormId(kind))
   const tones = t.colors.wallTones.length > 0 ? t.colors.wallTones : INDUSTRY_BEFORE.bodies
-  const stackMax = Math.max(2, Math.min(3, t.entrance.chimneyCount || 2))
   const bodyToneIndex = pickFormToneIndex(seed + 3)
+  const storyBands = kind === 'rail' ? 1 : 3
   return {
     kind,
     bodyToneIndex,
-    wallHex: jitterHexValue(tones[bodyToneIndex] ?? tones[0]!, seed + 3),
-    stacks: (pickIndex(seed + 7, 2) === 0 ? 2 : Math.min(3, stackMax)) as 2 | 3,
-    stories: Math.max(1, stories),
+    wallHex: tones[bodyToneIndex] ?? tones[0]!,
+    // Cap: kind × stories(≤3) × tone(3). Stack count locked (was doubling heavyPlant).
+    stacks: 2,
+    stories: quantizeStoryBands(
+      Math.max(1, stories),
+      t.size.storyMin,
+      t.size.storyMax,
+      storyBands,
+    ),
   }
 }
 
 export function industryArchetypeKey(v: IndustryVariant): string {
   // g5: smokestacks bake industrial brick ramp (lit/shadow, floor #4E1E1C).
-  return `${FORM_PALETTE_REV}|ind|${v.kind}|b${v.bodyToneIndex}|${v.wallHex}|st${v.stacks}|h${v.stories}|g5`
+  return `${FORM_PALETTE_REV}|ind|${v.kind}|b${v.bodyToneIndex}|h${v.stories}|g5`
 }
 
 export function buildIndustryGeometry(v: IndustryVariant): BufferGeometry {
