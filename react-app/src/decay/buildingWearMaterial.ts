@@ -694,6 +694,7 @@ totalEmissiveRadiance += claimEmitCol * claimEmitAmt;
 if (claimWinMask > 0.5) gl_FragColor.rgb = claimWinOut;
 else if (uIllustration > 0.5) {
   // Illustration: 3 flat bands from N·L; shade pulls toward wall deep; base AO.
+  // Then fold wear cues back in — this pass used to wipe grime / violet / reclaim.
   vec3 lin = max(wallKeepMask > 0.35 ? wallKeepOut : diffuseColor.rgb, vec3(0.0));
   vec3 srgb = mix(lin * 12.92, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), lin));
   vec3 deepLin = max(wallKeepDeep, vec3(0.0));
@@ -718,6 +719,24 @@ else if (uIllustration > 0.5) {
   vec3 shown = ndl > 0.55 ? litC : (ndl > 0.22 ? midC : shadeC);
   float baseAo = 1.0 - smoothstep(0.0, 0.06, relY);
   shown = mix(shown, mix(shown, deepS, 0.55), baseAo);
+  // Grime / dust (same blend as orbit wall-keep restore).
+  float wearBlend = clamp(wallKeepDust * 0.55 + wallKeepGrime * 0.9, 0.0, 0.92);
+  shown = mix(shown, mix(shown, deepS, 0.82), wearBlend);
+  // Abandoned windows → deep violet (display).
+  float anyClaimedIll = step(0.5, max(vClaimG, max(vClaimM, vClaimT)));
+  float winDarkIll = step(1.5, stage) * (1.0 - anyClaimedIll);
+  vec3 glassDeepLin = max(uGlassDeep, vec3(0.0));
+  vec3 glassDeepS = mix(
+    glassDeepLin * 12.92,
+    1.055 * pow(glassDeepLin, vec3(1.0 / 2.4)) - 0.055,
+    step(vec3(0.0031308), glassDeepLin)
+  );
+  shown = mix(shown, glassDeepS, clamp(winDarkIll * winMask * 0.92, 0.0, 0.95));
+  // Reclaim: muted green on lower faces + base AO band (concurrent growth cue).
+  float reclaimIll = smoothstep(2.05, 2.85, wear) * (1.0 - anyClaimedIll);
+  vec3 reclaimGreen = vec3(0.28, 0.48, 0.34);
+  float greenMask = max(face * (1.0 - smoothstep(0.0, 0.55, relY)), baseAo);
+  shown = mix(shown, mix(shown, reclaimGreen, 0.72), reclaimIll * greenMask * 0.7);
   gl_FragColor.rgb = shown;
 }
 else if (wallKeepMask > 0.35) {
@@ -755,7 +774,7 @@ else if (wallKeepMask > 0.35) {
       shader.fragmentShader += `\n${claimRestore}\n`
     }
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v69-ill-rim'
+  material.customProgramCacheKey = () => 'decay-building-wear-v71-ill-wear'
   material.needsUpdate = true
   return { material, uniforms }
 }
