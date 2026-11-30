@@ -21,7 +21,7 @@ import {
 } from '../civicForms.ts'
 import {
   industryGeometryCached,
-  industryVariantFromSeed,
+  industryVariantFromIndex,
   type IndustryKind,
 } from '../industryForms.ts'
 import {
@@ -132,11 +132,9 @@ export function nearGeometryForFormVariant(
   }
 
   const kind = industryKindOf(form)
-  const t = getBuildingType(form)
-  const stories =
-    t.size.storyMin + (variantIndex % Math.max(1, t.size.storyMax - t.size.storyMin + 1))
-  const v = industryVariantFromSeed(plotId, kind, stories)
-  return industryGeometryCached(v).clone()
+  void plotId
+  const v = industryVariantFromIndex(kind, variantIndex)
+  return industryGeometryCached(v, 'near').clone()
 }
 
 /** Attach the city wear attribute set (same 8 attrs — total stays within 12). */

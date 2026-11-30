@@ -246,8 +246,11 @@ export function geosForForm(form: BuildingFormId): {
     ...industryVariantFromSeed(plotId, industryKindOf(form), 2),
     bodyToneIndex: 0,
   }
-  const g = industryGeometryCached(iv)
-  return { near: g, mid: g, far: g }
+  return {
+    near: industryGeometryCached(iv, 'near'),
+    mid: industryGeometryCached(iv, 'mid'),
+    far: industryGeometryCached(iv, 'far'),
+  }
 }
 
 function attachWearAttrs(

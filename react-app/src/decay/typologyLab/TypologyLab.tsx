@@ -343,8 +343,14 @@ function LabScene({
 
     if ('zoom' in camera) {
       const ortho = camera as typeof camera & { zoom: number }
-      const fit = viewMode === 'side' ? 520 / Math.max(spanX, 40) : 280 / span
-      ortho.zoom = Math.max(1.6, Math.min(viewMode === 'side' ? 12 : 14, fit))
+      // Industry: pull in so stacks / sawtooth / tanks stay readable.
+      const industryBoost = family === 'industry' ? 1.55 : 1
+      const fit =
+        (viewMode === 'side' ? 520 / Math.max(spanX, 40) : 280 / span) * industryBoost
+      ortho.zoom = Math.max(
+        1.6,
+        Math.min(viewMode === 'side' ? 16 : 18, fit),
+      )
     }
     camera.updateProjectionMatrix()
     invalidate()

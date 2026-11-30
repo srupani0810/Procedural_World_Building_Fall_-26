@@ -1112,7 +1112,9 @@ export function BuildingLayer({
       />
       <IndustryDetailLayer
         instances={instances}
+        halfExtent={halfExtent}
         visible={view.showBuildings && showPartsKit}
+        detailLevel={view.detailLevel ?? 'medium'}
         wearMaterial={partsWearMaterial}
         wearOf={wearOf}
         stageOf={stageOf}

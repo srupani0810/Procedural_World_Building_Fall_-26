@@ -2,6 +2,12 @@
  * DECAY industry / yard forms — rule-picked, parts-kit meshes, Before colors.
  * Does not change housing forms. No Math.random.
  *
+ * Discrete axes (≤12 per form; stories cut from keys — stretch via scaleY):
+ *   Factory: roof(2) × stack(2) × tone(3) = 12
+ *   Warehouse: massing(2) × tone(3) = 6
+ *   Heavy: stacks(2) × tank(2) × tone(3) = 12
+ *   Rail: prop(2) × tone(3) = 6
+ *
  * Pick: Heavy on largest flat farthest from housing (few);
  * Warehouse on main-road plots; Factory for the rest.
  * Rail yard on Yard land-use along the reserved main spine.
@@ -15,24 +21,25 @@ import {
 } from './buildingTypeTable.ts'
 import { storiesFromFormFields } from './formHeight.ts'
 import { INDUSTRY_BEFORE } from './industryPalette.ts'
+import { FORM_PALETTE_REV, pickFormToneIndex } from './formPalette.ts'
 import {
-  FORM_PALETTE_REV,
-  pickFormToneIndex,
-  quantizeStoryBands,
-} from './formPalette.ts'
-import {
+  indBandedStack,
   indBoxTrimBelt,
   indEndWindows,
+  indFacadeWindows,
+  indFlatCorniceRoof,
+  indGantryBridge,
   indLoadingDocks,
   indLoadingYard,
+  indLowShed,
   indPipes,
+  indRailGroundTank,
   indRailShed,
+  indRoundTank,
   indSawtoothRoof,
   indShedRoof,
-  indStack,
-  indTank,
+  indTankCluster,
   indWallMass,
-  indWaterTower,
   mergeIndParts,
 } from './industryParts.ts'
 
@@ -285,12 +292,60 @@ export function massIndustry(
   ]
 }
 
+/** Canonical mesh story heights — instance scaleY stretches live stories onto these. */
+export const INDUSTRY_MESH_STORIES = {
+  factory: 2,
+  warehouseShed: 1,
+  warehouseTall: 2,
+  heavy: 3,
+  rail: 1,
+} as const
+
 export type IndustryVariant = {
   kind: IndustryKind
   bodyToneIndex: number
   wallHex: string
-  stacks: 2 | 3
+  /** Mesh stories (not keyed — stretch via scaleY). */
   stories: number
+  /** Factory: sawtooth vs flat cornice. */
+  roof: 'sawtooth' | 'flat'
+  /** Factory: banded stack present. */
+  hasStack: boolean
+  /** Warehouse: low dock shed vs tall windowed hall. */
+  massing: 'shed' | 'tall'
+  /** Heavy: 1 or 2 banded stacks. */
+  stackCount: 1 | 2
+  /** Heavy: tank cluster. */
+  hasTank: boolean
+  /** Rail: engine shed vs shed + ground tank. */
+  railProp: 'shed' | 'tank'
+}
+
+function tonesFor(kind: IndustryKind): readonly string[] {
+  const t = getBuildingType(industryKindToFormId(kind))
+  return t.colors.wallTones.length > 0 ? t.colors.wallTones : INDUSTRY_BEFORE.bodies
+}
+
+function makeVariant(
+  kind: IndustryKind,
+  bodyToneIndex: number,
+  patch: Partial<IndustryVariant>,
+): IndustryVariant {
+  const tones = tonesFor(kind)
+  const b = Math.max(0, Math.min(2, bodyToneIndex | 0))
+  return {
+    kind,
+    bodyToneIndex: b,
+    wallHex: tones[b] ?? tones[0]!,
+    stories: INDUSTRY_MESH_STORIES.factory,
+    roof: 'sawtooth',
+    hasStack: true,
+    massing: 'tall',
+    stackCount: 2,
+    hasTank: false,
+    railProp: 'shed',
+    ...patch,
+  }
 }
 
 export function industryVariantFromSeed(
@@ -299,80 +354,311 @@ export function industryVariantFromSeed(
   stories: number,
 ): IndustryVariant {
   const seed = plotId * 23
-  const t = getBuildingType(industryKindToFormId(kind))
-  const tones = t.colors.wallTones.length > 0 ? t.colors.wallTones : INDUSTRY_BEFORE.bodies
   const bodyToneIndex = pickFormToneIndex(seed + 3)
-  const storyBands = kind === 'rail' ? 1 : 3
-  return {
-    kind,
-    bodyToneIndex,
-    wallHex: tones[bodyToneIndex] ?? tones[0]!,
-    // Cap: kind × stories(≤3) × tone(3). Stack count locked (was doubling heavyPlant).
-    stacks: 2,
-    stories: quantizeStoryBands(
-      Math.max(1, stories),
-      t.size.storyMin,
-      t.size.storyMax,
-      storyBands,
-    ),
+  const bit0 = (seed & 1) === 0
+  const bit1 = ((seed >> 1) & 1) === 0
+  void stories
+
+  if (kind === 'factory') {
+    return makeVariant(kind, bodyToneIndex, {
+      stories: INDUSTRY_MESH_STORIES.factory,
+      roof: bit0 ? 'sawtooth' : 'flat',
+      hasStack: bit1,
+    })
   }
+  if (kind === 'warehouse') {
+    const massing = bit0 ? 'shed' : 'tall'
+    return makeVariant(kind, bodyToneIndex, {
+      massing,
+      stories:
+        massing === 'shed'
+          ? INDUSTRY_MESH_STORIES.warehouseShed
+          : INDUSTRY_MESH_STORIES.warehouseTall,
+    })
+  }
+  if (kind === 'heavy') {
+    return makeVariant(kind, bodyToneIndex, {
+      stories: INDUSTRY_MESH_STORIES.heavy,
+      stackCount: bit0 ? 1 : 2,
+      hasTank: bit1,
+    })
+  }
+  return makeVariant(kind, bodyToneIndex, {
+    stories: INDUSTRY_MESH_STORIES.rail,
+    railProp: bit0 ? 'shed' : 'tank',
+  })
+}
+
+/**
+ * Lab index walk — covers every discrete axis combo in order
+ * (factory 12, warehouse 6, heavy 12, rail 6).
+ */
+export function industryVariantFromIndex(
+  kind: IndustryKind,
+  variantIndex: number,
+): IndustryVariant {
+  const i = ((variantIndex % 12) + 12) % 12
+  if (kind === 'factory') {
+    const tone = i % 3
+    const roof = Math.floor(i / 3) % 2 === 0 ? 'sawtooth' : 'flat'
+    const hasStack = Math.floor(i / 6) % 2 === 0
+    return makeVariant(kind, tone, {
+      stories: INDUSTRY_MESH_STORIES.factory,
+      roof,
+      hasStack,
+    })
+  }
+  if (kind === 'warehouse') {
+    const tone = i % 3
+    const massing = Math.floor(i / 3) % 2 === 0 ? 'shed' : 'tall'
+    return makeVariant(kind, tone, {
+      massing,
+      stories:
+        massing === 'shed'
+          ? INDUSTRY_MESH_STORIES.warehouseShed
+          : INDUSTRY_MESH_STORIES.warehouseTall,
+    })
+  }
+  if (kind === 'heavy') {
+    const tone = i % 3
+    const stackCount = (Math.floor(i / 3) % 2 === 0 ? 1 : 2) as 1 | 2
+    const hasTank = Math.floor(i / 6) % 2 === 0
+    return makeVariant(kind, tone, {
+      stories: INDUSTRY_MESH_STORIES.heavy,
+      stackCount,
+      hasTank,
+    })
+  }
+  const tone = i % 3
+  const railProp = Math.floor(i / 3) % 2 === 0 ? 'shed' : 'tank'
+  return makeVariant(kind, tone, {
+    stories: INDUSTRY_MESH_STORIES.rail,
+    railProp,
+  })
 }
 
 export function industryArchetypeKey(v: IndustryVariant): string {
-  // g5: smokestacks bake industrial brick ramp (lit/shadow, floor #4E1E1C).
-  return `${FORM_PALETTE_REV}|ind|${v.kind}|b${v.bodyToneIndex}|h${v.stories}|g5`
+  // i2: illustration parts (banded stack, cream sawtooth, round tanks, facade grid).
+  if (v.kind === 'factory') {
+    return `${FORM_PALETTE_REV}|ind|fac|b${v.bodyToneIndex}|r${v.roof === 'sawtooth' ? 's' : 'f'}|k${v.hasStack ? 1 : 0}|i2`
+  }
+  if (v.kind === 'warehouse') {
+    return `${FORM_PALETTE_REV}|ind|wh|b${v.bodyToneIndex}|m${v.massing === 'shed' ? 's' : 't'}|i2`
+  }
+  if (v.kind === 'heavy') {
+    return `${FORM_PALETTE_REV}|ind|hv|b${v.bodyToneIndex}|k${v.stackCount}|t${v.hasTank ? 1 : 0}|i2`
+  }
+  return `${FORM_PALETTE_REV}|ind|rl|b${v.bodyToneIndex}|p${v.railProp === 'shed' ? 's' : 't'}|i2`
 }
 
-export function buildIndustryGeometry(v: IndustryVariant): BufferGeometry {
+function bodyOf(v: IndustryVariant): string {
+  return v.wallHex
+}
+
+/** Near: full illustration parts. */
+function buildNear(v: IndustryVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
-  const t = getBuildingType(industryKindToFormId(v.kind))
-  const body = v.wallHex || t.colors.wallTones[v.bodyToneIndex] || t.colors.wall
+  const body = bodyOf(v)
   const stories = v.stories
 
   if (v.kind === 'rail') {
-    // Lavender shed (storyboard rail yard) + roof tank. No pad/track ground props.
-    const shedBody = body
-    parts.push(...indRailShed(stories, shedBody))
-    if (t.entrance.waterTank) parts.push(...indWaterTower(stories))
+    parts.push(...indRailShed(stories, body))
+    if (v.railProp === 'tank') {
+      parts.push(indRailGroundTank())
+    }
     return mergeIndParts(parts)
   }
 
   if (v.kind === 'warehouse') {
-    parts.push(indWallMass(stories, body))
-    if (t.roof.kind === 'shed') parts.push(indShedRoof(stories))
-    parts.push(...indLoadingDocks(4))
-    if (t.windows.implemented) parts.push(...indEndWindows(stories))
+    if (v.massing === 'shed') {
+      parts.push(...indLowShed(body, 3))
+      parts.push(...indLoadingDocks(2))
+    } else {
+      parts.push(indWallMass(stories, body))
+      parts.push(indShedRoof(stories))
+      parts.push(indBoxTrimBelt(stories))
+      parts.push(...indFacadeWindows(stories, 4, 1))
+      parts.push(...indEndWindows(stories))
+      parts.push(...indLoadingDocks(3))
+    }
     return mergeIndParts(parts)
   }
 
   if (v.kind === 'heavy') {
     parts.push(indWallMass(stories, body))
-    if (t.roof.kind === 'shed') parts.push(indShedRoof(stories))
+    parts.push(indShedRoof(stories))
     parts.push(indBoxTrimBelt(stories))
-    const stackXs = v.stacks === 3 ? [-0.35, 0, 0.35] : [-0.28, 0.28]
-    for (const x of stackXs) parts.push(indStack(stories, x, 0.3, 3.2))
+    const xs = v.stackCount === 1 ? [0.32] : [-0.32, 0.32]
+    for (const x of xs) parts.push(indBandedStack(stories, x, 0.28, 4.4, 3))
+    if (v.hasTank) parts.push(...indTankCluster(stories))
+    else parts.push(indRoundTank(stories, -0.32, 0.32, { h: 0.55, r: 0.16, dome: false }))
     parts.push(...indPipes(stories))
-    if (t.entrance.waterTank) parts.push(indTank(stories))
+    parts.push(indGantryBridge(stories))
     return mergeIndParts(parts)
   }
 
   // factory
   parts.push(indWallMass(stories, body))
-  if (t.roof.kind === 'sawtooth') parts.push(...indSawtoothRoof(stories, 4))
+  if (v.roof === 'sawtooth') parts.push(...indSawtoothRoof(stories, 4))
+  else parts.push(...indFlatCorniceRoof(stories))
   parts.push(indBoxTrimBelt(stories))
-  if (t.entrance.chimneyCount > 0) parts.push(indStack(stories, 0.4, 0.22, 3.4))
+  parts.push(...indFacadeWindows(stories, 5, 1))
+  if (v.hasStack) parts.push(indBandedStack(stories, 0.42, 0.2, 4.4, 3))
   parts.push(...indLoadingYard())
   return mergeIndParts(parts)
 }
 
-const geoCache = new Map<string, BufferGeometry>()
+/** Mid: body + roof + stack only. */
+function buildMid(v: IndustryVariant): BufferGeometry {
+  const parts: BufferGeometry[] = []
+  const body = bodyOf(v)
+  const stories = v.stories
 
-export function industryGeometryCached(v: IndustryVariant): BufferGeometry {
+  if (v.kind === 'rail') {
+    parts.push(...indRailShed(stories, body))
+    return mergeIndParts(parts)
+  }
+
+  if (v.kind === 'warehouse') {
+    if (v.massing === 'shed') {
+      parts.push(...indLowShed(body, 0))
+    } else {
+      parts.push(indWallMass(stories, body))
+      parts.push(indShedRoof(stories))
+    }
+    return mergeIndParts(parts)
+  }
+
+  if (v.kind === 'heavy') {
+    parts.push(indWallMass(stories, body))
+    parts.push(indShedRoof(stories))
+    const xs = v.stackCount === 1 ? [0.32] : [-0.32, 0.32]
+    for (const x of xs) parts.push(indBandedStack(stories, x, 0.28, 4.4, 3))
+    return mergeIndParts(parts)
+  }
+
+  // factory
+  parts.push(indWallMass(stories, body))
+  if (v.roof === 'sawtooth') parts.push(...indSawtoothRoof(stories, 4))
+  else parts.push(...indFlatCorniceRoof(stories))
+  if (v.hasStack) parts.push(indBandedStack(stories, 0.42, 0.2, 4.4, 3))
+  return mergeIndParts(parts)
+}
+
+/** Far: single box. */
+function buildFar(v: IndustryVariant): BufferGeometry {
+  const s = Math.max(1, v.stories)
+  return mergeIndParts([indWallMass(s, bodyOf(v))])
+}
+
+export function buildIndustryGeometry(
+  v: IndustryVariant,
+  band: 'near' | 'mid' | 'far' = 'near',
+): BufferGeometry {
+  if (band === 'mid') return buildMid(v)
+  if (band === 'far') return buildFar(v)
+  return buildNear(v)
+}
+
+const nearCache = new Map<string, BufferGeometry>()
+const midCache = new Map<string, BufferGeometry>()
+const farCache = new Map<string, BufferGeometry>()
+
+export function industryGeometryCached(
+  v: IndustryVariant,
+  band: 'near' | 'mid' | 'far' = 'near',
+): BufferGeometry {
   const key = industryArchetypeKey(v)
-  let g = geoCache.get(key)
+  const cache = band === 'near' ? nearCache : band === 'mid' ? midCache : farCache
+  let g = cache.get(key)
   if (!g) {
-    g = buildIndustryGeometry(v)
-    geoCache.set(key, g)
+    g = buildIndustryGeometry(v, band)
+    cache.set(key, g)
   }
   return g
+}
+
+export function triangleCountIndustry(geo: BufferGeometry): number {
+  const idx = geo.getIndex()
+  if (idx) return Math.floor(idx.count / 3)
+  const pos = geo.getAttribute('position')
+  return pos ? Math.floor(pos.count / 3) : 0
+}
+
+/** Enumerate all discrete industry archetypes (for budget checks). */
+export function listIndustryArchetypes(): IndustryVariant[] {
+  const out: IndustryVariant[] = []
+  const tones = [0, 1, 2] as const
+  for (const b of tones) {
+    for (const roof of ['sawtooth', 'flat'] as const) {
+      for (const hasStack of [true, false]) {
+        out.push({
+          kind: 'factory',
+          bodyToneIndex: b,
+          wallHex: INDUSTRY_BEFORE.bodies[b]!,
+          stories: INDUSTRY_MESH_STORIES.factory,
+          roof,
+          hasStack,
+          massing: 'tall',
+          stackCount: 2,
+          hasTank: false,
+          railProp: 'shed',
+        })
+      }
+    }
+  }
+  for (const b of tones) {
+    for (const massing of ['shed', 'tall'] as const) {
+      out.push({
+        kind: 'warehouse',
+        bodyToneIndex: b,
+        wallHex: INDUSTRY_BEFORE.warehouseBodies[b]!,
+        stories:
+          massing === 'shed'
+            ? INDUSTRY_MESH_STORIES.warehouseShed
+            : INDUSTRY_MESH_STORIES.warehouseTall,
+        roof: 'flat',
+        hasStack: false,
+        massing,
+        stackCount: 1,
+        hasTank: false,
+        railProp: 'shed',
+      })
+    }
+  }
+  for (const b of tones) {
+    for (const stackCount of [1, 2] as const) {
+      for (const hasTank of [true, false]) {
+        out.push({
+          kind: 'heavy',
+          bodyToneIndex: b,
+          wallHex: INDUSTRY_BEFORE.heavyBodies[b]!,
+          stories: INDUSTRY_MESH_STORIES.heavy,
+          roof: 'flat',
+          hasStack: true,
+          massing: 'tall',
+          stackCount,
+          hasTank,
+          railProp: 'shed',
+        })
+      }
+    }
+  }
+  for (const b of tones) {
+    for (const railProp of ['shed', 'tank'] as const) {
+      out.push({
+        kind: 'rail',
+        bodyToneIndex: b,
+        wallHex: INDUSTRY_BEFORE.railBodies[b]!,
+        stories: INDUSTRY_MESH_STORIES.rail,
+        roof: 'flat',
+        hasStack: false,
+        massing: 'shed',
+        stackCount: 1,
+        hasTank: false,
+        railProp,
+      })
+    }
+  }
+  return out
 }
