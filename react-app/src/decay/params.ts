@@ -34,6 +34,10 @@ export const JUMP_FOG = FOG_COLOR
 export const ILLUSTRATION_CREAM = '#EDE3CC'
 /** Warm light-stone ground (replaces lavender empty field). */
 export const ILLUSTRATION_STONE = '#D2C4A8'
+/** Opaque teal road body (illustration plate). */
+export const ILLUSTRATION_ROAD = '#4A6670'
+/** Lighter curb / edge line next to roads. */
+export const ILLUSTRATION_ROAD_EDGE = '#7A96A0'
 /** Plot fills in illustration view — muted green / sand / paving (land-use). */
 export const ILLUSTRATION_PLOT: Record<
   | 'industry'

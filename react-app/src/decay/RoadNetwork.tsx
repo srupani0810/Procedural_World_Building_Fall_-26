@@ -69,7 +69,12 @@ import type {
   RoadNetworkParams,
 } from './params.ts'
 import type { AbsenceClockParams, StageCounts } from './timeline.ts'
-import { DECAY_MORPH, ILLUSTRATION_PLOT } from './params.ts'
+import {
+  DECAY_MORPH,
+  ILLUSTRATION_PLOT,
+  ILLUSTRATION_ROAD,
+  ILLUSTRATION_ROAD_EDGE,
+} from './params.ts'
 import { plotQuads } from './plots.ts'
 import {
   buildGridGraph,
@@ -136,7 +141,12 @@ export function decayCityMorphKey(roads: RoadNetworkParams): string {
 }
 
 const SAMPLE_STEP = 1.05
+/** Illustration: fewer samples along each edge → flatter ribbons (less terrain wobble). */
+const SAMPLE_STEP_ILL = 6.5
 const SMOOTH_PASSES = 4
+const SMOOTH_PASSES_ILL = 8
+/** Thin curb strip width outside the road half-width (world units ≈ 1 px at illustration framing). */
+const ILL_CURB = 0.12
 const LIFT = ORBIT_ROAD_LIFT
 const WALK_LIFT = ORBIT_WALK_LIFT
 const PLOT_LIFT = 0.48
@@ -185,6 +195,8 @@ const RGB_ILL_LAND: Record<LandUse, Rgb> = {
 const RGB_ILL_PLOT = hexRgb(ILLUSTRATION_PLOT.plot)
 const RGB_ILL_OPEN = hexRgb(ILLUSTRATION_PLOT.open)
 const RGB_ILL_CORNER = hexRgb(ILLUSTRATION_PLOT.corner)
+const RGB_ILL_ROAD = hexRgb(ILLUSTRATION_ROAD)
+const RGB_ILL_CURB = hexRgb(ILLUSTRATION_ROAD_EDGE)
 
 function sampleEdge(
   a: { x: number; z: number },
@@ -193,9 +205,12 @@ function sampleEdge(
   lift = LIFT,
   /** Orbit ribbons smooth along the edge; Jump In stays locked to terrain. */
   smooth = true,
+  /** Override sample spacing (illustration uses a larger step for flatter roads). */
+  step = SAMPLE_STEP,
+  smoothPasses = SMOOTH_PASSES,
 ): Sample[] {
   const len = Math.hypot(b.x - a.x, b.z - a.z)
-  const n = Math.max(2, Math.ceil(len / SAMPLE_STEP) + 1)
+  const n = Math.max(2, Math.ceil(len / step) + 1)
   const pts: Sample[] = []
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1)
@@ -204,7 +219,7 @@ function sampleEdge(
     pts.push({ x, y: heightAt(x, z) + lift, z })
   }
   if (smooth) {
-    for (let p = 0; p < SMOOTH_PASSES; p++) {
+    for (let p = 0; p < smoothPasses; p++) {
       const ys = pts.map((s) => s.y)
       for (let i = 1; i < pts.length - 1; i++) {
         pts[i]!.y = ys[i - 1]! * 0.25 + ys[i]! * 0.5 + ys[i + 1]! * 0.25
@@ -343,24 +358,26 @@ function buildRoadMesh(
   roads: RoadNetworkParams,
   roadLift = LIFT,
   flush = false,
+  illustration = false,
 ) {
   const pos: number[] = []
   const nrm: number[] = []
   const col: number[] = []
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
+  const step = illustration ? SAMPLE_STEP_ILL : SAMPLE_STEP
+  const passes = illustration ? SMOOTH_PASSES_ILL : SMOOTH_PASSES
   for (const e of graph.edges) {
     const a = byId.get(e.nodeA)
     const b = byId.get(e.nodeB)
     if (!a || !b) continue
     const half = edgeHalfWidth(e, roads)
-    pushRoadStrip(
-      pos,
-      nrm,
-      col,
-      sampleEdge(a, b, heightAt, roadLift, !flush),
-      half,
-      tierRgb(e.tier),
-    )
+    const samples = sampleEdge(a, b, heightAt, roadLift, !flush, step, passes)
+    const rgb = illustration ? RGB_ILL_ROAD : tierRgb(e.tier)
+    pushRoadStrip(pos, nrm, col, samples, half, rgb)
+    if (illustration) {
+      // Lighter curb line outside each side (same samples, no new attrs).
+      pushBand(pos, nrm, col, samples, half, half + ILL_CURB, RGB_ILL_CURB, 0.02)
+    }
   }
   // Corner fillets at junctions (degree ≥ 3)
   const deg = new Map<number, number>()
@@ -371,11 +388,11 @@ function buildRoadMesh(
   }
   const r = Math.max(0, roads.cornerRadius)
   if (r > 0.05) {
-    const segs = 10
+    const segs = illustration ? 8 : 10
     for (const n of graph.nodes) {
       if ((deg.get(n.id) ?? 0) < 3) continue
       const y = heightAt(n.x, n.z) + roadLift + 0.01
-      const rgb = RGB_MAIN
+      const rgb = illustration ? RGB_ILL_ROAD : RGB_MAIN
       for (let i = 0; i < segs; i++) {
         const a0 = (i / segs) * Math.PI * 2
         const a1 = ((i + 1) / segs) * Math.PI * 2
@@ -1382,8 +1399,17 @@ export function RoadNetwork({
   const surfaceRoadLift = jumpIn ? JUMP_ROAD_LIFT : ORBIT_ROAD_LIFT
   const surfaceWalkLift = jumpIn ? JUMP_WALK_LIFT : ORBIT_WALK_LIFT
 
+  const illustration = !!view.illustrationView && !jumpIn
   const roadGeo = useMemo(
-    () => buildRoadMesh(graph, heightAt, roads, surfaceRoadLift, jumpIn),
+    () =>
+      buildRoadMesh(
+        graph,
+        heightAt,
+        roads,
+        surfaceRoadLift,
+        jumpIn,
+        illustration,
+      ),
     [
       graph,
       heightAt,
@@ -1393,6 +1419,7 @@ export function RoadNetwork({
       roads.cornerRadius,
       surfaceRoadLift,
       jumpIn,
+      illustration,
     ],
   )
   const walkGeo = useMemo(
@@ -1992,17 +2019,28 @@ export function RoadNetwork({
       ) : null}
       {drawView.showRoads ? (
         <mesh geometry={roadGeo} frustumCulled={false} renderOrder={3} raycast={() => null}>
-          <meshStandardMaterial
-            vertexColors
-            side={DoubleSide}
-            roughness={jumpIn ? 0.82 : 0.88}
-            metalness={0}
-            emissive={jumpIn ? '#7A6A7A' : '#4A6670'}
-            emissiveIntensity={jumpIn ? 0.5 : 0.32}
-            polygonOffset
-            polygonOffsetFactor={-3}
-            polygonOffsetUnits={-3}
-          />
+          {illustration ? (
+            <meshBasicMaterial
+              vertexColors
+              side={DoubleSide}
+              toneMapped={false}
+              polygonOffset
+              polygonOffsetFactor={-3}
+              polygonOffsetUnits={-3}
+            />
+          ) : (
+            <meshStandardMaterial
+              vertexColors
+              side={DoubleSide}
+              roughness={jumpIn ? 0.82 : 0.88}
+              metalness={0}
+              emissive={jumpIn ? '#7A6A7A' : '#4A6670'}
+              emissiveIntensity={jumpIn ? 0.5 : 0.32}
+              polygonOffset
+              polygonOffsetFactor={-3}
+              polygonOffsetUnits={-3}
+            />
+          )}
         </mesh>
       ) : null}
       {drawView.showBuildingLine && plotBuilt.lineGeo.attributes.position ? (
