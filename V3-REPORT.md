@@ -1,49 +1,71 @@
-# STAGE 2 READY
+# STAGE 2B READY
 
 **Branch:** `typology-v3`  
-**Stage 2 commit:** `f71adfe`  
 **Hard rules:** attrs 12 · draws < 250 · FPS ≥ 60 · archetypes ≤ 120
 
-## Stage 2 — housing (bold)
+## Stage 2b — housing + mid-rise fixes (by rule)
 
 | # | Check | Result |
 | ---: | --- | --- |
-| 1 | Build (`npm run build`, loads, no black screen) | **pass** |
-| 2 | Budgets (draws / FPS / attrs / archetypes) | **pass** — Ill t=0 draws **149** FPS **~105**; t=48 draws **108** FPS **~101**; attrs **12**; archetypes **114** |
-| 3 | Visible at mid/close vs Stage 1 | **pass** — `s2-mid.png` / `s2-close.png` vs `s1-mid.png` / `s1-close.png` (same residential framing); pitched gables, fat cornices, turrets, stoops, wall/trim/roof contrast |
-| 4 | Variety (lab / city housing kits) | **pass** — row gable vs flat; walkup bay→turret; tenement stepped parapet + turret |
-| 5 | No regressions | **pass** — Skip to Phase 2; claim UI present; wear t=0/48 OK |
-| 6 | Welcome flows | **pass** — Skip to Phase 2 verified this stage |
-| 7 | Rules + determinism | **pass** — 72/72 identical; no new seed-only rules |
+| 1 | Build (`npm run build`, loads, no console errors) | **pass** |
+| 2 | Budgets (draws / FPS / attrs / archetypes) at 0 s and 48 s | **pass** — Ill t=0 draws **109** FPS **120**; t=48 draws **112** FPS **121**; attrs **12**; archetypes **114** |
+| 3 | Windows + roofs visible in `s2b-mid.png` vs Stage 2 baseline | **pass** — 4-face bay×story grids (cream / teal glass + trim sill/lintel); muted slate / rust / ochre roofs with overhang; ≤1 roof prop |
+| 4 | Lab housing grid variety + rule traces | **pass** — `lab-housing-grid-s2b.png`; row / walk-up / tenement traces (below) |
+| 5 | Decay at 24 s / 48 s + Claim on housing | **pass** — t=24 Frontier Abandoned (N 1978 · S 968 · A 516); t=48 Reclaimed (R 787); Claim by rule → claimed **48** |
+| 6 | Welcome flows | **pass** — Watch the timeline · 48s; Skip to Phase 2 |
+| 7 | Rules + determinism | **pass** — `runDeterminismTest(): ok=true, compared=72, mismatches=[]` |
 
-### Capture framing (fixed this stage)
+### Capture framing
 
-- `sN-city.png` — Illustration default plate (origin)
-- `sN-mid.png` — ½ default distance + 2× ortho zoom, residential focus (not downtown)
-- `sN-close.png` — ¼ default distance + 4× ortho zoom, same focus; camera xz pulled toward focus so near LOD engages
-- Helper: `window.__decayView.frameIllustration('city'|'mid'|'close')` + `__decayHousingFocus`
+- `s2b-city.png` — full plate (origin)
+- `s2b-mid.png` — ½ distance + 2× ortho zoom, residential focus
+- `s2b-close.png` — ¼ distance + 4× ortho zoom, same focus  
+City / mid / close MAD ≈ 50 / 49 / 56 (three distinct zooms).
 
 ### Screenshots
 
-- `react-app/public/typology-v3/s1-city.png` (kept)
-- `react-app/public/typology-v3/s1-mid.png` (**retaken** — residential mid baseline)
-- `react-app/public/typology-v3/s1-close.png` (**retaken** — residential close baseline)
-- `react-app/public/typology-v3/s2-city.png`
-- `react-app/public/typology-v3/s2-mid.png`
-- `react-app/public/typology-v3/s2-close.png`
-- `react-app/public/typology-v3/s2-done.png`
+- `react-app/public/typology-v3/s2b-city.png`
+- `react-app/public/typology-v3/s2b-mid.png`
+- `react-app/public/typology-v3/s2b-close.png`
+- `react-app/public/typology-v3/lab-housing-grid-s2b.png`
 
-### Housing changes
+### Rules added / changed (Stage 2b)
 
-- Full pitched gable (steep pitch, real overhang) vs fat cream cornice / tall parapet
-- Walk-up / tenement: wider trim bands, corner turrets, stepped parapet
-- Mid LOD keeps roof kind + stoop + turret silhouette
-- Housing palette contrast: wall ↔ cream trim ↔ dark/rust roof (`FORM_PALETTE_REV` `n5-h2b`)
+| Rule / bake | Change |
+| --- | --- |
+| `partWindowGrid4Faces` (+ commerce `comWindowGrid4Faces`) | Window columns = bay count; rows = stories; all four façades; cream / teal glass + trim sill/lintel; mid panes oversized for half-distance |
+| `ROW_STREET_ROOF` (via `ROOF_FROM_SITE` + `rowVariantFromSeed`) | Adjacent row units share roof family / cornice; corners may break |
+| `ROW_RIDGE_FROM_ASPECT` | Ridge along vs across from plot long axis |
+| `ROW_TONE_FROM_STREET` | District brick tone (2–3) from position along street |
+| `STORIES_FROM_SITE` | Row stories 2 or 3 from plot rule (unchanged path; instance scale) |
+| `PROPS_FROM_SITE` | ≤1 roof prop (single chimney / rooftopBox) |
+| `FORM_PALETTE_REV` `n5-h2d` | Muted slate `#5A6E78` / rust `#A85840` / ochre `#B88848` roofs; larger mid window bake |
+
+### Rule traces (3 buildings)
+
+**#0 · ROW HOUSE** — massing block · roof gableFront · bays 2 · trim corniceBand · props porch, chimney  
+- tone 0: district → palette band lookup → `TONE_FROM_DISTRICT`  
+- stories 2 / band 3: centrality 0.15, area 60 → 2 → `STORIES_FROM_SITE`  
+- roof gableFront: `ROW_STREET_ROOF` narrow w≤8.5 → gable → `ROOF_FROM_SITE`  
+- bays 2 · even · door left: frontage÷bayWidth → 2 → `FACADE_FROM_BAYS`  
+- props porch+chimney: porch + single chimney (street rhythm) → `PROPS_FROM_SITE`
+
+**#0 · WALK-UP** — massing L · roof flatCornice · bays 2 · trim floorBand · props bayWindow, chimney  
+- tone 0 → `TONE_FROM_DISTRICT`  
+- stories 4 / band 4: outer/small → `STORIES_WALKUP_LO` → `STORIES_FROM_SITE`  
+- props bayWindow + single chimney → `PROPS_FROM_SITE`  
+- bays 2 · paired · door center: frontage÷bayWidth → 2 → `FACADE_FROM_BAYS`
+
+**#0 · TENEMENT** — massing L · roof flatCornice · bays 2 · trim corniceBand · props rooftopBox, fireEscape  
+- tone 0 → `TONE_FROM_DISTRICT`  
+- stories 4 / band 4: `STORIES_TENEMENT_LO` → `STORIES_FROM_SITE`  
+- props rooftopBox (single roof prop) + fireEscape → `PROPS_FROM_SITE`  
+- bays 2 · grid · door center: frontage÷bayWidth → 2 → `FACADE_FROM_BAYS`
 
 ### Determinism
 
 `runDeterminismTest(): ok=true, compared=72, mismatches=[]`  
-Archetype budget total **114** (unchanged cap structure).
+Archetype budget total **114**.
 
 ---
 
@@ -54,10 +76,11 @@ Archetype budget total **114** (unchanged cap structure).
 | 0 Lab + typologyRules | done | look unchanged |
 | 1 City mix from rules | done | no new archetypes |
 | 2 Bold housing | done | framing fix + housing kits |
+| 2b Housing + mid-rise fixes | done | 4-face windows, street rhythm, cleaner roofs |
 | 3–7 | pending | wait for continue |
 
 ---
 
-## Stage 1 (archive)
+## Stage 2 (archive)
 
-Site rules from city fields; median stories shifted; see prior STAGE 1 section commits. Retaken `s1-mid` / `s1-close` under new residential framing for Check 3 baseline.
+Bold housing kits; residential mid/close framing; see commit `f71adfe`.

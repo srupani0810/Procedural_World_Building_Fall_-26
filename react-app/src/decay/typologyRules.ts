@@ -422,6 +422,13 @@ const STORIES_FROM_SITE: TypologyRule = {
   },
 }
 
+/**
+ * Stage 2b street rhythm for rows (applied in rowVariantFromSeed):
+ * - ROW_STREET_ROOF: plot-level sample → shared roof family + cornice for adjacent units
+ * - ROW_RIDGE_FROM_ASPECT: long axis → ridge along vs across street
+ * - ROW_TONE_FROM_STREET: along-street position → district brick tone index
+ * Corners may break the shared roof family.
+ */
 const ROOF_FROM_SITE: TypologyRule = {
   name: 'ROOF_FROM_SITE',
   inputs: ['form', 'plotWidth', 'plotDepth', 'districtId'],
@@ -433,13 +440,14 @@ const ROOF_FROM_SITE: TypologyRule = {
     let roof: RoofKind = 'flatCornice'
     let reason = 'default flatCornice'
     if (ctx.form === 'row') {
+      // Shared by street/plot neighbors; corners re-sample in rowVariantFromSeed.
       roof = w <= NARROW_PLOT_W || ctx.flatness < 0.45 ? 'gableFront' : 'flatCornice'
       reason =
         w <= NARROW_PLOT_W
-          ? `narrow w≤${NARROW_PLOT_W} → ROOF_GABLE_NARROW`
+          ? `ROW_STREET_ROOF narrow w≤${NARROW_PLOT_W} → gable`
           : ctx.flatness < 0.45
-            ? 'steep lot → gableFront'
-            : 'wide plot → flatCornice'
+            ? 'ROW_STREET_ROOF steep lot → gable'
+            : 'ROW_STREET_ROOF wide plot → flatCornice (shared cornice)'
     } else if (ctx.form === 'officeTower') {
       roof =
         ctx.centrality >= CORE_CENTRALITY
@@ -547,17 +555,24 @@ const PROPS_FROM_SITE: TypologyRule = {
     let props: PropKind[] = ['none']
     let reason = 'none'
     if (ctx.form === 'row') {
+      // Street entry + at most one roof prop (chimney).
       const entry: PropKind = ctx.corner || area >= 90 ? 'porch' : 'stoop'
       props = filterProps(ctx.form, [entry, 'chimney'])
-      reason = `${entry} from corner/area + chimney`
+      reason = `${entry} + single chimney (street rhythm)`
     } else if (ctx.form === 'walkup') {
-      const front: PropKind = stories >= 5 ? 'fireEscape' : 'bayWindow'
-      props = filterProps(ctx.form, [front, 'chimney'])
-      reason = stories >= 5 ? '≥5 stories → fireEscape' : 'bayWindow'
+      // Front feature XOR chimney as sole roof prop.
+      if (stories >= 5) {
+        props = filterProps(ctx.form, ['fireEscape'])
+        reason = '≥5 stories → fireEscape (no roof prop)'
+      } else {
+        props = filterProps(ctx.form, ['bayWindow', 'chimney'])
+        reason = 'bayWindow + single chimney'
+      }
     } else if (ctx.form === 'tenement') {
+      // One roof prop only (tank or box); fire escape is façade not roof.
       const roofProp: PropKind = stories >= 5 ? 'waterTank' : 'rooftopBox'
       props = filterProps(ctx.form, [roofProp, 'fireEscape'])
-      reason = `${roofProp} from stories ${stories}`
+      reason = `single roof prop ${roofProp} + fireEscape`
     } else if (
       ctx.form === 'cornerShop' ||
       ctx.form === 'mainBlock' ||

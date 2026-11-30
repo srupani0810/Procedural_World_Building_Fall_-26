@@ -24,11 +24,12 @@ import {
   comShopfrontPanes,
   comSignBand,
   comStoneBand,
-  comUpperWindow,
   comWallMass,
+  comWindowGrid4Faces,
   mergeComParts,
   pickIndex,
 } from './commerceParts.ts'
+import { HOUSE_BEFORE } from './housePalette.ts'
 
 export type CommerceKind =
   | 'cornerShop'
@@ -225,16 +226,6 @@ function buildCornerShop(v: CommerceVariant): BufferGeometry {
   return mergeComParts(parts)
 }
 
-function columnXs(n: number): number[] {
-  const cols = Math.max(2, Math.min(6, Math.floor(n)))
-  const margin = 0.12
-  const span = 1 - margin * 2
-  const step = span / Math.max(1, cols - 1)
-  const out: number[] = []
-  for (let i = 0; i < cols; i++) out.push(-0.5 + margin + i * step)
-  return out
-}
-
 function buildMainBlock(v: CommerceVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
   const t = getBuildingType(formIdForKind(v.kind))
@@ -243,6 +234,8 @@ function buildMainBlock(v: CommerceVariant): BufferGeometry {
     t.colors.awningTones[v.awningToneIndex] ?? t.colors.awningTones[0] ?? brick
   const groundTop = 1.3
   const top = v.heightH
+  const glassHex =
+    v.kind === 'downtownBlock' ? HOUSE_BEFORE.glassTeal : HOUSE_BEFORE.glassDay
 
   parts.push(comWallMass(0, groundTop, brick))
   parts.push(comBaseBand(COMMERCE_BEFORE.base))
@@ -257,43 +250,49 @@ function buildMainBlock(v: CommerceVariant): BufferGeometry {
   parts.push(comSignBand('front', groundTop - 0.08, 0.92))
   parts.push(comStoneBand(groundTop + 0.04))
 
-  // Upper brick mass
+  // Upper brick mass + 4-face window grid (bay columns × story rows).
   parts.push(comWallMass(groundTop + 0.08, top, brick, 0))
-  // Tall commerce (3–4 floors): table-driven columns + floor lines.
   const upperFloors = Math.max(0, v.floors - 1)
-  const cols = columnXs(t.windows.columns || 4)
-  for (let f = 0; f < upperFloors; f++) {
-    const y = groundTop + 0.55 + f * 1.0
-    for (const x of cols) parts.push(...comUpperWindow(x, y))
-    // Floor line every other upper story on tall blocks.
-    if (v.floors >= 3 && f > 0 && f % 2 === 0) {
-      parts.push(comStoneBand(groundTop + f * 1.0))
-    }
+  const cols = Math.max(2, Math.min(5, t.windows.columns || 4))
+  if (upperFloors > 0) {
+    parts.push(
+      ...comWindowGrid4Faces(upperFloors, cols, groundTop + 0.55, 1, {
+        glassHex,
+        trimHex: t.colors.trim,
+      }),
+    )
+  }
+  for (let f = 1; f < upperFloors; f += 2) {
+    parts.push(comStoneBand(groundTop + f * 1.0))
   }
 
   if (t.roof.kind === 'flatCornice') parts.push(...comCorniceRoof(top))
   return mergeComParts(parts)
 }
 
-/** Mid LOD — wall + cream/brick belt + lilac strips + slate roof. */
+/** Mid LOD — wall + cream belt + 4-face window grid + cornice. */
 function buildMainBlockMid(v: CommerceVariant): BufferGeometry {
   const t = getBuildingType(formIdForKind(v.kind))
   const brick = v.wallHex || t.colors.wallTones[v.brickToneIndex] || t.colors.wall
   const trim = t.colors.trim
   const groundTop = 1.3
   const top = v.heightH
+  const glassHex =
+    v.kind === 'downtownBlock' ? HOUSE_BEFORE.glassTeal : HOUSE_BEFORE.glassDay
   const parts: BufferGeometry[] = [
     comWallMass(0, top, brick),
     comBaseBand(COMMERCE_BEFORE.base),
     comBox(1.05, Math.max(COM_MIN, 0.08), 1.05, trim, 0, groundTop + 0.04, 0),
   ]
-  const upperFloors = Math.max(0, v.floors - 1)
-  for (let f = 0; f < upperFloors; f++) {
-    const y = groundTop + 0.55 + f * 1.0
-    parts.push(
-      comBox(0.9, 0.14, COM_MIN, COMMERCE_BEFORE.glass, 0, y, -0.51 - COM_FLUSH),
-    )
-  }
+  const upperFloors = Math.max(1, v.floors - 1)
+  const cols = Math.max(2, Math.min(5, t.windows.columns || 4))
+  parts.push(
+    ...comWindowGrid4Faces(upperFloors, cols, groundTop + 0.55, 1, {
+      glassHex,
+      trimHex: trim,
+      mid: true,
+    }),
+  )
   if (t.roof.kind === 'flatCornice') parts.push(...comCorniceRoof(top))
   else parts.push(comBox(1.04, COM_MIN, 1.04, COMMERCE_BEFORE.roof, 0, top + COM_MIN * 0.5, 0))
   return mergeComParts(parts)

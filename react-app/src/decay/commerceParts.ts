@@ -192,21 +192,71 @@ export function comCornerEntrance45(
 
 /** Tall upper window with lintel on front (−Z). */
 export function comUpperWindow(x: number, y: number): BufferGeometry[] {
-  const w = 0.14
-  const h = 0.32
-  const glass = comBox(w, h, COM_MIN, COMMERCE_BEFORE.glass, x, y, -0.51 - COM_FLUSH)
-  const frame = comBox(w + 0.04, h + 0.04, COM_MIN, COMMERCE_BEFORE.trim, x, y, -0.505)
-  const lintel = comBox(
-    w + 0.08,
-    Math.max(COM_MIN, 0.04),
-    0.05,
-    COMMERCE_BEFORE.stone,
-    x,
-    y + h * 0.5 + 0.03,
-    -0.52,
-  )
-  const sill = comBox(w + 0.06, COM_MIN, 0.04, COMMERCE_BEFORE.stone, x, y - h * 0.5 - 0.02, -0.52)
-  return [frame, glass, lintel, sill]
+  return comFaceWindow('front', x, y)
+}
+
+export type ComFace = 'front' | 'back' | 'left' | 'right'
+
+/** Window pane on any façade — lit cream or teal glass + trim sill/lintel. */
+export function comFaceWindow(
+  face: ComFace,
+  u: number,
+  y: number,
+  opts?: { w?: number; h?: number; glassHex?: string; trimHex?: string },
+): BufferGeometry[] {
+  const w = opts?.w ?? 0.16
+  const h = opts?.h ?? 0.3
+  const glassHex = opts?.glassHex ?? COMMERCE_BEFORE.glass
+  const trimHex = opts?.trimHex ?? COMMERCE_BEFORE.trim
+  const flush = 0.51 + COM_FLUSH
+  if (face === 'front' || face === 'back') {
+    const z = face === 'front' ? -flush : flush
+    const zs = face === 'front' ? -0.52 : 0.52
+    return [
+      comBox(w + 0.04, h + 0.04, COM_MIN, trimHex, u, y, z * 0.99),
+      comBox(w, h, COM_MIN, glassHex, u, y, z),
+      comBox(w + 0.08, Math.max(COM_MIN, 0.04), 0.05, trimHex, u, y + h * 0.5 + 0.03, zs),
+      comBox(w + 0.06, COM_MIN, 0.04, trimHex, u, y - h * 0.5 - 0.02, zs),
+    ]
+  }
+  const x = face === 'left' ? -flush : flush
+  const xs = face === 'left' ? -0.52 : 0.52
+  return [
+    comBox(COM_MIN, h + 0.04, w + 0.04, trimHex, x * 0.99, y, u),
+    comBox(COM_MIN, h, w, glassHex, x, y, u),
+    comBox(0.05, Math.max(COM_MIN, 0.04), w + 0.08, trimHex, xs, y + h * 0.5 + 0.03, u),
+    comBox(0.04, COM_MIN, w + 0.06, trimHex, xs, y - h * 0.5 - 0.02, u),
+  ]
+}
+
+/** Bay-rule window grid on all four faces (rows = story bands). */
+export function comWindowGrid4Faces(
+  floors: number,
+  cols: number,
+  y0: number,
+  storyH = 1,
+  opts?: { glassHex?: string; trimHex?: string; mid?: boolean },
+): BufferGeometry[] {
+  const nCols = Math.max(2, Math.min(6, Math.floor(cols)))
+  const margin = opts?.mid ? 0.1 : 0.12
+  const span = 1 - margin * 2
+  const step = span / Math.max(1, nCols - 1)
+  const us: number[] = []
+  for (let i = 0; i < nCols; i++) us.push(-0.5 + margin + i * step)
+  const w = opts?.mid ? 0.22 : 0.15
+  const h = opts?.mid ? 0.34 : 0.28
+  const faces: ComFace[] = ['front', 'back', 'left', 'right']
+  const out: BufferGeometry[] = []
+  const bands = Math.max(1, Math.floor(floors))
+  for (let f = 0; f < bands; f++) {
+    const y = y0 + f * storyH
+    for (const face of faces) {
+      for (const u of us) {
+        out.push(...comFaceWindow(face, u, y, { w, h, ...opts }))
+      }
+    }
+  }
+  return out
 }
 
 /** Main wall mass from y0 to y1 (inclusive height). */

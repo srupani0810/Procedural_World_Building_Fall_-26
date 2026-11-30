@@ -32,7 +32,7 @@ export type FormPalette = {
 }
 
 /** Bump with bake when form wall hexes / archetype key policy change. */
-export const FORM_PALETTE_REV = 'n5-h2b'
+export const FORM_PALETTE_REV = 'n5-h2d'
 
 /** Illustration-refined New-stage hexes (lit / shadow). */
 export const NEW = {
@@ -79,10 +79,10 @@ export const FORM_PALETTES: Record<FormId, FormPalette> = {
     id: 'row',
     lit: NEW.brickLit,
     shadow: NEW.brickSh,
-    // Stage 2: wall ↔ cream trim ↔ slate roof contrast at mid distance.
+    // Stage 2b: muted slate roof (not near-black) + cream trim contrast.
     wallTones: ['#C24532', '#A83228', '#8A2420'],
     trim: '#F4E4C0',
-    roof: '#2E3E48',
+    roof: '#5A6E78',
     extras: { door: '#6E1E28' },
   },
   walkup: {
@@ -91,7 +91,7 @@ export const FORM_PALETTES: Record<FormId, FormPalette> = {
     shadow: NEW.ochreSh,
     wallTones: ['#E8A040', '#D08830', '#B87028'],
     trim: '#F6E8CE',
-    roof: '#8A2E28',
+    roof: '#A85840',
     extras: { tank: NEW.tankRust, fireEscape: '#6E292A' },
   },
   tenement: {
@@ -100,7 +100,7 @@ export const FORM_PALETTES: Record<FormId, FormPalette> = {
     shadow: NEW.stoneSh,
     wallTones: ['#C8B098', '#A89078', '#8A7460'],
     trim: '#F0DCC0',
-    roof: '#3A4A54',
+    roof: '#B88848',
     extras: { chimney: NEW.facSh },
   },
   cornerShop: {

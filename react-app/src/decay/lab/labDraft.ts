@@ -27,9 +27,10 @@ export type LabPreview = {
   /** 0…5 — position along a 6-unit block (variant strip). */
   lotPosition: number
   roof: RowVariant['roof']
-  stoopStyle: RowVariant['stoopStyle']
+  ridge: RowVariant['ridge']
   bodyToneIndex: 0 | 1 | 2
   wallHex: string
+  windowCols: number
 }
 
 export const LAB_VARIANT_COUNT = 6
@@ -84,9 +85,10 @@ export function previewFromLotPosition(
     chimneySide: v.chimneySide,
     lotPosition: Math.max(0, Math.min(LAB_VARIANT_COUNT - 1, Math.floor(lotPosition))),
     roof: v.roof,
-    stoopStyle: v.stoopStyle,
+    ridge: v.ridge,
     bodyToneIndex: v.bodyToneIndex,
     wallHex: v.wallHex,
+    windowCols: v.windowCols,
   }
 }
 
@@ -110,15 +112,15 @@ export function labRowVariant(
   return {
     stories: ROW_MESH_STORIES,
     roof: preview.roof,
-    stoopStyle: preview.stoopStyle,
+    ridge: preview.ridge,
     doorSide: preview.doorSide,
     doorColorIndex: preview.doorColorIndex,
     windows,
     corner: preview.corner,
     chimneySide: preview.chimneySide,
-    roofStep: 0,
     bodyToneIndex: preview.bodyToneIndex,
     wallHex: preview.wallHex,
+    windowCols: preview.windowCols,
   }
 }
 

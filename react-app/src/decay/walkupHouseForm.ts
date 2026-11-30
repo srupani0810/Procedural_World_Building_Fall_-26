@@ -22,12 +22,11 @@ import {
   partFloorBands,
   partMidFacade,
   partSideDoor,
-  partSideWindow,
   partStairBulkhead,
   partStoop,
   partStoneBandAt,
   partWallMass,
-  partWindow,
+  partWindowGrid4Faces,
 } from './houseParts.ts'
 import { FORM_PALETTE_REV } from './formPalette.ts'
 import { sampleRecipe } from './typologyGrammar.ts'
@@ -100,51 +99,6 @@ export function walkupArchetypeKey(v: WalkupVariant): string {
   ].join('|')
 }
 
-function columnXs(n: number): number[] {
-  const cols = Math.max(2, Math.min(5, Math.floor(n)))
-  if (cols === 1) return [0]
-  const margin = 0.14
-  const span = 1 - margin * 2
-  const step = span / (cols - 1)
-  const out: number[] = []
-  for (let i = 0; i < cols; i++) out.push(-0.5 + margin + i * step)
-  return out
-}
-
-function evenWindowGrid(stories: number, hasBay: boolean): BufferGeometry[] {
-  const t = getBuildingType('walkup')
-  const out: BufferGeometry[] = []
-  const cols = columnXs(t.windows.columns || 3)
-  const w = t.windows.sizeW || 0.2
-  const h = t.windows.sizeH || 0.3
-  const opts = {
-    frameDepth: t.windows.frameDepth || 0.02,
-    sillDepth: t.windows.sillDepth || 0.05,
-    lintel: t.windows.lintel !== false,
-  }
-  const bayCol = cols[0]!
-  for (let s = 1; s <= stories; s++) {
-    const y = s - 0.42
-    if (s === 1) {
-      for (const x of cols) {
-        if (Math.abs(x) < 0.1) continue
-        out.push(...partWindow(x, y, w, h, opts))
-      }
-      if (hasBay) out.push(...partBayWindow(bayCol, y + 0.05))
-      continue
-    }
-    if (hasBay) {
-      out.push(...partBayWindow(bayCol, y))
-      for (let i = 1; i < cols.length; i++) {
-        out.push(...partWindow(cols[i]!, y, w, h, opts))
-      }
-      continue
-    }
-    for (const x of cols) out.push(...partWindow(x, y, w, h, opts))
-  }
-  return out
-}
-
 /** Build merged walk-up geometry in unit space (near LOD). */
 export function buildWalkupHouseGeometry(v: WalkupVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
@@ -153,6 +107,7 @@ export function buildWalkupHouseGeometry(v: WalkupVariant): BufferGeometry {
   const body = v.wallHex || t.colors.wallTones[v.bodyToneIndex] || t.colors.wall
   const doorHex = t.colors.doorTones[v.doorColorIndex] ?? t.colors.doorTones[0]!
   const hasBay = v.front === 'bay'
+  const cols = Math.max(2, Math.min(5, t.windows.columns || 3))
 
   parts.push(partWallMass(stories, body))
   parts.push(partBaseBand(HOUSE_BEFORE.stone))
@@ -168,16 +123,34 @@ export function buildWalkupHouseGeometry(v: WalkupVariant): BufferGeometry {
       ),
     )
   }
-  parts.push(...partStairBulkhead(stories))
+  // At most one roof prop: bulkhead OR chimney.
   if (v.hasChimney) parts.push(partChimney(stories, 1))
+  else parts.push(...partStairBulkhead(stories))
 
   if (t.entrance.stoopSteps > 0) parts.push(...partStoop(t.entrance.doorOffset))
   parts.push(...partDoorWithTransom(t.entrance.doorOffset, doorHex, t.colors.trim))
   parts.push(partEntranceCanopy())
 
-  if (t.windows.implemented) parts.push(...evenWindowGrid(stories, hasBay))
+  if (t.windows.implemented) {
+    parts.push(
+      ...partWindowGrid4Faces({
+        stories,
+        cols,
+        sizeW: t.windows.sizeW || 0.18,
+        sizeH: t.windows.sizeH || 0.28,
+        glassHex: HOUSE_BEFORE.glassDay,
+        trimHex: t.colors.trim,
+        skipFrontU: t.entrance.doorOffset,
+      }),
+    )
+    if (hasBay) {
+      const bayX = -0.5 + 0.14
+      for (let s = 2; s <= stories; s++) {
+        parts.push(...partBayWindow(bayX, s - 0.42))
+      }
+    }
+  }
 
-  // Bay front → corner turret silhouette (Stage 2 mid-distance read).
   if (hasBay || v.corner) {
     parts.push(
       ...partCornerTurret(
@@ -191,12 +164,7 @@ export function buildWalkupHouseGeometry(v: WalkupVariant): BufferGeometry {
   }
 
   if (v.corner) {
-    const side = v.cornerSide
-    parts.push(...partSideDoor(side, doorHex))
-    for (let s = 1; s <= stories; s++) {
-      parts.push(...partSideWindow(side, s - 0.4, -0.2))
-      parts.push(...partSideWindow(side, s - 0.4, 0.15))
-    }
+    parts.push(...partSideDoor(v.cornerSide, doorHex))
   }
 
   if (v.front === 'fireEscape' && t.entrance.fireEscape) {
@@ -215,8 +183,10 @@ export function buildWalkupMidGeometry(v: WalkupVariant): BufferGeometry {
       flatRoof: t.roof.kind === 'flatCornice',
       roofHex: t.colors.roof || HOUSE_BEFORE.roof,
       trimHex: t.colors.trim,
+      glassHex: HOUSE_BEFORE.glassDay,
       stoop: true,
       turretSide: hasBay || v.corner ? (v.corner ? v.cornerSide : 1) : 0,
+      windowCols: t.windows.columns || 3,
     }),
   )
 }

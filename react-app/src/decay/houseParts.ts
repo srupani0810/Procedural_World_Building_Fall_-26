@@ -53,34 +53,58 @@ export function partWallMass(
   return partBox(1, stories, 1, hex, 0, stories * 0.5, 0)
 }
 
-/** Pitched gable roof with overhang (ridge along X). Stage-2 bold defaults. */
+/**
+ * Large simple pitched gable with visible overhang.
+ * `ridgeAxis` 'x' = ridge parallel to street (±X); 'z' = ridge across the lot.
+ */
 export function partPitchedGable(
   stories: number,
-  overhang = 0.22,
+  overhang = 0.18,
   roofHex: string = HOUSE_BEFORE.roof,
   wallHex: string = HOUSE_BEFORE.brick,
-  pitch = 0.95,
+  pitch = 0.72,
+  ridgeAxis: 'x' | 'z' = 'x',
 ): BufferGeometry[] {
   const y0 = stories
-  const rise = Math.max(0.4, pitch)
-  const w = 1 + overhang * 2
-  const slabL = new BoxGeometry(w, 0.14, 0.85)
+  const rise = Math.max(0.36, pitch)
+  const span = 1 + overhang * 2
+  if (ridgeAxis === 'z') {
+    const slabL = new BoxGeometry(0.85, 0.12, span)
+    paint(slabL, roofHex)
+    slabL.applyMatrix4(
+      new Matrix4()
+        .makeTranslation(-0.3, y0 + rise * 0.55, 0)
+        .multiply(new Matrix4().makeRotationZ(-0.68)),
+    )
+    const slabR = new BoxGeometry(0.85, 0.12, span)
+    paint(slabR, roofHex)
+    slabR.applyMatrix4(
+      new Matrix4()
+        .makeTranslation(0.3, y0 + rise * 0.55, 0)
+        .multiply(new Matrix4().makeRotationZ(0.68)),
+    )
+    const gableF = partBox(1.08, rise, 0.1, wallHex, 0, y0 + rise * 0.5, -0.5)
+    const gableB = partBox(1.08, rise, 0.1, wallHex, 0, y0 + rise * 0.5, 0.5)
+    const ridge = partBox(0.12, 0.07, span * 0.98, roofHex, 0, y0 + rise + 0.03, 0)
+    return [slabL, slabR, gableF, gableB, ridge]
+  }
+  const slabL = new BoxGeometry(span, 0.12, 0.85)
   paint(slabL, roofHex)
   slabL.applyMatrix4(
     new Matrix4()
-      .makeTranslation(0, y0 + rise * 0.58, -0.3)
-      .multiply(new Matrix4().makeRotationX(0.72)),
+      .makeTranslation(0, y0 + rise * 0.55, -0.3)
+      .multiply(new Matrix4().makeRotationX(0.68)),
   )
-  const slabR = new BoxGeometry(w, 0.14, 0.85)
+  const slabR = new BoxGeometry(span, 0.12, 0.85)
   paint(slabR, roofHex)
   slabR.applyMatrix4(
     new Matrix4()
-      .makeTranslation(0, y0 + rise * 0.58, 0.3)
-      .multiply(new Matrix4().makeRotationX(-0.72)),
+      .makeTranslation(0, y0 + rise * 0.55, 0.3)
+      .multiply(new Matrix4().makeRotationX(-0.68)),
   )
   const gableF = partBox(0.1, rise, 1.08, wallHex, 0.5, y0 + rise * 0.5, 0)
   const gableB = partBox(0.1, rise, 1.08, wallHex, -0.5, y0 + rise * 0.5, 0)
-  const ridge = partBox(w * 0.98, 0.08, 0.12, roofHex, 0, y0 + rise + 0.04, 0)
+  const ridge = partBox(span * 0.98, 0.07, 0.12, roofHex, 0, y0 + rise + 0.03, 0)
   return [slabL, slabR, gableF, gableB, ridge]
 }
 
@@ -346,7 +370,7 @@ export function partFarTwoTone(
   ]
 }
 
-/** Mid LOD: wall + cream base/belt/cornice + strips + bold roof silhouette. */
+/** Mid LOD: wall + cream bands + 4-face window grid + bold roof silhouette. */
 export function partMidFacade(
   stories: number,
   wallHex: string,
@@ -354,8 +378,11 @@ export function partMidFacade(
     flatRoof?: boolean
     roofHex?: string
     trimHex?: string
+    glassHex?: string
     stoop?: boolean
     turretSide?: -1 | 1 | 0
+    ridgeAxis?: 'x' | 'z'
+    windowCols?: number
   },
 ): BufferGeometry[] {
   const roofHex = opts?.roofHex ?? HOUSE_BEFORE.roof
@@ -367,11 +394,28 @@ export function partMidFacade(
     partStoneBandAt(1.05, trimHex),
   ]
   if (opts?.flatRoof !== false) {
-    parts.push(...partFlatRoofCornice(stories, 0.38, trimHex, trimHex))
+    parts.push(...partFlatRoofCornice(stories, 0.32, trimHex, trimHex))
   } else {
-    parts.push(...partPitchedGable(stories, 0.22, roofHex, wallHex, 0.95))
+    parts.push(
+      ...partPitchedGable(
+        stories,
+        0.18,
+        roofHex,
+        wallHex,
+        0.72,
+        opts?.ridgeAxis ?? 'x',
+      ),
+    )
   }
-  for (let s = 1; s <= stories; s++) parts.push(partStripWindow(s - 0.4))
+  parts.push(
+    ...partWindowGrid4Faces({
+      stories,
+      cols: opts?.windowCols ?? 3,
+      glassHex: opts?.glassHex ?? HOUSE_BEFORE.glassDay,
+      trimHex,
+      mid: true,
+    }),
+  )
   if (opts?.stoop) {
     parts.push(...partStoop(0.18, 3))
   }
@@ -417,39 +461,123 @@ export function partDoorWithTransom(
   return [frame, door, transom]
 }
 
+export type WinFace = 'front' | 'back' | 'left' | 'right'
+
+export type WindowOpts = {
+  trimHex?: string
+  glassHex?: string
+  frameDepth?: number
+  sillDepth?: number
+  lintel?: boolean
+}
+
+/** Single window on one face (glass + frame + sill + lintel). */
+export function partFaceWindow(
+  face: WinFace,
+  u: number,
+  y: number,
+  w = 0.16,
+  h = 0.22,
+  opts?: WindowOpts,
+): BufferGeometry[] {
+  const trimHex = opts?.trimHex ?? HOUSE_BEFORE.trim
+  const glassHex = opts?.glassHex ?? HOUSE_BEFORE.glassDay
+  const frameD = opts?.frameDepth ?? 0.025
+  const sillD = Math.max(0.03, opts?.sillDepth ?? 0.05)
+  const withLintel = opts?.lintel !== false
+  const flush = 0.51
+  const out: BufferGeometry[] = []
+  if (face === 'front' || face === 'back') {
+    const z = face === 'front' ? -flush : flush
+    const zs = face === 'front' ? -0.52 : 0.52
+    out.push(partBox(w, h, 0.035, glassHex, u, y, z))
+    out.push(partBox(w + 0.045, h + 0.045, frameD, trimHex, u, y, z * 0.99))
+    out.push(partBox(w + 0.07, 0.035, sillD, trimHex, u, y - h * 0.5 - 0.025, zs))
+    if (withLintel) {
+      out.push(partBox(w + 0.07, 0.035, 0.045, trimHex, u, y + h * 0.5 + 0.025, zs * 0.99))
+    }
+    return out
+  }
+  const x = face === 'left' ? -flush : flush
+  const xs = face === 'left' ? -0.52 : 0.52
+  out.push(partBox(0.035, h, w, glassHex, x, y, u))
+  out.push(partBox(frameD, h + 0.045, w + 0.045, trimHex, x * 0.99, y, u))
+  out.push(partBox(sillD, 0.035, w + 0.07, trimHex, xs, y - h * 0.5 - 0.025, u))
+  if (withLintel) {
+    out.push(partBox(0.045, 0.035, w + 0.07, trimHex, xs * 0.99, y + h * 0.5 + 0.025, u))
+  }
+  return out
+}
+
 /** Single window: glass + frame + sill + lintel on front (−Z). */
 export function partWindow(
   x: number,
   y: number,
   w = 0.16,
   h = 0.22,
-  opts?: {
-    trimHex?: string
-    frameDepth?: number
-    sillDepth?: number
-    lintel?: boolean
-  },
+  opts?: WindowOpts,
 ): BufferGeometry[] {
-  const trimHex = opts?.trimHex ?? HOUSE_BEFORE.trim
-  const frameD = opts?.frameDepth ?? 0.02
-  const sillD = opts?.sillDepth ?? 0.05
-  const withLintel = opts?.lintel !== false
-  const glass = partBox(w, h, 0.03, HOUSE_BEFORE.glassDay, x, y, -0.51)
-  const frame = partBox(w + 0.04, h + 0.04, frameD, trimHex, x, y, -0.505)
-  const sill = partBox(
-    w + 0.06,
-    0.03,
-    Math.max(0.02, sillD),
-    HOUSE_BEFORE.concrete,
-    x,
-    y - h * 0.5 - 0.02,
-    -0.52,
-  )
-  const out = [frame, glass, sill]
-  if (withLintel) {
-    out.push(
-      partBox(w + 0.06, 0.03, 0.04, HOUSE_BEFORE.cornice, x, y + h * 0.5 + 0.02, -0.515),
-    )
+  return partFaceWindow('front', x, y, w, h, opts)
+}
+
+function columnUs(n: number, margin = 0.14): number[] {
+  const cols = Math.max(1, Math.min(6, Math.floor(n)))
+  if (cols <= 1) return [0]
+  const span = 1 - margin * 2
+  const step = span / (cols - 1)
+  const out: number[] = []
+  for (let i = 0; i < cols; i++) out.push(-0.5 + margin + i * step)
+  return out
+}
+
+/**
+ * Window grid on all four façades — columns from bay count, rows from stories.
+ * Readable at mid distance (chunky panes + trim sill/lintel).
+ */
+export function partWindowGrid4Faces(opts: {
+  stories: number
+  cols: number
+  rows?: number
+  sizeW?: number
+  sizeH?: number
+  glassHex?: string
+  trimHex?: string
+  /** Skip a ground-floor front column near the door. */
+  skipFrontU?: number | null
+  mid?: boolean
+}): BufferGeometry[] {
+  const stories = Math.max(1, Math.floor(opts.stories))
+  const rows = Math.max(1, Math.min(stories, Math.floor(opts.rows ?? stories)))
+  const cols = Math.max(2, Math.min(5, Math.floor(opts.cols)))
+  const mid = !!opts.mid
+  // Mid panes oversized so the grid reads at half-distance capture.
+  const w = opts.sizeW ?? (mid ? 0.30 : 0.18)
+  const h = opts.sizeH ?? (mid ? 0.42 : 0.26)
+  const winOpts: WindowOpts = {
+    glassHex: opts.glassHex ?? HOUSE_BEFORE.glassDay,
+    trimHex: opts.trimHex ?? HOUSE_BEFORE.trim,
+    sillDepth: mid ? 0.07 : 0.05,
+    frameDepth: mid ? 0.03 : 0.025,
+    lintel: true,
+  }
+  const us = columnUs(cols, mid ? 0.12 : 0.14)
+  const out: BufferGeometry[] = []
+  const faces: WinFace[] = ['front', 'back', 'left', 'right']
+  for (let s = 1; s <= rows; s++) {
+    const y = s - 0.42
+    for (const face of faces) {
+      for (const u of us) {
+        if (
+          face === 'front' &&
+          s === 1 &&
+          opts.skipFrontU != null &&
+          Math.abs(u - opts.skipFrontU) < 0.12
+        ) {
+          continue
+        }
+        out.push(...partFaceWindow(face, u, y, w, h, winOpts))
+      }
+    }
   }
   return out
 }

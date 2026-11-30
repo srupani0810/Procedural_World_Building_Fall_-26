@@ -5,12 +5,12 @@
 
 import { BufferGeometry } from 'three'
 import { getBuildingType } from './buildingTypeTable.ts'
-import { COMMERCE_BEFORE } from './commercePalette.ts'
 import {
   FORM_PALETTE_REV,
   quantizeStoryBands,
 } from './formPalette.ts'
-import { mergeComParts, comBox } from './commerceParts.ts'
+import { mergeComParts, comBox, comWindowGrid4Faces } from './commerceParts.ts'
+import { HOUSE_BEFORE } from './housePalette.ts'
 import { sampleRecipe } from './typologyGrammar.ts'
 
 export type OfficeTowerVariant = {
@@ -108,16 +108,22 @@ export function buildOfficeTowerNearGeometry(v: OfficeTowerVariant): BufferGeome
   const crownH = Math.max(0.4, H - set2)
   parts.push(comBox(0.58, crownH * 0.55, 0.58, body, 0, set2 + crownH * 0.28, 0))
   parts.push(comBox(0.42, crownH * 0.4, 0.42, roof, 0, set2 + crownH * 0.72, 0))
+  // At most one roof prop (crown box).
   parts.push(comBox(0.28, 0.35, 0.28, trim, 0, H + 0.2, 0))
-  // Lilac glass strips on shaft (storyboard glass role).
-  for (let y = baseH + 0.5; y < set1 - 0.3; y += 0.9) {
-    parts.push(comBox(0.72, 0.12, 0.03, COMMERCE_BEFORE.glass, 0, y, -0.45))
-  }
+  // 4-face window grid on the main shaft (bay columns × story rows).
+  const shaftFloors = Math.max(2, Math.floor(shaftH1))
+  const cols = Math.max(3, Math.min(5, t.windows.columns || 4))
+  parts.push(
+    ...comWindowGrid4Faces(shaftFloors, cols, baseH + 0.55, 0.9, {
+      glassHex: HOUSE_BEFORE.glassTeal,
+      trimHex: trim,
+    }),
+  )
 
   return mergeComParts(parts)
 }
 
-/** Mid: wall mass + cream belts + lilac strips + slate roof. */
+/** Mid: wall mass + cream belts + 4-face window grid + slate roof. */
 export function buildOfficeTowerMidGeometry(v: OfficeTowerVariant): BufferGeometry {
   const t = getBuildingType('officeTower')
   const body = bodyHex(v)
@@ -130,7 +136,15 @@ export function buildOfficeTowerMidGeometry(v: OfficeTowerVariant): BufferGeomet
   parts.push(comBox(1.04, 0.08, 1.04, trim, 0, baseH + 0.04, 0))
   const set1 = H * 0.6
   parts.push(comBox(0.88, set1 - baseH, 0.88, body, 0, (baseH + set1) * 0.5, 0))
-  parts.push(comBox(0.8, 0.12, 0.03, COMMERCE_BEFORE.glass, 0, baseH + (set1 - baseH) * 0.45, -0.45))
+  const shaftFloors = Math.max(2, Math.floor(set1 - baseH))
+  const cols = Math.max(3, Math.min(5, t.windows.columns || 4))
+  parts.push(
+    ...comWindowGrid4Faces(shaftFloors, cols, baseH + 0.5, 0.9, {
+      glassHex: HOUSE_BEFORE.glassTeal,
+      trimHex: trim,
+      mid: true,
+    }),
+  )
   const set2 = H * 0.8
   parts.push(comBox(0.72, set2 - set1, 0.72, body, 0, (set1 + set2) * 0.5, 0))
   parts.push(comBox(0.74, 0.08, 0.74, trim, 0, set2 + 0.04, 0))
