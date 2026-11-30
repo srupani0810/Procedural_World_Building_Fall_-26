@@ -89,6 +89,11 @@ export type DecayViewParams = {
   showBuildings: boolean
   /** Facade LOD: Low shortens near/mid; High extends. Default Medium = 45 / 130 m. */
   detailLevel: DetailLevel
+  /**
+   * Orthographic isometric “illustration” camera (45° yaw, ~35° down).
+   * Perspective 3D view is unchanged when this is false.
+   */
+  illustrationView: boolean
   /** Debug: tint plots by a Stage A city field. */
   cityFieldOverlay: CityFieldOverlay
   /** Centrality falloff tightness (0 soft … 1 tight). Fields only. */
@@ -125,6 +130,7 @@ export const defaultDecayView: DecayViewParams = {
   showOpenPlots: true,
   showBuildings: true,
   detailLevel: 'medium',
+  illustrationView: false,
   cityFieldOverlay: 'off',
   centerStrength: 0.55,
   districtSize: 0.5,

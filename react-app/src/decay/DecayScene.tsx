@@ -11,6 +11,7 @@ import type { PlayerClaim } from './claims.ts'
 import type { FieldMaps } from './fields.ts'
 import type { LandUseViewMode } from './landUse.ts'
 import type { MaterialityParams } from './materiality.ts'
+import { IllustrationCamera } from './IllustrationCamera.tsx'
 import { DecayFog, DecaySky, StreamedNoiseGround } from './noiseGround.tsx'
 import type { JumpDebugInfo } from './DecayFirstPerson.tsx'
 import { DebugPerfProbe } from './debug/DebugPerfProbe.tsx'
@@ -152,13 +153,15 @@ export default function DecayScene({
     terrain.extras[terrain.noiseId],
   ].join('|')
 
+  const illustration = !!view.illustrationView && !jumpIn
+
   return (
     <Canvas
       className="viewport-canvas"
-      camera={{ position: [0, 340, 12], fov: 62, near: 0.05, far: 4000 }}
       gl={{ antialias: true }}
       dpr={[1, 1.75]}
     >
+      <IllustrationCamera active={!!view.illustrationView} jumpIn={jumpIn} />
       <color attach="background" args={[jumpIn ? JUMP_SKY : DECAY_SKY]} />
       <DecaySky jumpIn={jumpIn} timelineT={timelineT} />
       <DecayFog density={view.fogDensity} jumpIn={jumpIn} timelineT={timelineT} />
@@ -228,6 +231,8 @@ export default function DecayScene({
         minPolarAngle={0}
         minDistance={6}
         maxDistance={480}
+        minZoom={illustration ? 0.2 : undefined}
+        maxZoom={illustration ? 12 : undefined}
       />
       <DecayViewApi />
       <FirstFrameSignal onFirstFrame={onFirstFrame} />

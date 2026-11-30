@@ -375,11 +375,27 @@ export function DecayShell({
           <button
             type="button"
             role="tab"
-            className={viewTab === '3d' ? 'is-active' : undefined}
-            aria-selected={viewTab === '3d'}
-            onClick={() => onViewTab('3d')}
+            className={viewTab === '3d' && !view.illustrationView ? 'is-active' : undefined}
+            aria-selected={viewTab === '3d' && !view.illustrationView}
+            onClick={() => {
+              onViewTab('3d')
+              onView({ illustrationView: false })
+            }}
           >
             3D
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={view.illustrationView && viewTab !== 'lab' && viewTab !== 'jump' ? 'is-active' : undefined}
+            aria-selected={!!view.illustrationView && viewTab !== 'lab' && viewTab !== 'jump'}
+            title="Orthographic isometric camera"
+            onClick={() => {
+              onViewTab('3d')
+              onView({ illustrationView: true })
+            }}
+          >
+            ILLUSTRATION VIEW
           </button>
           <button type="button" role="tab" disabled title="Not available — no 2D field map yet">
             2D
