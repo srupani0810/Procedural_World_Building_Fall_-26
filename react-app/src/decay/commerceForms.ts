@@ -15,6 +15,7 @@ import {
   pickFormToneIndex,
   quantizeStoryBands,
 } from './formPalette.ts'
+import { sampleRecipe } from './typologyGrammar.ts'
 import {
   COM_FLUSH,
   COM_MIN,
@@ -68,15 +69,19 @@ export function commerceVariantFromSeed(
   corner: boolean,
   heightField: number,
 ): CommerceVariant {
-  const seed = plotId * 29 + Math.floor(rim * 80)
   const typeId = corner ? 'cornerShop' : 'mainBlock'
   const t = getBuildingType(typeId)
-  const brickToneIndex = pickFormToneIndex(seed + 3)
+  const recipe = sampleRecipe(plotId, typeId, {
+    corner,
+    heightField: Math.min(1, Math.max(0, heightField * 0.7 + rim * 0.3)),
+  })
+  const brickToneIndex = recipe.toneIndex
   const wallHex = t.colors.wallTones[brickToneIndex] ?? t.colors.wall
   const awningToneIndex = 0
   if (corner) {
     const floors = quantizeStoryBands(
-      storiesFromField({ min: t.size.storyMin, max: t.size.storyMax }, heightField),
+      recipe.storiesBand ||
+        storiesFromField({ min: t.size.storyMin, max: t.size.storyMax }, heightField),
       t.size.storyMin,
       t.size.storyMax,
       3,
@@ -92,7 +97,8 @@ export function commerceVariantFromSeed(
   }
 
   const floors = quantizeStoryBands(
-    storiesFromField({ min: t.size.storyMin, max: t.size.storyMax }, heightField),
+    recipe.storiesBand ||
+      storiesFromField({ min: t.size.storyMin, max: t.size.storyMax }, heightField),
     t.size.storyMin,
     t.size.storyMax,
     3,

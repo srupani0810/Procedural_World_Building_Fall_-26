@@ -8,7 +8,8 @@
 import { BufferGeometry } from 'three'
 import { getBuildingType } from './buildingTypeTable.ts'
 import { HOUSE_BEFORE } from './housePalette.ts'
-import { FORM_PALETTE_REV, pickFormToneIndex } from './formPalette.ts'
+import { FORM_PALETTE_REV } from './formPalette.ts'
+import { sampleRecipe } from './typologyGrammar.ts'
 import {
   mergeParts,
   partBaseBand,
@@ -71,14 +72,17 @@ export function tenementVariantFromSeed(
   depthCue: number,
 ): TenementVariant {
   const t = getBuildingType('tenement')
-  const seed = plotId * 23 + Math.floor(rim * 100)
-  const stories = (baseStories >= 5 ? 6 : 4) as 4 | 6
-  const bodyToneIndex = pickFormToneIndex(seed + 3)
+  const recipe = sampleRecipe(plotId, 'tenement', {
+    corner,
+    heightField: Math.min(
+      1,
+      Math.max(0, rim * 0.25 + depthCue * 0.35 + (baseStories >= 5 ? 0.55 : 0.35)),
+    ),
+  })
+  const stories = (recipe.storiesBand >= 5 ? 6 : 4) as 4 | 6
+  const bodyToneIndex = recipe.toneIndex
   const wallHex = t.colors.wallTones[bodyToneIndex] ?? t.colors.wall
-  const roofProp: TenementRoofProp = seed % 2 === 0 ? 'tank' : 'box'
-  void plotId
-  void corner
-  void depthCue
+  const roofProp: TenementRoofProp = recipe.props.includes('waterTank') ? 'tank' : 'box'
   return {
     stories,
     bodyToneIndex,

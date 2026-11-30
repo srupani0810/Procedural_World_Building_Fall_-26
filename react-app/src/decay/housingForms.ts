@@ -23,11 +23,14 @@ export const emptyHousingCounts = (): HousingCounts => ({
   tenement: 0,
 })
 
-/** Target share of housing plot shells. */
+/**
+ * Target share of housing plot shells.
+ * Grammar mix: mostly row + walk-up; tenements ≤ ~10% and downtown/industry-scored.
+ */
 export const HOUSING_TARGETS = {
-  row: 0.4,
-  walkup: 0.3,
-  tenement: 0.3,
+  row: 0.55,
+  walkup: 0.35,
+  tenement: 0.1,
 } as const
 
 export type HousingSite = {
@@ -136,7 +139,7 @@ export function assignHousingKinds(
     `[housing] row ${counts.row} (${pct(counts.row)})`,
     `walkup ${counts.walkup} (${pct(counts.walkup)})`,
     `tenement ${counts.tenement} (${pct(counts.tenement)})`,
-    `· target 40/30/30 · walk-ups = denser near center+main · n=${n}`,
+    `· target 55/35/10 · walk-ups denser near center+main · tenements ≤10% · n=${n}`,
   ].join(' · ')
 
   return { byId, counts, summary }

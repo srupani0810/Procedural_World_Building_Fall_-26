@@ -21,7 +21,8 @@ import {
 } from './buildingTypeTable.ts'
 import { storiesFromFormFields } from './formHeight.ts'
 import { INDUSTRY_BEFORE } from './industryPalette.ts'
-import { FORM_PALETTE_REV, pickFormToneIndex } from './formPalette.ts'
+import { FORM_PALETTE_REV } from './formPalette.ts'
+import { sampleRecipe } from './typologyGrammar.ts'
 import {
   indBandedStack,
   indBoxTrimBelt,
@@ -353,21 +354,27 @@ export function industryVariantFromSeed(
   kind: IndustryKind,
   stories: number,
 ): IndustryVariant {
-  const seed = plotId * 23
-  const bodyToneIndex = pickFormToneIndex(seed + 3)
-  const bit0 = (seed & 1) === 0
-  const bit1 = ((seed >> 1) & 1) === 0
+  const form =
+    kind === 'warehouse'
+      ? 'warehouse'
+      : kind === 'heavy'
+        ? 'heavyPlant'
+        : kind === 'rail'
+          ? 'railYard'
+          : 'factory'
+  const recipe = sampleRecipe(plotId, form, { preferIndustrialProps: true })
+  const bodyToneIndex = recipe.toneIndex
   void stories
 
   if (kind === 'factory') {
     return makeVariant(kind, bodyToneIndex, {
       stories: INDUSTRY_MESH_STORIES.factory,
-      roof: bit0 ? 'sawtooth' : 'flat',
-      hasStack: bit1,
+      roof: recipe.roof === 'sawtooth' ? 'sawtooth' : 'flat',
+      hasStack: recipe.props.includes('stack'),
     })
   }
   if (kind === 'warehouse') {
-    const massing = bit0 ? 'shed' : 'tall'
+    const massing = recipe.massing === 'wing' ? 'shed' : 'tall'
     return makeVariant(kind, bodyToneIndex, {
       massing,
       stories:
@@ -377,15 +384,19 @@ export function industryVariantFromSeed(
     })
   }
   if (kind === 'heavy') {
+    const stackCount = (recipe.props.filter((p) => p === 'stack').length >= 2 ||
+    recipe.props.includes('pipeLink')
+      ? 2
+      : 1) as 1 | 2
     return makeVariant(kind, bodyToneIndex, {
       stories: INDUSTRY_MESH_STORIES.heavy,
-      stackCount: bit0 ? 1 : 2,
-      hasTank: bit1,
+      stackCount,
+      hasTank: recipe.props.includes('tank'),
     })
   }
   return makeVariant(kind, bodyToneIndex, {
     stories: INDUSTRY_MESH_STORIES.rail,
-    railProp: bit0 ? 'shed' : 'tank',
+    railProp: recipe.props.includes('tank') ? 'tank' : 'shed',
   })
 }
 

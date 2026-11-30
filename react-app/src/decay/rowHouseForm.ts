@@ -12,7 +12,7 @@ import {
   type WindowLayoutId,
 } from './buildingTypeTable.ts'
 import { HOUSE_BEFORE } from './housePalette.ts'
-import { FORM_PALETTE_REV, pickFormToneIndex } from './formPalette.ts'
+import { FORM_PALETTE_REV } from './formPalette.ts'
 import {
   mergeParts,
   partBackExtension,
@@ -31,6 +31,7 @@ import {
   partWallMass,
   partWindow,
 } from './houseParts.ts'
+import { sampleRecipe } from './typologyGrammar.ts'
 
 export type RowRoof = 'flat' | 'gableFront'
 export type RowStoop = 0 | 1
@@ -79,22 +80,20 @@ export function rowVariantFromSeed(
   const t = typeOr(params)
   const n = Math.max(1, unitCount)
   const i = Math.max(0, Math.min(n - 1, unitIndex))
-  const along = n <= 1 ? 0 : i / (n - 1)
-  const distToCenter = Math.abs(along - 0.5) * 2
-  const seed = i * 17 + Math.floor(distToCenter * 10) * 3
-  void isCornerPlot
+  // Grammar seed: plot + unit index (along-block variety without new attrs).
+  const recipe = sampleRecipe(_plotId * 31 + i * 7 + n, 'row', {
+    corner: isCornerPlot,
+  })
   void _baseStories
 
   const tones =
     t.colors.wallTones.length >= 3 ? t.colors.wallTones : ROW_BRICK_TONES
-  const toneSeed = seed + 19 + Math.floor(distToCenter * 5)
-  const bodyToneIndex = pickFormToneIndex(toneSeed)
+  const bodyToneIndex = recipe.toneIndex
   const wallHex = tones[bodyToneIndex] ?? ROW_BRICK_TONES[0]!
 
-  // Independent discrete sets (seed bits) — both land in the key.
-  const roof: RowRoof = seed % 2 === 0 ? 'flat' : 'gableFront'
-  const stoopStyle: RowStoop = Math.floor(seed / 2) % 2 === 0 ? 0 : 1
-  const doorSide: -1 | 1 = stoopStyle === 0 ? -1 : 1
+  const roof: RowRoof = recipe.roof === 'gableFront' ? 'gableFront' : 'flat'
+  const stoopStyle: RowStoop = recipe.props.includes('porch') ? 1 : 0
+  const doorSide: -1 | 1 = recipe.facade.doorPattern === 'right' ? 1 : -1
 
   return {
     stories: ROW_MESH_STORIES,

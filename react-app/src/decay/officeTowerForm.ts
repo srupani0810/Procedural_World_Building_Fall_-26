@@ -8,10 +8,10 @@ import { getBuildingType } from './buildingTypeTable.ts'
 import { COMMERCE_BEFORE } from './commercePalette.ts'
 import {
   FORM_PALETTE_REV,
-  pickFormToneIndex,
   quantizeStoryBands,
 } from './formPalette.ts'
 import { mergeComParts, comBox } from './commerceParts.ts'
+import { sampleRecipe } from './typologyGrammar.ts'
 
 export type OfficeTowerVariant = {
   stories: number
@@ -25,14 +25,16 @@ export function officeTowerVariantFromSeed(
   baseStories: number,
 ): OfficeTowerVariant {
   const t = getBuildingType('officeTower')
-  const seed = plotId * 31
+  const recipe = sampleRecipe(plotId, 'officeTower', {
+    heightField: Math.min(1, Math.max(0, (baseStories - t.size.storyMin) / Math.max(1, t.size.storyMax - t.size.storyMin))),
+  })
   const stories = quantizeStoryBands(
-    baseStories,
+    recipe.storiesBand || baseStories,
     t.size.storyMin,
     t.size.storyMax,
     3,
   )
-  const bodyToneIndex = pickFormToneIndex(seed + 3)
+  const bodyToneIndex = recipe.toneIndex
   return {
     stories,
     bodyToneIndex,

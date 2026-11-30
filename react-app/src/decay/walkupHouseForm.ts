@@ -28,7 +28,8 @@ import {
   partWallMass,
   partWindow,
 } from './houseParts.ts'
-import { FORM_PALETTE_REV, pickFormToneIndex } from './formPalette.ts'
+import { FORM_PALETTE_REV } from './formPalette.ts'
+import { sampleRecipe } from './typologyGrammar.ts'
 
 export type WalkupFront = 'bay' | 'fireEscape'
 
@@ -57,21 +58,22 @@ export function walkupVariantFromSeed(
   baseStories: number,
 ): WalkupVariant {
   const t = getBuildingType('walkup')
-  const seed = plotId * 19 + Math.floor(rim * 100)
-  // Two story bands (was 3) so front×2 still fits ≤12 with tone×3.
-  const stories = (baseStories >= 5 ? 6 : 4) as 4 | 6
-  const bodyToneIndex = pickFormToneIndex(seed + 3)
+  const recipe = sampleRecipe(plotId, 'walkup', {
+    corner,
+    heightField: Math.min(1, Math.max(0, rim * 0.35 + (baseStories >= 5 ? 0.6 : 0.4))),
+  })
+  const stories = (recipe.storiesBand >= 5 ? 6 : 4) as 4 | 6
+  const bodyToneIndex = recipe.toneIndex
   const tones = t.colors.wallTones
   const wallHex = tones[bodyToneIndex] ?? t.colors.wall
-  const front: WalkupFront = seed % 2 === 0 ? 'bay' : 'fireEscape'
-  void corner
+  const front: WalkupFront = recipe.props.includes('bayWindow') ? 'bay' : 'fireEscape'
   return {
     stories,
     bodyToneIndex,
     wallHex,
     doorColorIndex: 0,
     front,
-    hasChimney: t.entrance.chimneyCount > 0,
+    hasChimney: t.entrance.chimneyCount > 0 || recipe.props.includes('chimney'),
     corner: false,
     cornerSide: 1 as -1 | 1,
     fireEscapeSide: 1 as -1 | 1,
