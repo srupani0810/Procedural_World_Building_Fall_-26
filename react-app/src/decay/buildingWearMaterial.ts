@@ -296,6 +296,13 @@ vec3 trimTone = mix(uToneCream, uToneBrick, creamWall); // brick accents on crea
 col = mix(col, uToneSlate, isBox * roofCap);
 float trimAmt = isBox * max(max(corniceBand, stoopBand * 0.55), beltBand);
 col = mix(col, trimTone, trimAmt);
+// Illustration: thin darker rim at roof edge + building base (existing local Y, no outline pass).
+if (uIllustration > 0.5) {
+  float roofRim = smoothstep(0.86, 0.92, relY) * (1.0 - smoothstep(0.96, 0.995, relY));
+  float baseRim = 1.0 - smoothstep(0.0, 0.045, relY);
+  float edgeRim = max(roofRim, baseRim);
+  col = mix(col, mix(col, deepTone, 0.78), edgeRim * 0.92);
+}
 float winAlong0 = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
 float winCell0 = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong0 * 1.55 + vSeed) - 0.5));
 float winBand0 = smoothstep(0.12, 0.28, relY) * (1.0 - smoothstep(0.72, 0.92, relY));
@@ -748,7 +755,7 @@ else if (wallKeepMask > 0.35) {
       shader.fragmentShader += `\n${claimRestore}\n`
     }
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v68-ill'
+  material.customProgramCacheKey = () => 'decay-building-wear-v69-ill-rim'
   material.needsUpdate = true
   return { material, uniforms }
 }
