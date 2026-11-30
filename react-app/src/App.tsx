@@ -947,7 +947,7 @@ function App() {
               onAbandonedUnclaimed={setDecayAbandonedUnclaimed}
               onStageSeries={setDecayStageSeries}
               claims={decayClaims}
-              claimEnabled={false}
+              claimEnabled={decayClaimMode}
               onClaim={onDecayClaim}
               shellClaims={decayShellClaims}
               claimMode={decayClaimMode}

@@ -251,7 +251,7 @@ export function DecayShell({
   tutorialOpen = false,
   tutorialEpoch = 0,
   tutorialFlow = 'guided' as TutorialFlow,
-  tutorialPhase2Ready = false,
+  tutorialPhase2Ready: _tutorialPhase2Ready = false,
   tutorialFading = false,
   claimPulse = false,
   onTutorialOpen,
