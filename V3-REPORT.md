@@ -1,6 +1,7 @@
 # STAGE 2 READY
 
 **Branch:** `typology-v3`  
+**Stage 2 commit:** `f71adfe`  
 **Hard rules:** attrs 12 · draws < 250 · FPS ≥ 60 · archetypes ≤ 120
 
 ## Stage 2 — housing (bold)
