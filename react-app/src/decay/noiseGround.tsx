@@ -29,6 +29,8 @@ import {
 } from './decayPalette.ts'
 import {
   DECAY_FIELD_SIZE,
+  ILLUSTRATION_CREAM,
+  ILLUSTRATION_STONE,
   JUMP_FOG,
   JUMP_SKY,
   JUMP_SKY_ZENITH,
@@ -57,7 +59,8 @@ void main() {
 `
 
 const GROUND_FRAG = /* glsl */ `
-uniform vec3 uSheen;
+uniform vec3 uLit;
+uniform vec3 uShade;
 varying vec3 vColor;
 varying vec3 vNormal;
 varying vec3 vWorld;
@@ -66,23 +69,23 @@ void main() {
   vec3 n = normalize(vNormal);
   vec3 lightDir = normalize(vec3(0.45, 1.0, 0.2));
   float ndl = clamp(dot(n, lightDir) * 0.65 + 0.35, 0.0, 1.0);
-  // Harder shade band so street samples can hit #837C88.
   ndl = smoothstep(0.15, 0.85, ndl);
-  // Linear working-space for #B8B1B6 / #837C88 (toneMapped:false → renderer sRGB).
-  vec3 lit = vec3(0.482, 0.439, 0.467);
-  vec3 sh = vec3(0.220, 0.191, 0.243);
-  gl_FragColor = vec4(mix(sh, lit, ndl), 1.0);
+  gl_FragColor = vec4(mix(uShade, uLit, ndl), 1.0);
 }
 `
 
 function createGroundMaterial() {
   return new ShaderMaterial({
-    fog: false,
+    fog: true,
     toneMapped: false,
     side: DoubleSide,
     uniforms: UniformsUtils.merge([
       UniformsLib.fog,
-      { uSheen: { value: new Color('#B8A8B8') } },
+      {
+        // Default lavender empty field (#B8B1B6 / #837C88).
+        uLit: { value: new Color('#B8B1B6') },
+        uShade: { value: new Color('#837C88') },
+      },
     ]),
     vertexShader: GROUND_VERT,
     fragmentShader: GROUND_FRAG,
@@ -127,9 +130,11 @@ function buildFollowGroundGeometry(
 export function StreamedNoiseGround({
   terrain,
   fogDensity,
+  illustration = false,
 }: {
   terrain: TerrainParams
   fogDensity: number
+  illustration?: boolean
 }) {
   const geoRef = useRef<BufferGeometry | null>(null)
   const groundRef = useRef<{ geometry: BufferGeometry; ox: number; oz: number } | null>(null)
@@ -140,6 +145,16 @@ export function StreamedNoiseGround({
   } | null>(null)
   const groundMat = useMemo(() => createGroundMaterial(), [])
   useEffect(() => () => groundMat.dispose(), [groundMat])
+  useEffect(() => {
+    if (illustration) {
+      groundMat.uniforms.uLit!.value.set(ILLUSTRATION_STONE)
+      // Slightly deeper warm shade for lit/shade faces.
+      groundMat.uniforms.uShade!.value.set('#A89472')
+    } else {
+      groundMat.uniforms.uLit!.value.set('#B8B1B6')
+      groundMat.uniforms.uShade!.value.set('#837C88')
+    }
+  }, [illustration, groundMat])
 
   const sample = useMemo(() => createNoise(terrain), [terrain])
   const heightScale = terrainAmplitude(terrain)
@@ -183,9 +198,11 @@ export function StreamedNoiseGround({
 export function DecaySky({
   jumpIn = false,
   timelineT = 0,
+  illustration = false,
 }: {
   jumpIn?: boolean
   timelineT?: number
+  illustration?: boolean
 }) {
   const meshRef = useRef<Mesh>(null)
   const mat = useMemo(
@@ -220,7 +237,10 @@ void main() {
   useEffect(() => () => mat.dispose(), [mat])
 
   useEffect(() => {
-    if (jumpIn) {
+    if (illustration && !jumpIn) {
+      mat.uniforms.uHorizon!.value.set(ILLUSTRATION_CREAM)
+      mat.uniforms.uZenith!.value.set(ILLUSTRATION_CREAM)
+    } else if (jumpIn) {
       mat.uniforms.uHorizon!.value.set(JUMP_SKY)
       mat.uniforms.uZenith!.value.set(JUMP_SKY_ZENITH)
     } else {
@@ -230,7 +250,7 @@ void main() {
       mat.uniforms.uHorizon!.value.copy(hz)
       mat.uniforms.uZenith!.value.copy(zn)
     }
-  }, [jumpIn, mat, timelineT])
+  }, [jumpIn, mat, timelineT, illustration])
 
   useFrame(({ camera }) => {
     const mesh = meshRef.current
@@ -250,10 +270,12 @@ export function DecayFog({
   density,
   jumpIn = false,
   timelineT = 0,
+  illustration = false,
 }: {
   density: number
   jumpIn?: boolean
   timelineT?: number
+  illustration?: boolean
 }) {
   const { scene, camera } = useThree()
   const fogRef = useRef<Fog | null>(null)
@@ -263,6 +285,8 @@ export function DecayFog({
   jumpRef.current = jumpIn
   const tRef = useRef(timelineT)
   tRef.current = timelineT
+  const illRef = useRef(illustration)
+  illRef.current = illustration
 
   useEffect(() => {
     const fog = new Fog(new Color(FOG_COLOR_NEW), 40, 120)
@@ -279,7 +303,9 @@ export function DecayFog({
     if (!fog) return
     if (scene.fog !== fog) scene.fog = fog
     const jp = jumpRef.current
-    if (jp) fog.color.set(JUMP_FOG)
+    const ill = illRef.current
+    if (ill && !jp) fog.color.set(ILLUSTRATION_CREAM)
+    else if (jp) fog.color.set(JUMP_FOG)
     else {
       const u = skyBlend(tRef.current)
       fog.color.copy(new Color(FOG_COLOR_NEW).lerp(new Color(FOG_COLOR), u))
@@ -289,6 +315,10 @@ export function DecayFog({
       // Soft distance haze from eye level — nearby street stays clear.
       fog.near = 28
       fog.far = Math.max(fog.near + 90, 140 + (1 - Math.min(1, d / 0.08)) * 80)
+    } else if (ill) {
+      const dist = Math.hypot(camera.position.x, camera.position.y, camera.position.z)
+      fog.near = Math.max(40, dist * 0.55)
+      fog.far = Math.max(fog.near + 280, dist + DECAY_FIELD_SIZE * 1.1)
     } else {
       const dist = Math.hypot(camera.position.x, camera.position.y, camera.position.z)
       const thicken = Math.min(1, Math.max(0, (d - 0.02) / 0.12))

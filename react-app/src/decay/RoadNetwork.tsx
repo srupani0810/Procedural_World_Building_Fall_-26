@@ -69,7 +69,7 @@ import type {
   RoadNetworkParams,
 } from './params.ts'
 import type { AbsenceClockParams, StageCounts } from './timeline.ts'
-import { DECAY_MORPH } from './params.ts'
+import { DECAY_MORPH, ILLUSTRATION_PLOT } from './params.ts'
 import { plotQuads } from './plots.ts'
 import {
   buildGridGraph,
@@ -171,6 +171,20 @@ const RGB_LAND: Record<LandUse, Rgb> = {
   yard: hexRgb(LAND_USE_COLORS.yard),
   backYard: hexRgb(LAND_USE_COLORS.backYard),
 }
+
+const RGB_ILL_LAND: Record<LandUse, Rgb> = {
+  industry: hexRgb(ILLUSTRATION_PLOT.industry),
+  commerce: hexRgb(ILLUSTRATION_PLOT.commerce),
+  housing: hexRgb(ILLUSTRATION_PLOT.housing),
+  civic: hexRgb(ILLUSTRATION_PLOT.civic),
+  park: hexRgb(ILLUSTRATION_PLOT.park),
+  farm: hexRgb(ILLUSTRATION_PLOT.farm),
+  yard: hexRgb(ILLUSTRATION_PLOT.yard),
+  backYard: hexRgb(ILLUSTRATION_PLOT.backYard),
+}
+const RGB_ILL_PLOT = hexRgb(ILLUSTRATION_PLOT.plot)
+const RGB_ILL_OPEN = hexRgb(ILLUSTRATION_PLOT.open)
+const RGB_ILL_CORNER = hexRgb(ILLUSTRATION_PLOT.corner)
 
 function sampleEdge(
   a: { x: number; z: number },
@@ -462,10 +476,10 @@ function pushRingTris(
   }
 }
 
-function farmStripeRgb(x: number, z: number): Rgb {
+function farmStripeRgb(x: number, z: number, illustration = false): Rgb {
   const band = Math.floor((x + z) / 3.2)
   const on = ((band % 2) + 2) % 2 === 0
-  const base = RGB_LAND.farm
+  const base = illustration ? RGB_ILL_LAND.farm : RGB_LAND.farm
   if (on) return base
   return [base[0]! * 0.72, base[1]! * 0.78, base[2]! * 0.55]
 }
@@ -485,6 +499,11 @@ function buildPlotMeshes(
     view.cityFieldOverlay && view.cityFieldOverlay !== 'off'
       ? (view.cityFieldOverlay as CityFieldId)
       : null
+  const ill = !!view.illustrationView
+  const landRgb = ill ? RGB_ILL_LAND : RGB_LAND
+  const plotRgb = ill ? RGB_ILL_PLOT : RGB_PLOT
+  const openRgb = ill ? RGB_ILL_OPEN : RGB_OPEN
+  const cornerRgb = ill ? RGB_ILL_CORNER : RGB_CORNER
 
   for (const plot of morph.plots) {
     const lu = landById?.get(plot.id)
@@ -516,13 +535,13 @@ function buildPlotMeshes(
       for (const q of quads) {
         const cx = (q[0]!.x + q[1]!.x + q[2]!.x + q[3]!.x) * 0.25
         const cz = (q[0]!.z + q[1]!.z + q[2]!.z + q[3]!.z) * 0.25
-        pushRingTris(pos, nrm, col, [q], farmStripeRgb(cx, cz))
+        pushRingTris(pos, nrm, col, [q], farmStripeRgb(cx, cz, ill))
       }
     } else {
-      let rgb = RGB_PLOT
-      if (lu) rgb = RGB_LAND[lu.use]
-      else if (isOpen) rgb = RGB_OPEN
-      else if (isCorner) rgb = RGB_CORNER
+      let rgb = plotRgb
+      if (lu) rgb = landRgb[lu.use]
+      else if (isOpen) rgb = openRgb
+      else if (isCorner) rgb = cornerRgb
       pushRingTris(pos, nrm, col, quads, rgb)
     }
 
@@ -1406,6 +1425,7 @@ export function RoadNetwork({
       view.showOpenPlots,
       view.showBuildingLine,
       view.cityFieldOverlay,
+      view.illustrationView,
       landUse.byId,
       cityFields.byId,
     ],

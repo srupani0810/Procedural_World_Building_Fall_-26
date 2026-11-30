@@ -30,6 +30,38 @@ export const JUMP_SKY = SKY_HORIZON
 export const JUMP_SKY_ZENITH = SKY_ZENITH
 export const JUMP_FOG = FOG_COLOR
 
+/** Illustration view — flat pale cream sky / fog from the reference plate. */
+export const ILLUSTRATION_CREAM = '#EDE3CC'
+/** Warm light-stone ground (replaces lavender empty field). */
+export const ILLUSTRATION_STONE = '#D2C4A8'
+/** Plot fills in illustration view — muted green / sand / paving (land-use). */
+export const ILLUSTRATION_PLOT: Record<
+  | 'industry'
+  | 'commerce'
+  | 'housing'
+  | 'civic'
+  | 'park'
+  | 'farm'
+  | 'yard'
+  | 'backYard'
+  | 'plot'
+  | 'open'
+  | 'corner',
+  string
+> = {
+  park: '#7E916C',
+  backYard: '#8A9678',
+  farm: '#C4B090',
+  yard: '#B8A888',
+  housing: '#C8C0B0',
+  commerce: '#BEB6A6',
+  industry: '#A8A89A',
+  civic: '#D0C8B8',
+  plot: '#C2B8A4',
+  open: '#C9B896',
+  corner: '#BCAE96',
+}
+
 /** Axis-aligned noise plane in DECAY: size × size, centered at origin. Not endless. */
 export const DECAY_FIELD_SIZE = 520
 export const DECAY_FIELD_HALF = DECAY_FIELD_SIZE / 2

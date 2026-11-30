@@ -18,6 +18,7 @@ import { DebugPerfProbe } from './debug/DebugPerfProbe.tsx'
 import { RoadNetwork } from './RoadNetwork.tsx'
 import {
   DECAY_SKY,
+  ILLUSTRATION_CREAM,
   JUMP_SKY,
   type BuildingParams,
   type DecaySelection,
@@ -162,9 +163,23 @@ export default function DecayScene({
       dpr={[1, 1.75]}
     >
       <IllustrationCamera active={!!view.illustrationView} jumpIn={jumpIn} />
-      <color attach="background" args={[jumpIn ? JUMP_SKY : DECAY_SKY]} />
-      <DecaySky jumpIn={jumpIn} timelineT={timelineT} />
-      <DecayFog density={view.fogDensity} jumpIn={jumpIn} timelineT={timelineT} />
+      <color
+        attach="background"
+        args={[
+          jumpIn
+            ? JUMP_SKY
+            : illustration
+              ? ILLUSTRATION_CREAM
+              : DECAY_SKY,
+        ]}
+      />
+      <DecaySky jumpIn={jumpIn} timelineT={timelineT} illustration={illustration} />
+      <DecayFog
+        density={view.fogDensity}
+        jumpIn={jumpIn}
+        timelineT={timelineT}
+        illustration={illustration}
+      />
       {/* Warm key + soft fill — New-stage illustration lighting. */}
       <hemisphereLight args={['#D8C8B8', '#B8B1B6', jumpIn ? 0.72 : 0.82]} />
       <ambientLight intensity={jumpIn ? 0.42 : 0.44} color="#F0E8E0" />
@@ -179,7 +194,11 @@ export default function DecayScene({
         intensity={jumpIn ? 0.28 : 0.24}
         color="#C8B8D8"
       />
-      <StreamedNoiseGround terrain={terrain} fogDensity={view.fogDensity} />
+      <StreamedNoiseGround
+        terrain={terrain}
+        fogDensity={view.fogDensity}
+        illustration={illustration}
+      />
       <RoadNetwork
         key={graphKey}
         terrain={terrain}
