@@ -1,4 +1,81 @@
-# STAGE 5 READY
+# STAGE 6 READY
+
+**Branch:** `typology-v3-landuse` (from `typology-v3` @ `f3e8f63`) — **not merged**  
+**Hard rules:** attrs 12 · draws < 250 · FPS ≥ 60 · worst frame < 25 ms · archetypes ≤ 120  
+**Land-use layer budget:** ≤ **8** draw calls · added tris < **300k** at quarter zoom · cell frustum cull · far → pad tint only
+
+## Stage 6 — land-use ground detail
+
+| # | Check | Result |
+| ---: | --- | --- |
+| 1 | Build (`npm run build`, loads, no console errors) | **pass** |
+| 2 | Budgets at 0 s and 48 s (both zooms) | **pass** — Ill t=0 draws **106** FPS **120** worst **9.3** ms; close t=0 draws **103** FPS **82** worst **17.5** ms; close t=48 draws **103** FPS **80** worst **17.7** ms; attrs **12**; archetypes **120**; LU draws **8**; est LU tris **~156k** |
+| 3 | Yards / fences / sidewalks / crossings / trees vs Stage 5 mid | **pass** — `s6-mid.png` MAD≈**53** vs `s5-mid.png`; housing yards+fence; commerce forecourts; industry docks/crates; street curb/walk/dashes/crossings/lamps |
+| 4 | Distinct ground by land use + rule traces | **pass** — traces: housing yard, commerce forecourt, industry/rail yard (no seed) |
+| 5 | Decay 24 / 48 + Claim | **pass** — t=24 Abandoned (N 1978 · S 968 · A 516); t=48 Reclaimed (R 787); pads → plum/lav/scrub by wear; Claim by rule → claimed **48** (yards tidy when claimed) |
+| 6 | Welcome flows | **pass** — Watch the timeline · 48s; Skip tutorial / Skip to Phase 2 |
+| 7 | Rules + determinism | **pass** — `runDeterminismTest(): ok=true, compared=72, mismatches=[]` |
+
+### Instanced layers (8)
+
+| Mesh | Role |
+| --- | --- |
+| pad | Yards, forecourts, plazas, park/earth patches |
+| fence | Housing perimeter segments (frontage skipped; gaps from wear) |
+| tree | Yard / plaza / park trees (count = floor(area / `TREE_AREA_M2`)) |
+| lamp | Street lamps (spacing from road tier) |
+| strip | Curb + sidewalk accents |
+| mark | Main center dashes + main×main zebra crossings |
+| crate | Docks, crates, drums, tanks |
+| rail | Rail-yard spurs + sleepers |
+
+### Named constants
+
+| Constant | Value | Use |
+| --- | ---: | --- |
+| `TREE_AREA_M2` | 48 | One tree per N m² plantable |
+| `FENCE_SEG_M` | 3.0 | Fence segment length |
+| `FENCE_GAP_WEAR` / `SPARSE` | 1.6 / 2.4 | Wear → fence gaps |
+| `LAMP_SPACING_MAIN` | 16 | Main lamp spacing |
+| `LAMP_SPACING_COLLECTOR` | 24 | Collector lamps |
+| `SIDEWALK_W` | 1.6 / 1.2 / 0.85 | By road tier |
+| `LU_TANK_YARD_M2` | 520 | Tank farm threshold |
+| `LU_FAR_PX` | 6 | Far LOD collapse |
+
+### Capture framing
+
+- `s6-city.png` — full plate
+- `s6-mid.png` — ½ distance, residential focus
+- `s6-close.png` — ¼ distance, industrial yard
+- `s6-decay-t00.png` / `s6-decay-t48.png` — same industry close at 0 s / 48 s
+
+### Screenshots
+
+- `react-app/public/typology-v3/s6-city.png`
+- `react-app/public/typology-v3/s6-mid.png`
+- `react-app/public/typology-v3/s6-close.png`
+- `react-app/public/typology-v3/s6-decay-t00.png`
+- `react-app/public/typology-v3/s6-decay-t48.png`
+
+### Rule traces (3 plots)
+
+**Housing** — yard + fence + green + trees  
+- `HOUSING_YARD` → pad behind house · fence skips frontage · trees = floor(area/48)
+
+**Commerce** — forecourt + sidewalk  
+- `COMMERCE_FORECOURT` → stone forecourt on street face · sidewalk strip
+
+**Industry / yard** — paved + dock + crates (+ rail)  
+- `INDUSTRY_YARD` → crates from frontage÷3.2 · tank if area≥520 · rail spur on yard/rail
+
+### Determinism
+
+`runDeterminismTest(): ok=true, compared=72, mismatches=[]`  
+Archetypes **120** · LU layer draw calls **8**.
+
+---
+
+# STAGE 5 READY (prior)
 
 **Branch:** `typology-v3`  
 **Hard rules:** attrs 12 · draws < 250 · FPS ≥ 60 · archetypes ≤ 120  
@@ -151,4 +228,5 @@ Near-LOD tris (all < 900): townHall 720 · library 720 · school 888 · fireStat
 | 3 Commerce dusty blue | done | shopfronts, corners, cornice, arcade, tower |
 | 4 Industry brick | done | sawtooth, stacks, tanks, docks, rail tower |
 | 5 Civic stone/lavender | done | rule kinds, porticos/towers/domes |
-| 6–7 | pending | wait for continue |
+| 6 Land-use detail | done | branch `typology-v3-landuse` (not merged) |
+| 7 | pending | wait for continue |

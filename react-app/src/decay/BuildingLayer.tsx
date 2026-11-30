@@ -44,6 +44,7 @@ import { HousingDetailLayer } from './HousingDetailLayer.tsx'
 import { CommerceDetailLayer } from './CommerceDetailLayer.tsx'
 import { IndustryDetailLayer } from './IndustryDetailLayer.tsx'
 import { CivicDetailLayer } from './CivicDetailLayer.tsx'
+import { LandUseDetailLayer } from './LandUseDetailLayer.tsx'
 import {
   isDebugRuntimeEnabled,
   recordFormInstances,
@@ -440,6 +441,7 @@ export function BuildingLayer({
   claimByRuleNonce = 0,
   landUseById,
   graph,
+  roads,
   onFormCensus,
   rowMeshRevision = 0,
   variationSeed = 42,
@@ -480,6 +482,8 @@ export function BuildingLayer({
   claimByRuleNonce?: number
   landUseById?: ReadonlyMap<number, PlotLandUse>
   graph?: RoadGraph
+  /** Road params for Stage 6 land-use sidewalks / lamps / crossings. */
+  roads?: import('./params.ts').RoadNetworkParams
   onFormCensus?: (census: BuildingFormCensus) => void
   /** Lab Apply — rebuild row house meshes only. */
   rowMeshRevision?: number
@@ -1465,6 +1469,22 @@ export function BuildingLayer({
         absenceClock={absenceClock}
         visible={view.showBuildings}
       />
+      {roads ? (
+        <LandUseDetailLayer
+          plots={plots}
+          instances={instances}
+          landUseById={landUseById}
+          cityFieldsById={cityFieldsById}
+          graph={graph}
+          roads={roads}
+          heightAt={heightAt}
+          halfExtent={halfExtent}
+          visible={view.showBuildings}
+          wearOf={wearOf}
+          claimOf={(plotId) => shellClaimById.has(plotId)}
+          wearRevision={wearRevision}
+        />
+      ) : null}
       <IllustrationSmoke
         instances={instances}
         active={!!view.illustrationView && !!view.showBuildings}

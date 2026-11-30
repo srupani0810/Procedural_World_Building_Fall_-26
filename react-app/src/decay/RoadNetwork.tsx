@@ -1978,6 +1978,7 @@ export function RoadNetwork({
         claimByRuleNonce={claimByRuleNonce}
         landUseById={landUse.byId}
         graph={graph}
+        roads={roads}
         onFormCensus={handleFormCensus}
         rowMeshRevision={rowMeshRevision}
         variationSeed={roads.variationSeed}
