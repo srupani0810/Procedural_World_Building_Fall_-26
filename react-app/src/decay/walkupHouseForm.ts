@@ -13,6 +13,7 @@ import {
   partBaseBand,
   partBayWindow,
   partChimney,
+  partCornerTurret,
   partDoorWithTransom,
   partEntranceCanopy,
   partFarTwoTone,
@@ -155,17 +156,39 @@ export function buildWalkupHouseGeometry(v: WalkupVariant): BufferGeometry {
 
   parts.push(partWallMass(stories, body))
   parts.push(partBaseBand(HOUSE_BEFORE.stone))
-  parts.push(partStoneBandAt(1.05, HOUSE_BEFORE.stone))
-  parts.push(...partFloorBands(stories, 2, HOUSE_BEFORE.cornice))
-  if (t.roof.kind === 'flatCornice') parts.push(...partFlatRoofCornice(stories))
+  parts.push(partStoneBandAt(1.05, t.colors.trim || HOUSE_BEFORE.cornice))
+  parts.push(...partFloorBands(stories, 2, t.colors.trim || HOUSE_BEFORE.cornice))
+  if (t.roof.kind === 'flatCornice') {
+    parts.push(
+      ...partFlatRoofCornice(
+        stories,
+        Math.max(0.26, t.roof.parapetHeight || 0.28),
+        t.colors.trim,
+        t.colors.trim,
+      ),
+    )
+  }
   parts.push(...partStairBulkhead(stories))
   if (v.hasChimney) parts.push(partChimney(stories, 1))
 
   if (t.entrance.stoopSteps > 0) parts.push(...partStoop(t.entrance.doorOffset))
-  parts.push(...partDoorWithTransom(t.entrance.doorOffset, doorHex))
+  parts.push(...partDoorWithTransom(t.entrance.doorOffset, doorHex, t.colors.trim))
   parts.push(partEntranceCanopy())
 
   if (t.windows.implemented) parts.push(...evenWindowGrid(stories, hasBay))
+
+  // Bay front → corner turret silhouette (Stage 2 mid-distance read).
+  if (hasBay || v.corner) {
+    parts.push(
+      ...partCornerTurret(
+        stories,
+        v.corner ? v.cornerSide : 1,
+        body,
+        t.colors.roof || HOUSE_BEFORE.roof,
+        t.colors.trim,
+      ),
+    )
+  }
 
   if (v.corner) {
     const side = v.cornerSide
@@ -186,8 +209,15 @@ export function buildWalkupHouseGeometry(v: WalkupVariant): BufferGeometry {
 export function buildWalkupMidGeometry(v: WalkupVariant): BufferGeometry {
   const t = getBuildingType('walkup')
   const body = v.wallHex || t.colors.wallTones[v.bodyToneIndex] || t.colors.wall
+  const hasBay = v.front === 'bay'
   return mergeParts(
-    partMidFacade(v.stories, body, { flatRoof: t.roof.kind === 'flatCornice' }),
+    partMidFacade(v.stories, body, {
+      flatRoof: t.roof.kind === 'flatCornice',
+      roofHex: t.colors.roof || HOUSE_BEFORE.roof,
+      trimHex: t.colors.trim,
+      stoop: true,
+      turretSide: hasBay || v.corner ? (v.corner ? v.cornerSide : 1) : 0,
+    }),
   )
 }
 

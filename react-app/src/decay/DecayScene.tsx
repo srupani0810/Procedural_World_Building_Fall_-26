@@ -11,7 +11,12 @@ import type { PlayerClaim } from './claims.ts'
 import type { FieldMaps } from './fields.ts'
 import type { LandUseViewMode } from './landUse.ts'
 import type { MaterialityParams } from './materiality.ts'
-import { IllustrationCamera } from './IllustrationCamera.tsx'
+import {
+  IllustrationCamera,
+  residentialFocusOrFallback,
+  setIllustrationFrame,
+  type IllustrationFrameKind,
+} from './IllustrationCamera.tsx'
 import { IllustrationKeyLight } from './IllustrationShadows.tsx'
 import { DecayFog, DecaySky, StreamedNoiseGround } from './noiseGround.tsx'
 import type { JumpDebugInfo } from './DecayFirstPerson.tsx'
@@ -33,11 +38,19 @@ import type { AbsenceClockParams, StageCounts } from './timeline.ts'
 function DecayViewApi() {
   const { camera, controls, scene, gl } = useThree()
   useEffect(() => {
+    const frameIllustration = (kind: IllustrationFrameKind = 'city') => {
+      const focus =
+        kind === 'city' ? { x: 0, z: 0 } : residentialFocusOrFallback()
+      return setIllustrationFrame(kind, focus)
+    }
     ;(window as unknown as { __decayView?: unknown }).__decayView = {
       camera,
       controls,
       scene,
       gl,
+      frameIllustration,
+      setIllustrationFrame,
+      residentialFocusOrFallback,
     }
     return () => {
       delete (window as unknown as { __decayView?: unknown }).__decayView

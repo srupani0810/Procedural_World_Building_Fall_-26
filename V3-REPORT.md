@@ -1,69 +1,62 @@
-# STAGE 1 READY
+# STAGE 2 READY
 
 **Branch:** `typology-v3`  
-**Stage 1 commit:** `a48cfe7` (report pin `21068b2`)  
-**Push:** failed — no GitHub HTTPS credentials (`git push origin typology-v3`). Local branch only until auth works.  
 **Hard rules:** attrs 12 · draws < 250 · FPS ≥ 60 · archetypes ≤ 120
 
-## Stage 1 — checklist
+## Stage 2 — housing (bold)
 
 | # | Check | Result |
 | ---: | --- | --- |
 | 1 | Build (`npm run build`, loads, no black screen) | **pass** |
-| 2 | Budgets (draws / FPS / attrs / archetypes) | **pass** — Ill t=0 draws **105** FPS **~123**; t=48 draws **108** FPS **~120**; attrs **12**; archetypes **114** |
-| 3 | Visible at city distance | **pass** — `s1-city.png` / `s1-close.png` (core taller / edge lower; district tone bands) |
-| 4 | Variety (lab 4×3 + rule traces) | **pass** — site-varied lab inputs; traces name site rules |
-| 5 | No regressions (decay, claim, other types) | **pass** — Claim by rule → 48 claimed; wear/stages OK |
-| 6 | Welcome flows | **pass** — Skip to Phase 2 verified |
-| 7 | Rules + determinism (no seed-only inputs) | **pass** — 72/72 identical |
+| 2 | Budgets (draws / FPS / attrs / archetypes) | **pass** — Ill t=0 draws **149** FPS **~105**; t=48 draws **108** FPS **~101**; attrs **12**; archetypes **114** |
+| 3 | Visible at mid/close vs Stage 1 | **pass** — `s2-mid.png` / `s2-close.png` vs `s1-mid.png` / `s1-close.png` (same residential framing); pitched gables, fat cornices, turrets, stoops, wall/trim/roof contrast |
+| 4 | Variety (lab / city housing kits) | **pass** — row gable vs flat; walkup bay→turret; tenement stepped parapet + turret |
+| 5 | No regressions | **pass** — Skip to Phase 2; claim UI present; wear t=0/48 OK |
+| 6 | Welcome flows | **pass** — Skip to Phase 2 verified this stage |
+| 7 | Rules + determinism | **pass** — 72/72 identical; no new seed-only rules |
+
+### Capture framing (fixed this stage)
+
+- `sN-city.png` — Illustration default plate (origin)
+- `sN-mid.png` — ½ default distance + 2× ortho zoom, residential focus (not downtown)
+- `sN-close.png` — ¼ default distance + 4× ortho zoom, same focus; camera xz pulled toward focus so near LOD engages
+- Helper: `window.__decayView.frameIllustration('city'|'mid'|'close')` + `__decayHousingFocus`
 
 ### Screenshots
 
-- `react-app/public/typology-v3/s1-city.png`
-- `react-app/public/typology-v3/s1-close.png`
-- `react-app/public/typology-v3/s1-done.png`
+- `react-app/public/typology-v3/s1-city.png` (kept)
+- `react-app/public/typology-v3/s1-mid.png` (**retaken** — residential mid baseline)
+- `react-app/public/typology-v3/s1-close.png` (**retaken** — residential close baseline)
+- `react-app/public/typology-v3/s2-city.png`
+- `react-app/public/typology-v3/s2-mid.png`
+- `react-app/public/typology-v3/s2-close.png`
+- `react-app/public/typology-v3/s2-done.png`
 
-### Seed-only rules audited (Stage 0 → Stage 1)
+### Housing changes
 
-| Was | Now |
-| --- | --- |
-| `TONE_FROM_SEED` | `TONE_FROM_DISTRICT` |
-| `STORIES_BAND` | `STORIES_FROM_SITE` (centrality + plot area; tower/industry caps) |
-| `MASSING` warehouse seed pick | depth/width aspect → wing/block |
-| `ROOF_TYPE` seed picks | `ROOF_FROM_SITE` |
-| `FACADE_RHYTHM` bay seed | `FACADE_FROM_BAYS` (frontage ÷ `BAY_WIDTH_M`) |
-| `PROPS` seed / bias flips | `PROPS_FROM_SITE` |
-| `INSTANCE_SCALE` from seed | `INSTANCE_SCALE_FROM_PLOT` (+ centroid yaw only) |
-| `CIVIC_KIND` (`seed % 6`) | provisional `CIVIC_KIND_FROM_SITE` (Stage 5 refines look) |
-
-### Median stories
-
-**Before (Stage 0 / table midpoints):** row 3 · walkup 5 · tenement 5 · factory 2 · warehouse ~1.5 · heavy 3 · cornerShop 2 · mainBlock 3 · downtown 4 · office 6 · civic ~2.5  
-
-**After (rules × city field samples @ seed 42 form counts):** row **2** · walkup **4** · tenement **4** · factory **1** · warehouse **1** · heavyPlant **2** · cornerShop **3** · mainBlock **4** · downtownBlock **5** · officeTower **6** · civic **2** · railYard **1**
-
-### Example traces
-
-1. **Row:** district tone; stories from c+area; gable if narrow; stoop/porch from corner; bays from frontage.
-2. **Factory:** sawtooth if depth≥28; stack if area≥420; 1–3 stories from footprint.
-3. **Office outer:** band 6 (≤8 outside core); roof from districtNoise; tone from district.
+- Full pitched gable (steep pitch, real overhang) vs fat cream cornice / tall parapet
+- Walk-up / tenement: wider trim bands, corner turrets, stepped parapet
+- Mid LOD keeps roof kind + stoop + turret silhouette
+- Housing palette contrast: wall ↔ cream trim ↔ dark/rust roof (`FORM_PALETTE_REV` `n5-h2b`)
 
 ### Determinism
 
-`runDeterminismTest(): ok=true, compared=72, mismatches=[]`
+`runDeterminismTest(): ok=true, compared=72, mismatches=[]`  
+Archetype budget total **114** (unchanged cap structure).
 
 ---
 
 ## Stage log
 
-| Stage | Status | Commit | Notes |
-| --- | --- | --- | --- |
-| 0 Lab + typologyRules | done | `f5950d0` | look unchanged |
-| 1 City mix from rules | done | `a48cfe7` | no new archetypes |
-| 2–7 | pending | | wait for continue |
+| Stage | Status | Notes |
+| --- | --- | --- |
+| 0 Lab + typologyRules | done | look unchanged |
+| 1 City mix from rules | done | no new archetypes |
+| 2 Bold housing | done | framing fix + housing kits |
+| 3–7 | pending | wait for continue |
 
 ---
 
-## Stage 0 (archive)
+## Stage 1 (archive)
 
-Lab shots: `lab-*-{grid,cityzoom}.png`. Determinism 72/72. Budget 114. See commits `f5950d0` / `5094665`.
+Site rules from city fields; median stories shifted; see prior STAGE 1 section commits. Retaken `s1-mid` / `s1-close` under new residential framing for Check 3 baseline.

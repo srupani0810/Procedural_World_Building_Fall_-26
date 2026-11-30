@@ -1,11 +1,12 @@
 /**
  * Orthographic isometric camera for the illustration view toggle.
  * Classic 45° yaw + ~35° down; frames the built field. Orbit/zoom stay on.
+ * Screenshot framing: city (default), mid (½ dist), close (¼ dist) on a focus.
  */
 
 import { OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState, useEffect } from 'react'
 import type { OrthographicCamera as OrthoCam, PerspectiveCamera as PerspCam } from 'three'
 import { DECAY_FIELD_HALF } from './params.ts'
 
@@ -13,12 +14,92 @@ const YAW = Math.PI / 4
 const ELEV = (35 * Math.PI) / 180
 const TARGET_Y = 2
 
-function isometricPosition(dist: number): [number, number, number] {
+export type IllustrationFrameKind = 'city' | 'mid' | 'close'
+
+/** Distance scale vs default plate (`half * 1.85`). */
+const DIST_SCALE: Record<IllustrationFrameKind, number> = {
+  city: 1,
+  mid: 0.5,
+  close: 0.25,
+}
+
+/** Ortho zoom scale — pairs with distance so framing matches perspective intent. */
+const ZOOM_SCALE: Record<IllustrationFrameKind, number> = {
+  city: 1,
+  mid: 2,
+  close: 4,
+}
+
+type FrameState = {
+  kind: IllustrationFrameKind
+  tx: number
+  tz: number
+  rev: number
+}
+
+let frameState: FrameState = { kind: 'city', tx: 0, tz: 0, rev: 0 }
+const frameListeners = new Set<() => void>()
+
+function notifyFrame() {
+  for (const l of frameListeners) l()
+}
+
+export function getIllustrationFrame(): FrameState {
+  return frameState
+}
+
+/**
+ * Set Illustration View framing for screenshots / audits.
+ * `mid` / `close` orbit a world xz focus (residential district); `city` uses origin.
+ */
+export function setIllustrationFrame(
+  kind: IllustrationFrameKind,
+  target?: { x: number; z: number },
+): FrameState {
+  const tx = kind === 'city' ? 0 : (target?.x ?? frameState.tx)
+  const tz = kind === 'city' ? 0 : (target?.z ?? frameState.tz)
+  frameState = { kind, tx, tz, rev: frameState.rev + 1 }
+  notifyFrame()
+  return frameState
+}
+
+/** Prefer published housing focus; else a ring offset away from downtown. */
+export function residentialFocusOrFallback(): { x: number; z: number } {
+  const w = window as unknown as {
+    __decayHousingFocus?: { x: number; z: number; n?: number }
+  }
+  const f = w.__decayHousingFocus
+  if (
+    f &&
+    Number.isFinite(f.x) &&
+    Number.isFinite(f.z) &&
+    (f.n ?? 1) > 0 &&
+    Math.hypot(f.x, f.z) >= 40
+  ) {
+    return { x: f.x, z: f.z }
+  }
+  // Typical housing ring — not the downtown core at origin.
+  return { x: 52, z: -38 }
+}
+
+export function isometricPosition(dist: number): [number, number, number] {
   return [
     Math.cos(ELEV) * Math.sin(YAW) * dist,
     TARGET_Y + Math.sin(ELEV) * dist,
     Math.cos(ELEV) * Math.cos(YAW) * dist,
   ]
+}
+
+function isometricAround(
+  dist: number,
+  tx: number,
+  tz: number,
+  /** Pull camera xz toward focus so LOD near/mid bands engage on the district. */
+  xzPull = 0,
+): [number, number, number] {
+  const [dx, dy, dz] = isometricPosition(dist)
+  const pull = Math.max(0, Math.min(0.85, xzPull))
+  return [tx + dx * (1 - pull), dy, tz + dz * (1 - pull)]
 }
 
 export function IllustrationCamera({
@@ -33,29 +114,43 @@ export function IllustrationCamera({
   const orthoRef = useRef<OrthoCam>(null)
   const perspRef = useRef<PerspCam>(null)
   const half = DECAY_FIELD_HALF
-  const dist = half * 1.85
-  const isoPos = isometricPosition(dist)
+  const [frameRev, setFrameRev] = useState(frameState.rev)
+
+  useEffect(() => {
+    const onFrame = () => setFrameRev(frameState.rev)
+    frameListeners.add(onFrame)
+    return () => {
+      frameListeners.delete(onFrame)
+    }
+  }, [])
+
+  const kind = frameState.kind
+  const dist = half * 1.85 * DIST_SCALE[kind]
+  const tx = kind === 'city' ? 0 : frameState.tx
+  const tz = kind === 'city' ? 0 : frameState.tz
+  // Mid/close: keep plate zoom, but sit nearer in xz so roofs/trim use near LOD.
+  const xzPull = kind === 'close' ? 0.62 : kind === 'mid' ? 0.4 : 0
+  const isoPos = isometricAround(dist, tx, tz, xzPull)
 
   useLayoutEffect(() => {
     const c = controls as {
       target: { set: (x: number, y: number, z: number) => void }
       update: () => void
     } | null
-    const pos = isometricPosition(dist)
+    const pos = isometricAround(dist, tx, tz, xzPull)
 
     if (illustration) {
       const cam = orthoRef.current
       if (!cam) return
       cam.position.set(pos[0], pos[1], pos[2])
-      cam.lookAt(0, TARGET_Y, 0)
+      cam.lookAt(tx, TARGET_Y, tz)
       cam.near = 0.5
       cam.far = 5000
-      // Fill more of the screen (~15% tighter than the wide plate framing).
-      const viewH = half * 2.48
+      const viewH = (half * 2.48) / ZOOM_SCALE[kind]
       cam.zoom = Math.max(0.28, size.height / Math.max(1, viewH))
       cam.updateProjectionMatrix()
       if (c) {
-        c.target.set(0, TARGET_Y, 0)
+        c.target.set(tx, TARGET_Y, tz)
         c.update()
       }
       return
@@ -72,7 +167,7 @@ export function IllustrationCamera({
       c.target.set(0, TARGET_Y, 0)
       c.update()
     }
-  }, [illustration, jumpIn, size.height, half, dist, controls])
+  }, [illustration, jumpIn, size.height, half, dist, tx, tz, kind, xzPull, frameRev, controls])
 
   return (
     <>

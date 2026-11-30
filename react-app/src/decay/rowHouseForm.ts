@@ -23,10 +23,10 @@ import {
   partFlatRoofCornice,
   partLowFence,
   partMidFacade,
+  partPitchedGable,
   partPorchRoof,
   partSideDoor,
   partSideWindow,
-  partSmallFrontGable,
   partStoop,
   partWallMass,
   partWindow,
@@ -189,18 +189,14 @@ export function buildRowHouseGeometry(
   const wallHex = v.wallHex || t.colors.wall
 
   parts.push(partWallMass(stories, wallHex))
-  // Flat cornice always; gableFront adds a street pediment on top.
-  parts.push(
-    ...partFlatRoofCornice(
-      stories,
-      t.roof.parapetHeight,
-      t.colors.trim,
-      t.colors.trim,
-    ),
-  )
+  // Stage 2: exaggerated gable vs fat cream cornice — readable at mid distance.
   if (v.roof === 'gableFront') {
     parts.push(
-      ...partSmallFrontGable(stories, wallHex, t.colors.roof, t.colors.trim),
+      ...partPitchedGable(stories, 0.22, t.colors.roof, wallHex, 0.95),
+    )
+  } else {
+    parts.push(
+      ...partFlatRoofCornice(stories, 0.38, t.colors.trim, t.colors.trim),
     )
   }
 
@@ -230,7 +226,7 @@ export function buildRowHouseGeometry(
   return mergeParts(parts)
 }
 
-/** Mid LOD — mass + roof + window strips; no stoop / chimney / fence. */
+/** Mid LOD — mass + bold roof + stoop + window strips. */
 export function buildRowMidGeometry(
   v: RowVariant,
   params?: BuildingTypeParams,
@@ -239,7 +235,12 @@ export function buildRowMidGeometry(
   const body = v.wallHex || t.colors.wall
   const flat = v.roof === 'flat'
   return mergeParts(
-    partMidFacade(v.stories, body, { flatRoof: flat }),
+    partMidFacade(v.stories, body, {
+      flatRoof: flat,
+      roofHex: t.colors.roof,
+      trimHex: t.colors.trim,
+      stoop: true,
+    }),
   )
 }
 

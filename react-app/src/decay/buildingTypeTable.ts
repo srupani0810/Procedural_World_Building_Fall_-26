@@ -170,9 +170,9 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     },
     roof: {
       kind: 'gableOrFlat',
-      pitch: 0.35,
-      overhang: 0.06,
-      parapetHeight: 0.18,
+      pitch: 0.72,
+      overhang: 0.16,
+      parapetHeight: 0.28,
     },
     windows: {
       implemented: true,
@@ -228,8 +228,8 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     roof: {
       kind: 'flatCornice',
       pitch: 0,
-      overhang: 0.06,
-      parapetHeight: 0.18,
+      overhang: 0.1,
+      parapetHeight: 0.28,
     },
     windows: {
       implemented: true,
@@ -284,8 +284,8 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     roof: {
       kind: 'flatCornice',
       pitch: 0,
-      overhang: 0.04,
-      parapetHeight: 0.16,
+      overhang: 0.08,
+      parapetHeight: 0.3,
     },
     windows: {
       implemented: true,
@@ -311,7 +311,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     colors: {
       wall: HOUSE_BEFORE.brickDeep,
       wallTones: HOUSE_BEFORE.tenementBodies,
-      trim: '#B08A5A',
+      trim: HOUSE_BEFORE.trim,
       roof: HOUSE_BEFORE.roof,
       doorTones: HOUSE_BEFORE.doors,
       awningTones: [],

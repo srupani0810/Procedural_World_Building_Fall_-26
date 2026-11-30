@@ -118,6 +118,64 @@ function kindOf(params: BuildingParams): FieldKind {
   return params.activeField
 }
 
+/** Densest housing cell off the downtown core — for mid/close Illustration framing. */
+function housingFocusFromInstances(
+  instances: { x: number; z: number; landUse?: string | null; housingKind?: string | null; part?: string | null }[],
+): { x: number; z: number; n: number } {
+  // Prefer row houses — Stage 2 mid/close must show gable vs cornice variety.
+  const rows = instances.filter(
+    (b) =>
+      b.landUse === 'housing' &&
+      b.housingKind === 'row' &&
+      b.part !== 'accent' &&
+      b.part !== 'unit',
+  )
+  const housing = (
+    rows.length >= 12
+      ? rows
+      : instances.filter(
+          (b) =>
+            b.landUse === 'housing' &&
+            b.housingKind &&
+            b.part !== 'accent' &&
+            b.part !== 'unit',
+        )
+  )
+  if (housing.length === 0) return { x: 52, z: -38, n: 0 }
+  const cell = 22
+  const bins = new Map<string, { n: number; sx: number; sz: number }>()
+  for (const b of housing) {
+    const r = Math.hypot(b.x, b.z)
+    if (r < 42) continue
+    const ix = Math.floor(b.x / cell)
+    const iz = Math.floor(b.z / cell)
+    const key = `${ix}:${iz}`
+    const row = bins.get(key) ?? { n: 0, sx: 0, sz: 0 }
+    row.n += 1
+    row.sx += b.x
+    row.sz += b.z
+    bins.set(key, row)
+  }
+  let best: { n: number; sx: number; sz: number } | null = null
+  for (const row of bins.values()) {
+    if (!best || row.n > best.n) best = row
+  }
+  if (best && best.n >= 4) {
+    return { x: best.sx / best.n, z: best.sz / best.n, n: best.n }
+  }
+  // Fallback: farthest housing shell from origin.
+  let far = housing[0]!
+  let farR = Math.hypot(far.x, far.z)
+  for (const b of housing) {
+    const r = Math.hypot(b.x, b.z)
+    if (r > farR) {
+      far = b
+      farR = r
+    }
+  }
+  return { x: far.x, z: far.z, n: 1 }
+}
+
 function sampleGrid(grid: Float32Array, res: number, u: number, v: number) {
   const gx = u * (res - 1)
   const gz = v * (res - 1)
@@ -346,35 +404,39 @@ export function BuildingLayer({
     () =>
       timedRebuild('buildings', 'plots/fields/massing', () => {
         const cached = peekSeedBuildCache(seedBuildKey)
+        let built = cached
         if (cached) {
           console.info('[decay-build] buildings cache hit', cached.instances.length)
-          return cached
+        } else {
+          const t0 = performance.now()
+          built = buildBuildings(
+            plots,
+            fields,
+            heightAt,
+            buildings,
+            landUseById,
+            halfExtent,
+            graph,
+            variationSeed,
+            {
+              cityFieldsById,
+              heightRange: view.heightRange ?? 0.55,
+              towerCount: view.towerCount ?? 4,
+            },
+          )
+          console.info(
+            '[decay-build] buildings',
+            Math.round(performance.now() - t0) + 'ms',
+            'instances',
+            built.instances.length,
+          )
+          // Empty graph on remount must not wipe a good city cache (Leave → Enter).
+          if (plots.length > 0 && built.instances.length > 0) {
+            seedSeedBuildCache(seedBuildKey, built)
+          }
         }
-        const t0 = performance.now()
-        const built = buildBuildings(
-          plots,
-          fields,
-          heightAt,
-          buildings,
-          landUseById,
-          halfExtent,
-          graph,
-          variationSeed,
-          {
-            cityFieldsById,
-            heightRange: view.heightRange ?? 0.55,
-            towerCount: view.towerCount ?? 4,
-          },
-        )
-        console.info(
-          '[decay-build] buildings',
-          Math.round(performance.now() - t0) + 'ms',
-          'instances',
-          built.instances.length,
-        )
-        // Empty graph on remount must not wipe a good city cache (Leave → Enter).
-        if (plots.length > 0 && built.instances.length > 0) {
-          seedSeedBuildCache(seedBuildKey, built)
+        if (!built) {
+          throw new Error('[decay-build] buildings missing')
         }
         ;(
           window as unknown as { __decayPlacementAudit?: unknown }
@@ -382,6 +444,14 @@ export function BuildingLayer({
         ;(
           window as unknown as { __decayBuildingFitAudit?: unknown }
         ).__decayBuildingFitAudit = built.placementAudit.fit
+        // Residential focus for mid/close Illustration framing (away from core).
+        {
+          ;(
+            window as unknown as {
+              __decayHousingFocus?: { x: number; z: number; n: number }
+            }
+          ).__decayHousingFocus = housingFocusFromInstances(built.instances)
+        }
         if (graph) {
           ;(
             window as unknown as { __decayStreetAudit?: unknown }
@@ -515,6 +585,15 @@ export function BuildingLayer({
     ],
   )
   const seedInstances = seedBuild.instances
+
+  // Keep residential framing focus fresh (incl. cache hits / HMR).
+  useEffect(() => {
+    ;(
+      window as unknown as {
+        __decayHousingFocus?: { x: number; z: number; n: number }
+      }
+    ).__decayHousingFocus = housingFocusFromInstances(seedInstances)
+  }, [seedInstances])
   const formCensus = seedBuild.formCensus
 
   /** One primary shell per plot for vacate / census — skip accents + row units. */

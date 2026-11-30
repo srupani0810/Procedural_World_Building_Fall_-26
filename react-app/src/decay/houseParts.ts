@@ -53,57 +53,95 @@ export function partWallMass(
   return partBox(1, stories, 1, hex, 0, stories * 0.5, 0)
 }
 
-/** Pitched gable roof with overhang (ridge along X). */
+/** Pitched gable roof with overhang (ridge along X). Stage-2 bold defaults. */
 export function partPitchedGable(
   stories: number,
-  overhang = 0.06,
+  overhang = 0.22,
   roofHex: string = HOUSE_BEFORE.roof,
   wallHex: string = HOUSE_BEFORE.brick,
-  pitch = 0.42,
+  pitch = 0.95,
 ): BufferGeometry[] {
   const y0 = stories
-  const rise = Math.max(0.12, pitch)
+  const rise = Math.max(0.4, pitch)
   const w = 1 + overhang * 2
-  const slabL = new BoxGeometry(w, 0.07, 0.62)
+  const slabL = new BoxGeometry(w, 0.14, 0.85)
   paint(slabL, roofHex)
   slabL.applyMatrix4(
     new Matrix4()
-      .makeTranslation(0, y0 + rise * 0.52, -0.22)
-      .multiply(new Matrix4().makeRotationX(0.48)),
+      .makeTranslation(0, y0 + rise * 0.58, -0.3)
+      .multiply(new Matrix4().makeRotationX(0.72)),
   )
-  const slabR = new BoxGeometry(w, 0.07, 0.62)
+  const slabR = new BoxGeometry(w, 0.14, 0.85)
   paint(slabR, roofHex)
   slabR.applyMatrix4(
     new Matrix4()
-      .makeTranslation(0, y0 + rise * 0.52, 0.22)
-      .multiply(new Matrix4().makeRotationX(-0.48)),
+      .makeTranslation(0, y0 + rise * 0.58, 0.3)
+      .multiply(new Matrix4().makeRotationX(-0.72)),
   )
-  const gableF = partBox(0.06, rise, 0.95, wallHex, 0.47, y0 + rise * 0.45, 0)
-  const gableB = partBox(0.06, rise, 0.95, wallHex, -0.47, y0 + rise * 0.45, 0)
-  return [slabL, slabR, gableF, gableB]
+  const gableF = partBox(0.1, rise, 1.08, wallHex, 0.5, y0 + rise * 0.5, 0)
+  const gableB = partBox(0.1, rise, 1.08, wallHex, -0.5, y0 + rise * 0.5, 0)
+  const ridge = partBox(w * 0.98, 0.08, 0.12, roofHex, 0, y0 + rise + 0.04, 0)
+  return [slabL, slabR, gableF, gableB, ridge]
 }
 
-/** Flat roof with cornice ring + parapet. */
+/** Flat roof with cornice ring + parapet. Stage-2: fat cream band, tall parapet. */
 export function partFlatRoofCornice(
   stories: number,
-  parapetHeight = 0.18,
+  parapetHeight = 0.36,
   corniceHex: string = HOUSE_BEFORE.cornice,
   parapetHex: string = HOUSE_BEFORE.parapet,
 ): BufferGeometry[] {
   const y = stories
-  const ph = Math.max(0.06, parapetHeight)
-  const deck = partBox(1.02, 0.06, 1.02, HOUSE_BEFORE.roof, 0, y + 0.03, 0)
-  const cornice = partBox(1.12, 0.08, 1.12, corniceHex, 0, y + 0.1, 0)
-  const parapetN = partBox(1.08, ph, 0.06, parapetHex, 0, y + 0.1 + ph * 0.5, -0.51)
-  const parapetS = partBox(1.08, ph, 0.06, parapetHex, 0, y + 0.1 + ph * 0.5, 0.51)
-  const parapetE = partBox(0.06, ph, 0.96, parapetHex, 0.51, y + 0.1 + ph * 0.5, 0)
-  const parapetW = partBox(0.06, ph, 0.96, parapetHex, -0.51, y + 0.1 + ph * 0.5, 0)
+  const ph = Math.max(0.2, parapetHeight)
+  const deck = partBox(1.06, 0.08, 1.06, HOUSE_BEFORE.roof, 0, y + 0.04, 0)
+  const cornice = partBox(1.4, 0.22, 1.4, corniceHex, 0, y + 0.18, 0)
+  const parapetN = partBox(1.28, ph, 0.1, parapetHex, 0, y + 0.18 + ph * 0.5, -0.58)
+  const parapetS = partBox(1.28, ph, 0.1, parapetHex, 0, y + 0.18 + ph * 0.5, 0.58)
+  const parapetE = partBox(0.1, ph, 1.08, parapetHex, 0.58, y + 0.18 + ph * 0.5, 0)
+  const parapetW = partBox(0.1, ph, 1.08, parapetHex, -0.58, y + 0.18 + ph * 0.5, 0)
   return [deck, cornice, parapetN, parapetS, parapetE, parapetW]
 }
 
 /**
+ * Stepped street parapet — reads as cornice walk-up / tenement silhouette at mid.
+ */
+export function partSteppedParapet(
+  stories: number,
+  trimHex: string = HOUSE_BEFORE.cornice,
+  roofHex: string = HOUSE_BEFORE.roof,
+): BufferGeometry[] {
+  const y = stories
+  return [
+    partBox(1.22, 0.14, 1.22, trimHex, 0, y + 0.12, 0),
+    partBox(0.95, 0.22, 0.1, roofHex, 0, y + 0.28, -0.52),
+    partBox(0.7, 0.16, 0.1, roofHex, 0, y + 0.42, -0.52),
+    partBox(0.42, 0.14, 0.1, trimHex, 0, y + 0.54, -0.52),
+  ]
+}
+
+/**
+ * Corner turret / bay tower — chunky cylinder-of-boxes for mid-distance read.
+ */
+export function partCornerTurret(
+  stories: number,
+  side: -1 | 1 = 1,
+  wallHex: string = HOUSE_BEFORE.brick,
+  roofHex: string = HOUSE_BEFORE.roof,
+  trimHex: string = HOUSE_BEFORE.trim,
+): BufferGeometry[] {
+  const x = side * 0.48
+  const z = -0.48
+  const shaft = partBox(0.28, stories + 0.35, 0.28, wallHex, x, (stories + 0.35) * 0.5, z)
+  const band = partBox(0.34, 0.12, 0.34, trimHex, x, stories * 0.55, z)
+  const cap = partBox(0.36, 0.1, 0.36, trimHex, x, stories + 0.42, z)
+  const cone = partBox(0.22, 0.32, 0.22, roofHex, x, stories + 0.68, z)
+  const tip = partBox(0.1, 0.18, 0.1, roofHex, x, stories + 0.92, z)
+  return [shaft, band, cap, cone, tip]
+}
+
+/**
  * Small gabled front on a flat roof — street pediment only (−Z), not a full ridge.
- * Reads as a civic/row frontispiece without a whole-house pitch.
+ * Stage-2: taller pediment + thicker shelf so it reads at mid distance.
  */
 export function partSmallFrontGable(
   stories: number,
@@ -112,23 +150,23 @@ export function partSmallFrontGable(
   trimHex: string = HOUSE_BEFORE.cornice,
 ): BufferGeometry[] {
   const y0 = stories
-  const rise = 0.28
-  const tympanum = partBox(0.72, rise, 0.06, wallHex, 0, y0 + rise * 0.45, -0.5)
-  const left = new BoxGeometry(0.42, 0.06, 0.08)
+  const rise = 0.48
+  const tympanum = partBox(0.88, rise, 0.08, wallHex, 0, y0 + rise * 0.45, -0.52)
+  const left = new BoxGeometry(0.55, 0.09, 0.12)
   paint(left, roofHex)
   left.applyMatrix4(
     new Matrix4()
-      .makeTranslation(-0.18, y0 + rise * 0.72, -0.5)
-      .multiply(new Matrix4().makeRotationZ(0.55)),
+      .makeTranslation(-0.22, y0 + rise * 0.78, -0.52)
+      .multiply(new Matrix4().makeRotationZ(0.58)),
   )
-  const right = new BoxGeometry(0.42, 0.06, 0.08)
+  const right = new BoxGeometry(0.55, 0.09, 0.12)
   paint(right, roofHex)
   right.applyMatrix4(
     new Matrix4()
-      .makeTranslation(0.18, y0 + rise * 0.72, -0.5)
-      .multiply(new Matrix4().makeRotationZ(-0.55)),
+      .makeTranslation(0.22, y0 + rise * 0.78, -0.52)
+      .multiply(new Matrix4().makeRotationZ(-0.58)),
   )
-  const shelf = partBox(0.78, 0.05, 0.14, trimHex, 0, y0 + 0.04, -0.48)
+  const shelf = partBox(0.96, 0.1, 0.2, trimHex, 0, y0 + 0.06, -0.5)
   return [tympanum, left, right, shelf]
 }
 
@@ -237,12 +275,12 @@ export function partFireEscape(
   return out
 }
 
-/** Stone / belt course at a given story height. */
+/** Stone / belt course at a given story height. Stage-2: wider cream band. */
 export function partStoneBandAt(
   y: number,
   hex: string = HOUSE_BEFORE.stone,
 ): BufferGeometry {
-  return partBox(1.05, 0.1, 1.05, hex, 0, y, 0)
+  return partBox(1.1, 0.16, 1.1, hex, 0, y, 0)
 }
 
 /** Floor-line bands every `every` stories (skip ground and roof). */
@@ -254,7 +292,7 @@ export function partFloorBands(
   const out: BufferGeometry[] = []
   const step = Math.max(2, Math.floor(every))
   for (let s = step; s < stories; s += step) {
-    out.push(partBox(1.04, 0.035, 1.04, hex, 0, s, 0))
+    out.push(partBox(1.08, 0.08, 1.08, hex, 0, s, 0))
   }
   return out
 }
@@ -308,43 +346,59 @@ export function partFarTwoTone(
   ]
 }
 
-/** Mid LOD: wall + cream base/belt/cornice + lilac strips + slate roof. */
+/** Mid LOD: wall + cream base/belt/cornice + strips + bold roof silhouette. */
 export function partMidFacade(
   stories: number,
   wallHex: string,
-  opts?: { flatRoof?: boolean },
+  opts?: {
+    flatRoof?: boolean
+    roofHex?: string
+    trimHex?: string
+    stoop?: boolean
+    turretSide?: -1 | 1 | 0
+  },
 ): BufferGeometry[] {
+  const roofHex = opts?.roofHex ?? HOUSE_BEFORE.roof
+  const trimHex = opts?.trimHex ?? HOUSE_BEFORE.cornice
   const parts: BufferGeometry[] = [
     partWallMass(stories, wallHex),
     partBaseBand(HOUSE_BEFORE.stone),
     /** Cream band between ground and first floor. */
-    partStoneBandAt(1.05, HOUSE_BEFORE.cornice),
+    partStoneBandAt(1.05, trimHex),
   ]
   if (opts?.flatRoof !== false) {
-    parts.push(...partFlatRoofCornice(stories))
+    parts.push(...partFlatRoofCornice(stories, 0.38, trimHex, trimHex))
   } else {
-    parts.push(...partPitchedGable(stories))
+    parts.push(...partPitchedGable(stories, 0.22, roofHex, wallHex, 0.95))
   }
   for (let s = 1; s <= stories; s++) parts.push(partStripWindow(s - 0.4))
+  if (opts?.stoop) {
+    parts.push(...partStoop(0.18, 3))
+  }
+  if (opts?.turretSide === -1 || opts?.turretSide === 1) {
+    parts.push(
+      ...partCornerTurret(stories, opts.turretSide, wallHex, roofHex, trimHex),
+    )
+  }
   return parts
 }
 
-/** Stoop with N steps toward street (−Z). Default 3 matches city collision. */
+/** Stoop with N steps toward street (−Z). Stage-2: taller / deeper for mid read. */
 export function partStoop(doorX: number, stepCount = 3): BufferGeometry[] {
   const steps: BufferGeometry[] = []
   const n = Math.max(0, Math.min(5, Math.floor(stepCount)))
-  const stepW = STOOP_COLLISION.sx
-  const stepD = 0.14
+  const stepW = Math.max(STOOP_COLLISION.sx, 0.42)
+  const stepD = 0.16
   for (let i = 0; i < n; i++) {
     steps.push(
       partBox(
         stepW,
-        0.08,
+        0.1,
         stepD,
         HOUSE_BEFORE.stoop,
         doorX,
-        0.04 + i * 0.08,
-        -0.52 - i * 0.1,
+        0.05 + i * 0.1,
+        -0.54 - i * 0.12,
       ),
     )
   }
@@ -470,7 +524,7 @@ export function partSideDoor(side: -1 | 1, doorHex: string): BufferGeometry[] {
 
 /** Stone / concrete base band (walk-up). */
 export function partBaseBand(hex: string = HOUSE_BEFORE.stone): BufferGeometry {
-  return partBox(1.04, 0.35, 1.04, hex, 0, 0.175, 0)
+  return partBox(1.1, 0.42, 1.1, hex, 0, 0.21, 0)
 }
 
 /** Roof stair-access bulkhead (walk-up). */

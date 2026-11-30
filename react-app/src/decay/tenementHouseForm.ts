@@ -15,7 +15,7 @@ import {
   partBaseBand,
   partBayWindow,
   partChimney,
-  partCornerChamfer,
+  partCornerTurret,
   partDoorWithTransom,
   partEntranceCanopy,
   partFarTwoTone,
@@ -26,6 +26,7 @@ import {
   partMidFacade,
   partSideLightNotch,
   partSideWindow,
+  partSteppedParapet,
   partStoop,
   partStoneBandAt,
   partWallMass,
@@ -198,9 +199,17 @@ export function buildTenementHouseGeometry(v: TenementVariant): BufferGeometry {
 
   parts.push(partWallMass(stories, body))
   parts.push(partBaseBand(HOUSE_BEFORE.stone))
-  parts.push(partStoneBandAt(1.05, HOUSE_BEFORE.stone))
-  parts.push(...partFloorBands(stories, 2, HOUSE_BEFORE.cornice))
-  parts.push(...partFlatRoofCornice(stories, t.roof.parapetHeight || 0.16))
+  parts.push(partStoneBandAt(1.05, trimHex))
+  parts.push(...partFloorBands(stories, 2, trimHex))
+  parts.push(
+    ...partFlatRoofCornice(
+      stories,
+      Math.max(0.26, t.roof.parapetHeight || 0.28),
+      trimHex,
+      trimHex,
+    ),
+  )
+  parts.push(...partSteppedParapet(stories, trimHex, t.colors.roof || HOUSE_BEFORE.roof))
 
   if (v.hasChimney) parts.push(partChimney(stories, 1))
   if (v.roofProp === 'tank') parts.push(...partWaterTank(stories))
@@ -212,12 +221,22 @@ export function buildTenementHouseGeometry(v: TenementVariant): BufferGeometry {
 
   if (t.windows.implemented) parts.push(...frontWindows(v, trimHex))
 
-  if (v.deepNotch) parts.push(partSideLightNotch(stories, -1, HOUSE_BEFORE.trim))
+  if (v.deepNotch) parts.push(partSideLightNotch(stories, -1, trimHex))
+
+  if (v.corner || v.rhythm === 'bay') {
+    parts.push(
+      ...partCornerTurret(
+        stories,
+        v.corner ? v.cornerSide : 1,
+        body,
+        t.colors.roof || HOUSE_BEFORE.roof,
+        trimHex,
+      ),
+    )
+  }
 
   if (v.corner) {
-    if (v.cornerTreat === 'chamfer') {
-      parts.push(partCornerChamfer(stories, v.cornerSide, body))
-    } else {
+    if (v.cornerTreat === 'bay') {
       for (let s = 2; s <= stories; s++) {
         parts.push(...partBayWindow(v.cornerSide * 0.28, s - 0.42))
       }
@@ -235,11 +254,20 @@ export function buildTenementHouseGeometry(v: TenementVariant): BufferGeometry {
   return mergeParts(parts)
 }
 
-/** Mid LOD — no roof props / fire escape / micro parts. */
+/** Mid LOD — fat cornice + optional turret; no micro roof props. */
 export function buildTenementMidGeometry(v: TenementVariant): BufferGeometry {
   const t = getBuildingType('tenement')
   const wall = v.wallHex || t.colors.wallTones[v.bodyToneIndex] || t.colors.wall
-  return mergeParts(partMidFacade(v.stories, wall, { flatRoof: true }))
+  const trimHex = TRIM_TONES[v.trimToneIndex] ?? HOUSE_BEFORE.trim
+  return mergeParts(
+    partMidFacade(v.stories, wall, {
+      flatRoof: true,
+      roofHex: t.colors.roof || HOUSE_BEFORE.roof,
+      trimHex,
+      stoop: true,
+      turretSide: v.corner || v.rhythm === 'bay' ? (v.corner ? v.cornerSide : 1) : 0,
+    }),
+  )
 }
 
 /** Far LOD — wall + slate roof cap. */
