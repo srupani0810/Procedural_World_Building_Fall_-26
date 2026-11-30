@@ -1,7 +1,8 @@
 # STAGE 1 READY
 
 **Branch:** `typology-v3`  
-**Stage 1 commit:** `a48cfe7`  
+**Stage 1 commit:** `a48cfe7` (report pin `21068b2`)  
+**Push:** failed — no GitHub HTTPS credentials (`git push origin typology-v3`). Local branch only until auth works.  
 **Hard rules:** attrs 12 · draws < 250 · FPS ≥ 60 · archetypes ≤ 120
 
 ## Stage 1 — checklist
