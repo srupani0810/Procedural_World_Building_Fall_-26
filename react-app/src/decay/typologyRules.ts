@@ -1,10 +1,10 @@
 /**
- * Table-driven typology rules — Stage 0 wraps the existing grammar choices
- * as named rules without changing the look. Later stages replace hash picks
- * with city-data functions. No Math.random. Deterministic.
+ * Table-driven typology rules — Stage 1: city-data inputs only.
+ * No Math.random. No seed / % N as a rule’s decision input.
+ * Tie-breakers that do not change silhouette may use a centroid hash.
  */
 
-import { FORM_PALETTE_REV, pickFormToneIndex } from './formPalette.ts'
+import { FORM_PALETTE_REV } from './formPalette.ts'
 import type {
   BuildingRecipe,
   FacadeRhythm,
@@ -16,7 +16,53 @@ import type {
   TrimSet,
 } from './typologyGrammar.ts'
 
-/** Allowed props per form — hard constraints (owned here to avoid cycles). */
+/* ── Named constants ───────────────────────────────────────────────────── */
+
+export const BAY_WIDTH_M = 3.2
+/** Plot width below this → gabled front (housing). */
+export const NARROW_PLOT_W = 8.5
+/** Factory depth that fits a bay of sawtooth ribs. */
+export const SAWTOOTH_MIN_DEPTH = 28
+/** Footprint m² per industrial stack. */
+export const STACK_AREA_M2 = 420
+/** Yard/footprint m² threshold for a tank. */
+export const TANK_YARD_M2 = 520
+/** Centrality for downtown / tower heights. */
+export const CORE_CENTRALITY = 0.78
+export const NEAR_CORE_CENTRALITY = 0.62
+/** Min plot area (m²) for tower height band. */
+export const TOWER_MIN_AREA = 180
+/** Max stories outside the downtown core. */
+export const MAX_STORIES_OUTSIDE_CORE = 8
+/** District-field → tone bands (lookup table). */
+export const DISTRICT_TONE_CUTS = [1 / 3, 2 / 3] as const
+/** Reference footprints for instance scale (continuous, not keyed). */
+export const REF_FOOTPRINT: Record<GrammarFormId, { w: number; d: number }> = {
+  row: { w: 6, d: 14 },
+  walkup: { w: 9, d: 16 },
+  tenement: { w: 12, d: 18 },
+  cornerShop: { w: 10, d: 10 },
+  mainBlock: { w: 12, d: 16 },
+  downtownBlock: { w: 20, d: 24 },
+  officeTower: { w: 24, d: 24 },
+  factory: { w: 30, d: 40 },
+  warehouse: { w: 24, d: 50 },
+  heavyPlant: { w: 40, d: 50 },
+  railYard: { w: 20, d: 40 },
+  civic: { w: 24, d: 30 },
+}
+
+/**
+ * Stage-0 seed-only rules (audit). Stage 1 replaces all except CIVIC_KIND
+ * which gets a provisional site rule now and a visual refine in Stage 5.
+ *
+ * Was seed-driven: TONE_FROM_SEED, MASSING (warehouse pick2), ROOF_TYPE (picks),
+ * FACADE_RHYTHM (bay pick3), PROPS (entry/front/stack picks), INSTANCE_SCALE,
+ * CIVIC_KIND (seed % 6).
+ */
+
+/* ── Constraints ───────────────────────────────────────────────────────── */
+
 export function allowedProps(form: GrammarFormId): ReadonlySet<PropKind> {
   switch (form) {
     case 'row':
@@ -44,7 +90,6 @@ export function allowedProps(form: GrammarFormId): ReadonlySet<PropKind> {
   }
 }
 
-/** Roof constraints: sawtooth only factory/warehouse; setback crown only office. */
 export function allowedRoofs(form: GrammarFormId): ReadonlySet<RoofKind> {
   switch (form) {
     case 'row':
@@ -70,46 +115,27 @@ export function allowedRoofs(form: GrammarFormId): ReadonlySet<RoofKind> {
   }
 }
 
-/* ── Named constants (thresholds / bay widths) ─────────────────────────── */
-
-/** Nominal bay width (m) — Stage 1+ will drive bays from frontage / this. */
-export const BAY_WIDTH_M = 3.2
-/** Story bands used by the Stage-0 grammar (unchanged look). */
-export const STORY_BAND_ROW = 3
-export const STORY_BAND_WALKUP_LO = 4
-export const STORY_BAND_WALKUP_HI = 6
-export const STORY_BAND_TENEMENT_LO = 4
-export const STORY_BAND_TENEMENT_HI = 6
-export const HEIGHT_FIELD_WALKUP_TALL = 0.55
-export const HEIGHT_FIELD_TENEMENT_TALL = 0.5
-export const INDUSTRY_STACK_BIAS = 0.72
-export const INDUSTRY_STACK_FAIR = 0.5
-export const INDUSTRY_TANK_BIAS = 0.7
-export const INDUSTRY_TANK_FAIR = 0.5
-
-/* ── Rule I/O types ────────────────────────────────────────────────────── */
+/* ── Types ─────────────────────────────────────────────────────────────── */
 
 export type RuleInputs = {
   plotId: number
   form: GrammarFormId
-  /** Hash seed derived from plotId (stable). */
-  seed: number
   centrality: number
   corner: boolean
   heightField: number
   preferIndustrialProps: boolean
-  /** Optional city fields — Stage 1+; unused for Stage 0 look. */
-  plotWidth?: number
-  plotDepth?: number
-  plotArea?: number
-  roadAccess?: number
-  roadClass?: number
-  districtId?: number
-  districtNoise?: number
-  flatness?: number
-  landUse?: string
-  stage?: number
-  wear?: number
+  plotWidth: number
+  plotDepth: number
+  plotArea: number
+  roadAccess: number
+  roadClass: number
+  /** Discrete district id 0–5 (from district field bands or graph). */
+  districtId: number
+  districtNoise: number
+  flatness: number
+  landUse: string
+  stage: number
+  wear: number
 }
 
 export type RuleTraceStep = {
@@ -127,35 +153,27 @@ export type RuleEvalResult = {
 export type TypologyRule = {
   name: string
   inputs: readonly string[]
-  /** Output parameter name on the recipe / intermediate. */
   output: string
-  /** Whether this rule applies to the form. */
   applies: (form: GrammarFormId) => boolean
   apply: (ctx: RuleInputs, draft: Partial<BuildingRecipe>, trace: RuleTraceStep[]) => void
 }
 
-/* ── Stable hash (same as grammar) ─────────────────────────────────────── */
-
-function hash01(a: number, b = 0): number {
-  let s = (a | 0) * 374761393 + (b | 0) * 668265263
-  s = (s ^ (s >>> 13)) * 1274126177
-  s = s ^ (s >>> 16)
-  return ((s >>> 0) % 10000) / 10000
-}
-
-function pick2<T>(seed: number, a: T, b: T): T {
-  return hash01(seed, 11) < 0.5 ? a : b
-}
-
-function pick3<T>(seed: number, a: T, b: T, c: T): T {
-  const u = hash01(seed, 17)
-  if (u < 1 / 3) return a
-  if (u < 2 / 3) return b
-  return c
+function clamp01(v: number) {
+  return Math.max(0, Math.min(1, v))
 }
 
 function clampStories(n: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, Math.round(n)))
+}
+
+/** Centroid hash — non-silhouette tie-break only (yaw). */
+function centroidHash01(plotId: number, w: number, d: number): number {
+  const cx = Math.round(plotId * 0.01 + w * 10)
+  const cz = Math.round(plotId * 0.017 + d * 10)
+  let s = (cx | 0) * 374761393 + (cz | 0) * 668265263
+  s = (s ^ (s >>> 13)) * 1274126177
+  s = s ^ (s >>> 16)
+  return ((s >>> 0) % 10000) / 10000
 }
 
 function filterProps(form: GrammarFormId, props: PropKind[]): PropKind[] {
@@ -170,18 +188,6 @@ function filterProps(form: GrammarFormId, props: PropKind[]): PropKind[] {
   return out.length ? out : ['none']
 }
 
-function continuousFromSeed(seed: number): Pick<
-  BuildingRecipe,
-  'scaleW' | 'scaleD' | 'scaleY' | 'yawJitter'
-> {
-  return {
-    scaleW: 0.92 + hash01(seed, 101) * 0.16,
-    scaleD: 0.92 + hash01(seed, 103) * 0.16,
-    scaleY: 0.94 + hash01(seed, 105) * 0.12,
-    yawJitter: (hash01(seed, 107) * 2 - 1) * 0.04,
-  }
-}
-
 function push(
   trace: RuleTraceStep[],
   rule: string,
@@ -192,346 +198,478 @@ function push(
   trace.push({ rule, inputs, output, reason })
 }
 
-/* ── Stage-0 rules (preserve existing look) ────────────────────────────── */
+function siteDims(ctx: RuleInputs) {
+  const w = Math.max(1, ctx.plotWidth)
+  const d = Math.max(1, ctx.plotDepth)
+  const area = Math.max(w * d * 0.25, ctx.plotArea || w * d)
+  return { w, d, area }
+}
 
-const TONE_RULE: TypologyRule = {
-  name: 'TONE_FROM_SEED',
-  inputs: ['seed'],
+/** District field / id → discrete wall tone (lookup table). */
+export function toneIndexFromDistrict(
+  districtId: number,
+  districtNoise = 0.5,
+): 0 | 1 | 2 {
+  // Prefer noise bands when present; else cycle districts through 3 tones.
+  const n = clamp01(districtNoise)
+  if (n < DISTRICT_TONE_CUTS[0]) return 0
+  if (n < DISTRICT_TONE_CUTS[1]) return 1
+  if (districtNoise > 0 && districtNoise < 1) return 2
+  const id = Math.max(0, districtId | 0)
+  return (id % 3) as 0 | 1 | 2
+}
+
+/**
+ * Live story count from centrality + plot area (Stage 1 city mix).
+ * Snapped to discrete bands that keep archetype keys stable.
+ */
+export function storiesFromSiteRules(
+  form: GrammarFormId,
+  opts: {
+    centrality: number
+    plotArea: number
+    plotWidth: number
+    plotDepth: number
+    heightField?: number
+  },
+): { stories: number; storiesBand: number; reason: string } {
+  const c = clamp01(opts.centrality)
+  const area = Math.max(1, opts.plotArea)
+  const w = Math.max(1, opts.plotWidth)
+  const d = Math.max(1, opts.plotDepth)
+  const hf = clamp01(opts.heightField ?? c)
+
+  if (form === 'row') {
+    // Narrow / outer → 2–3; core mid → 3–4. Band key stays 3.
+    const s = c >= NEAR_CORE_CENTRALITY && area >= 70 ? 4 : area < 55 || c < 0.35 ? 2 : 3
+    return {
+      stories: s,
+      storiesBand: 3,
+      reason: `centrality ${c.toFixed(2)}, area ${area.toFixed(0)} → ${s} (band 3)`,
+    }
+  }
+  if (form === 'walkup') {
+    const tall = c >= NEAR_CORE_CENTRALITY && area >= 100
+    const storiesBand = tall ? 6 : 4
+    return {
+      stories: storiesBand,
+      storiesBand,
+      reason: tall
+        ? `near-core + area≥100 → STORIES_WALKUP_HI`
+        : `outer/small → STORIES_WALKUP_LO`,
+    }
+  }
+  if (form === 'tenement') {
+    const tall = c >= 0.55 && area >= 120
+    const storiesBand = tall ? 6 : 4
+    return {
+      stories: storiesBand,
+      storiesBand,
+      reason: tall
+        ? `centrality≥0.55 + area≥120 → STORIES_TENEMENT_HI`
+        : `STORIES_TENEMENT_LO`,
+    }
+  }
+  if (form === 'cornerShop') {
+    const storiesBand = clampStories(1 + Math.floor(c * 2.2 + area / 200), 1, 3)
+    return {
+      stories: storiesBand,
+      storiesBand,
+      reason: `corner shop: c ${c.toFixed(2)} area ${area.toFixed(0)} → ${storiesBand}`,
+    }
+  }
+  if (form === 'mainBlock') {
+    const storiesBand = clampStories(2 + Math.floor(c * 2 + area / 160), 2, 4)
+    return {
+      stories: storiesBand,
+      storiesBand,
+      reason: `main block: c+area → ${storiesBand}`,
+    }
+  }
+  if (form === 'downtownBlock') {
+    const storiesBand = clampStories(3 + Math.floor(c * 2 + area / 200), 3, 5)
+    return {
+      stories: storiesBand,
+      storiesBand,
+      reason: `downtown: c+area → ${storiesBand}`,
+    }
+  }
+  if (form === 'officeTower') {
+    const inCore = c >= CORE_CENTRALITY && area >= TOWER_MIN_AREA
+    if (inCore) {
+      const storiesBand = hf >= 0.7 ? 10 : hf >= 0.45 ? 8 : 6
+      return {
+        stories: Math.min(10, storiesBand),
+        storiesBand,
+        reason: `TOWER_CORE c≥${CORE_CENTRALITY} area≥${TOWER_MIN_AREA} → ${storiesBand}`,
+      }
+    }
+    // Outside core: max 8.
+    const storiesBand = c >= NEAR_CORE_CENTRALITY && area >= 140 ? 8 : 6
+    return {
+      stories: Math.min(MAX_STORIES_OUTSIDE_CORE, storiesBand),
+      storiesBand,
+      reason: `outside core → ≤${MAX_STORIES_OUTSIDE_CORE} (band ${storiesBand})`,
+    }
+  }
+  if (form === 'factory') {
+    // Wide/low live height 1–3; archetype band stays 2 (no new keys).
+    const stories = area >= 1400 ? 3 : area >= 800 ? 2 : 1
+    return {
+      stories,
+      storiesBand: 2,
+      reason: `factory area ${area.toFixed(0)} → ${stories} stories (band 2)`,
+    }
+  }
+  if (form === 'warehouse') {
+    const wing = d > w * 1.35
+    const stories = wing ? 1 : area >= 900 ? 2 : 1
+    return {
+      stories,
+      storiesBand: wing ? 1 : 2,
+      reason: wing ? 'deep warehouse → 1 (wing)' : `warehouse area → ${stories}`,
+    }
+  }
+  if (form === 'heavyPlant') {
+    const stories = clampStories(2 + Math.floor(area / 900), 2, 4)
+    return {
+      stories,
+      storiesBand: 3,
+      reason: `heavy plant area → ${stories} (2–4, band 3)`,
+    }
+  }
+  if (form === 'railYard') {
+    return { stories: 1, storiesBand: 1, reason: 'rail yard → 1' }
+  }
+  // civic
+  const storiesBand = c >= NEAR_CORE_CENTRALITY && area >= 400 ? 3 : 2
+  return {
+    stories: storiesBand,
+    storiesBand,
+    reason: `civic c+area → ${storiesBand}`,
+  }
+}
+
+/* ── Rules ─────────────────────────────────────────────────────────────── */
+
+const TONE_FROM_DISTRICT: TypologyRule = {
+  name: 'TONE_FROM_DISTRICT',
+  inputs: ['districtId', 'districtNoise'],
   output: 'toneIndex',
   applies: () => true,
   apply(ctx, draft, trace) {
-    const toneIndex = pickFormToneIndex(ctx.seed + 3) as 0 | 1 | 2
+    const toneIndex = toneIndexFromDistrict(ctx.districtId, ctx.districtNoise)
     draft.toneIndex = toneIndex
     push(
       trace,
-      'TONE_FROM_SEED',
-      `seed ${ctx.seed}`,
+      'TONE_FROM_DISTRICT',
+      `district ${ctx.districtId}, noise ${ctx.districtNoise.toFixed(2)}`,
       `tone ${toneIndex}`,
-      'discrete wall tone from form palette (unchanged Stage 0)',
+      'district → palette band lookup',
     )
   },
 }
 
-const STORIES_RULE: TypologyRule = {
-  name: 'STORIES_BAND',
-  inputs: ['form', 'heightField', 'seed'],
-  output: 'storiesBand',
-  applies: (f) => f !== 'civic',
-  apply(ctx, draft, trace) {
-    const { form, seed, heightField: hf } = ctx
-    let storiesBand = STORY_BAND_ROW
-    let reason = 'row fixed band'
-    if (form === 'row') {
-      storiesBand = STORY_BAND_ROW
-      reason = `row → STORIES_BAND ${STORY_BAND_ROW}`
-    } else if (form === 'walkup') {
-      storiesBand = hf >= HEIGHT_FIELD_WALKUP_TALL ? STORY_BAND_WALKUP_HI : STORY_BAND_WALKUP_LO
-      reason = `heightField ${hf.toFixed(2)} → ${
-        hf >= HEIGHT_FIELD_WALKUP_TALL ? 'STORIES_WALKUP_HI' : 'STORIES_WALKUP_LO'
-      }`
-    } else if (form === 'tenement') {
-      storiesBand =
-        hf >= HEIGHT_FIELD_TENEMENT_TALL ? STORY_BAND_TENEMENT_HI : STORY_BAND_TENEMENT_LO
-      reason = `heightField ${hf.toFixed(2)} → ${
-        hf >= HEIGHT_FIELD_TENEMENT_TALL ? 'STORIES_TENEMENT_HI' : 'STORIES_TENEMENT_LO'
-      }`
-    } else if (form === 'cornerShop' || form === 'mainBlock' || form === 'downtownBlock') {
-      const lo = form === 'cornerShop' ? 1 : form === 'mainBlock' ? 2 : 3
-      const hi = form === 'cornerShop' ? 3 : form === 'mainBlock' ? 4 : 5
-      storiesBand = clampStories(lo + Math.floor(hf * (hi - lo + 0.99)), lo, hi)
-      reason = `commerce ${form}: heightField ${hf.toFixed(2)} → band ${storiesBand}`
-    } else if (form === 'officeTower') {
-      storiesBand = clampStories(6 + Math.floor(hf * 4), 6, 10)
-      reason = `office: heightField ${hf.toFixed(2)} → band ${storiesBand}`
-    } else if (form === 'factory') {
-      storiesBand = 2
-      reason = 'factory → 2'
-    } else if (form === 'warehouse') {
-      storiesBand = draft.massing === 'wing' ? 1 : 2
-      reason = `warehouse massing ${draft.massing ?? 'block'} → ${storiesBand}`
-    } else if (form === 'heavyPlant') {
-      storiesBand = 3
-      reason = 'heavyPlant → 3'
-    } else if (form === 'railYard') {
-      storiesBand = 1
-      reason = 'railYard → 1'
-    }
-    void seed
-    draft.storiesBand = storiesBand
-    push(trace, 'STORIES_BAND', `form ${form}, hf ${hf.toFixed(2)}`, `stories ${storiesBand}`, reason)
-  },
-}
-
-const MASSING_RULE: TypologyRule = {
+const MASSING: TypologyRule = {
   name: 'MASSING',
-  inputs: ['form', 'corner', 'seed'],
+  inputs: ['form', 'corner', 'plotWidth', 'plotDepth'],
   output: 'massing',
   applies: () => true,
   apply(ctx, draft, trace) {
-    const { form, corner, seed } = ctx
+    const { w, d } = siteDims(ctx)
     let massing: MassingKind = 'block'
     let reason = 'default block'
-    if (form === 'walkup' || form === 'tenement') {
-      massing = corner ? 'L' : 'block'
-      reason = corner ? 'corner → L' : 'mid-block → block'
-    } else if (form === 'officeTower') {
+    if (ctx.form === 'walkup' || ctx.form === 'tenement') {
+      massing = ctx.corner ? 'L' : 'block'
+      reason = ctx.corner ? 'corner → L' : 'mid-block → block'
+    } else if (ctx.form === 'officeTower') {
       massing = 'stepped'
       reason = 'office → stepped'
-    } else if (form === 'warehouse') {
-      massing = pick2(seed, 'block', 'wing') as MassingKind
-      reason = `warehouse seed pick → ${massing}`
-    } else if (form === 'railYard') {
+    } else if (ctx.form === 'warehouse') {
+      massing = d > w * 1.35 ? 'wing' : 'block'
+      reason = d > w * 1.35 ? 'deep lot → wing' : 'compact → block'
+    } else if (ctx.form === 'railYard') {
       massing = 'wing'
       reason = 'railYard → wing'
     }
     draft.massing = massing
-    push(trace, 'MASSING', `form ${form}, corner ${corner}`, `massing ${massing}`, reason)
+    push(trace, 'MASSING', `form ${ctx.form}, ${w.toFixed(1)}×${d.toFixed(1)}`, `massing ${massing}`, reason)
   },
 }
 
-const ROOF_RULE: TypologyRule = {
-  name: 'ROOF_TYPE',
-  inputs: ['form', 'seed'],
-  output: 'roof',
+const STORIES_FROM_SITE: TypologyRule = {
+  name: 'STORIES_FROM_SITE',
+  inputs: ['form', 'centrality', 'plotArea', 'plotWidth', 'plotDepth'],
+  output: 'storiesBand',
   applies: () => true,
   apply(ctx, draft, trace) {
-    const { form, seed } = ctx
-    const allow = allowedRoofs(form)
-    let roof: RoofKind = 'flatCornice'
-    let reason = 'default flatCornice'
-    if (form === 'row') {
-      roof = pick2(seed, 'flatCornice', 'gableFront') as RoofKind
-      reason = `row seed pick → ${roof}`
-    } else if (form === 'officeTower') {
-      roof = pick3(seed, 'setbackCrown', 'flatCornice', 'hip') as RoofKind
-      reason = `office seed pick → ${roof}`
-    } else if (form === 'factory') {
-      roof = pick2(seed, 'sawtooth', 'flatCornice') as RoofKind
-      reason = `factory seed pick → ${roof}`
-    } else if (form === 'warehouse') {
-      roof = pick2(seed + 2, 'flatCornice', 'sawtooth') as RoofKind
-      reason = `warehouse seed pick → ${roof}`
-    }
-    if (!allow.has(roof)) roof = [...allow][0] ?? 'flatCornice'
-    draft.roof = roof
-    push(trace, 'ROOF_TYPE', `form ${form}`, `roof ${roof}`, reason)
-  },
-}
-
-const FACADE_RULE: TypologyRule = {
-  name: 'FACADE_RHYTHM',
-  inputs: ['form', 'seed'],
-  output: 'facade',
-  applies: () => true,
-  apply(ctx, draft, trace) {
-    const { form, seed } = ctx
-    let facade: FacadeRhythm = {
-      bays: 3,
-      windowPattern: 'even',
-      doorPattern: 'center',
-    }
-    let reason = 'default'
-    if (form === 'row') {
-      const entry = (draft.props?.[0] ?? 'stoop') as PropKind
-      facade = {
-        bays: pick3(seed + 2, 2, 3, 4),
-        windowPattern: 'even',
-        doorPattern: entry === 'porch' ? 'right' : 'left',
-      }
-      reason = `row bays from seed; door from entry ${entry}`
-    } else if (form === 'walkup') {
-      facade = { bays: 3, windowPattern: 'paired', doorPattern: 'center' }
-      reason = 'walkup fixed rhythm'
-    } else if (form === 'tenement') {
-      facade = { bays: 4, windowPattern: 'grid', doorPattern: 'center' }
-      reason = 'tenement grid'
-    } else if (form === 'cornerShop' || form === 'mainBlock' || form === 'downtownBlock') {
-      facade = {
-        bays: form === 'downtownBlock' ? 4 : 3,
-        windowPattern: 'grid',
-        doorPattern: 'center',
-      }
-      reason = `${form} bays ${facade.bays}`
-    } else if (form === 'officeTower') {
-      facade = { bays: 4, windowPattern: 'grid', doorPattern: 'center' }
-      reason = 'office grid'
-    } else if (form === 'factory') {
-      facade = { bays: 4, windowPattern: 'grid', doorPattern: 'center' }
-      reason = 'factory grid'
-    } else if (form === 'warehouse') {
-      facade = { bays: 3, windowPattern: 'even', doorPattern: 'center' }
-      reason = 'warehouse even'
-    } else if (form === 'heavyPlant') {
-      facade = { bays: 3, windowPattern: 'grid', doorPattern: 'center' }
-      reason = 'heavyPlant grid'
-    } else if (form === 'railYard') {
-      facade = { bays: 2, windowPattern: 'even', doorPattern: 'center' }
-      reason = 'railYard even'
-    } else if (form === 'civic') {
-      facade = { bays: 4, windowPattern: 'grid', doorPattern: 'center' }
-      reason = 'civic grid'
-    }
-    draft.facade = facade
+    const { w, d, area } = siteDims(ctx)
+    const r = storiesFromSiteRules(ctx.form, {
+      centrality: ctx.centrality,
+      plotArea: area,
+      plotWidth: w,
+      plotDepth: d,
+      heightField: ctx.heightField,
+    })
+    draft.storiesBand = r.storiesBand
     push(
       trace,
-      'FACADE_RHYTHM',
-      `form ${form}`,
-      `bays ${facade.bays} · ${facade.windowPattern} · door ${facade.doorPattern}`,
-      reason,
+      'STORIES_FROM_SITE',
+      `c ${ctx.centrality.toFixed(2)}, area ${area.toFixed(0)}`,
+      `stories ${r.stories} / band ${r.storiesBand}`,
+      r.reason,
     )
   },
 }
 
-const TRIM_RULE: TypologyRule = {
+const ROOF_FROM_SITE: TypologyRule = {
+  name: 'ROOF_FROM_SITE',
+  inputs: ['form', 'plotWidth', 'plotDepth', 'districtId'],
+  output: 'roof',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const { w, d } = siteDims(ctx)
+    const allow = allowedRoofs(ctx.form)
+    let roof: RoofKind = 'flatCornice'
+    let reason = 'default flatCornice'
+    if (ctx.form === 'row') {
+      roof = w <= NARROW_PLOT_W || ctx.flatness < 0.45 ? 'gableFront' : 'flatCornice'
+      reason =
+        w <= NARROW_PLOT_W
+          ? `narrow w≤${NARROW_PLOT_W} → ROOF_GABLE_NARROW`
+          : ctx.flatness < 0.45
+            ? 'steep lot → gableFront'
+            : 'wide plot → flatCornice'
+    } else if (ctx.form === 'officeTower') {
+      roof =
+        ctx.centrality >= CORE_CENTRALITY
+          ? 'setbackCrown'
+          : ctx.districtNoise < 0.5
+            ? 'flatCornice'
+            : 'hip'
+      reason =
+        ctx.centrality >= CORE_CENTRALITY
+          ? 'core → setbackCrown'
+          : `districtNoise ${ctx.districtNoise.toFixed(2)} → ${roof}`
+    } else if (ctx.form === 'factory' || ctx.form === 'warehouse') {
+      roof = d >= SAWTOOTH_MIN_DEPTH ? 'sawtooth' : 'flatCornice'
+      reason =
+        d >= SAWTOOTH_MIN_DEPTH
+          ? `depth≥${SAWTOOTH_MIN_DEPTH} → sawtooth`
+          : 'shallow → flatCornice'
+    } else if (ctx.form === 'civic') {
+      roof = ctx.plotArea >= 500 ? 'hip' : 'flatCornice'
+      reason = ctx.plotArea >= 500 ? 'large civic → hip' : 'flatCornice'
+    }
+    if (!allow.has(roof)) roof = [...allow][0] ?? 'flatCornice'
+    draft.roof = roof
+    push(trace, 'ROOF_FROM_SITE', `w ${w.toFixed(1)} d ${d.toFixed(1)}`, `roof ${roof}`, reason)
+  },
+}
+
+const FACADE_FROM_BAYS: TypologyRule = {
+  name: 'FACADE_FROM_BAYS',
+  inputs: ['form', 'plotWidth', 'corner'],
+  output: 'facade',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const { w } = siteDims(ctx)
+    const raw = Math.round(w / BAY_WIDTH_M)
+    const bays = (Math.max(2, Math.min(4, raw)) as 2 | 3 | 4)
+    let windowPattern: FacadeRhythm['windowPattern'] = 'even'
+    let doorPattern: FacadeRhythm['doorPattern'] = 'center'
+    if (ctx.form === 'walkup') windowPattern = 'paired'
+    if (
+      ctx.form === 'tenement' ||
+      ctx.form === 'officeTower' ||
+      ctx.form === 'downtownBlock' ||
+      ctx.form === 'factory' ||
+      ctx.form === 'heavyPlant' ||
+      ctx.form === 'civic'
+    ) {
+      windowPattern = 'grid'
+    }
+    if (ctx.form === 'row') {
+      doorPattern = draft.props?.includes('porch') ? 'right' : 'left'
+    }
+    if (ctx.corner && (ctx.form === 'cornerShop' || ctx.form === 'row')) {
+      doorPattern = 'left'
+    }
+    const facade: FacadeRhythm = { bays, windowPattern, doorPattern }
+    draft.facade = facade
+    push(
+      trace,
+      'FACADE_FROM_BAYS',
+      `frontage ${w.toFixed(1)} / ${BAY_WIDTH_M}`,
+      `bays ${bays} · ${windowPattern} · door ${doorPattern}`,
+      `frontage÷bayWidth → ${bays}`,
+    )
+  },
+}
+
+const TRIM_SET: TypologyRule = {
   name: 'TRIM_SET',
   inputs: ['form'],
   output: 'trim',
   applies: () => true,
   apply(ctx, draft, trace) {
-    const { form } = ctx
     let trim: TrimSet = 'corniceBand'
     let reason = 'default corniceBand'
-    if (form === 'walkup') {
+    if (ctx.form === 'walkup') {
       trim = 'floorBand'
       reason = 'walkup → floorBand'
     } else if (
-      form === 'factory' ||
-      form === 'warehouse' ||
-      form === 'heavyPlant' ||
-      form === 'railYard' ||
-      form === 'civic'
+      ctx.form === 'factory' ||
+      ctx.form === 'warehouse' ||
+      ctx.form === 'heavyPlant' ||
+      ctx.form === 'railYard' ||
+      ctx.form === 'civic'
     ) {
       trim = 'plinthBand'
-      reason = `${form} → plinthBand`
-    } else if (form === 'officeTower') {
+      reason = `${ctx.form} → plinthBand`
+    } else if (ctx.form === 'officeTower') {
       trim = 'piers'
       reason = 'office → piers'
     }
     draft.trim = trim
-    push(trace, 'TRIM_SET', `form ${form}`, `trim ${trim}`, reason)
+    push(trace, 'TRIM_SET', `form ${ctx.form}`, `trim ${trim}`, reason)
   },
 }
 
-const PROPS_RULE: TypologyRule = {
-  name: 'PROPS',
-  inputs: ['form', 'seed', 'preferIndustrialProps'],
+const PROPS_FROM_SITE: TypologyRule = {
+  name: 'PROPS_FROM_SITE',
+  inputs: ['form', 'corner', 'plotArea', 'storiesBand'],
   output: 'props',
   applies: () => true,
   apply(ctx, draft, trace) {
-    const { form, seed, preferIndustrialProps: preferInd } = ctx
+    const { area } = siteDims(ctx)
+    const stories = draft.storiesBand ?? 2
     let props: PropKind[] = ['none']
     let reason = 'none'
-    if (form === 'row') {
-      const entry = pick2(seed + 1, 'stoop', 'porch') as PropKind
-      props = filterProps(form, [entry, 'chimney'])
-      reason = `row entry ${entry} + chimney`
-      // Stash entry for facade door (already applied earlier — re-run facade if needed)
-      draft.props = props
-    } else if (form === 'walkup') {
-      const front = pick2(seed, 'bayWindow', 'fireEscape') as PropKind
-      props = filterProps(form, [front, 'chimney'])
-      reason = `walkup front ${front}`
-    } else if (form === 'tenement') {
-      const roofProp = pick2(seed, 'waterTank', 'rooftopBox') as PropKind
-      props = filterProps(form, [roofProp, 'fireEscape'])
-      reason = `tenement roofProp ${roofProp}`
-    } else if (form === 'cornerShop' || form === 'mainBlock' || form === 'downtownBlock') {
-      props = filterProps(form, ['awning', 'signboard'])
-      reason = 'commerce awning + signboard'
-    } else if (form === 'officeTower') {
+    if (ctx.form === 'row') {
+      const entry: PropKind = ctx.corner || area >= 90 ? 'porch' : 'stoop'
+      props = filterProps(ctx.form, [entry, 'chimney'])
+      reason = `${entry} from corner/area + chimney`
+    } else if (ctx.form === 'walkup') {
+      const front: PropKind = stories >= 5 ? 'fireEscape' : 'bayWindow'
+      props = filterProps(ctx.form, [front, 'chimney'])
+      reason = stories >= 5 ? '≥5 stories → fireEscape' : 'bayWindow'
+    } else if (ctx.form === 'tenement') {
+      const roofProp: PropKind = stories >= 5 ? 'waterTank' : 'rooftopBox'
+      props = filterProps(ctx.form, [roofProp, 'fireEscape'])
+      reason = `${roofProp} from stories ${stories}`
+    } else if (
+      ctx.form === 'cornerShop' ||
+      ctx.form === 'mainBlock' ||
+      ctx.form === 'downtownBlock'
+    ) {
+      props = filterProps(ctx.form, ['awning', 'signboard'])
+      reason = 'commerce shopfront props'
+    } else if (ctx.form === 'officeTower') {
       props = ['none']
-      reason = 'office no props'
-    } else if (form === 'factory') {
-      const stackOn = preferInd
-        ? hash01(seed, 9) < INDUSTRY_STACK_BIAS
-        : hash01(seed, 9) < INDUSTRY_STACK_FAIR
-      props = filterProps(form, [stackOn ? 'stack' : 'none', 'dockDoor'])
-      reason = `factory stack ${stackOn} (bias ${preferInd})`
-    } else if (form === 'warehouse') {
-      props = filterProps(form, ['dockDoor', 'pipeLink'])
-      reason = 'warehouse dock + pipe'
-    } else if (form === 'heavyPlant') {
-      const stacks = pick2(seed, 1, 2)
-      const tankOn = preferInd
-        ? hash01(seed, 13) < INDUSTRY_TANK_BIAS
-        : hash01(seed, 13) < INDUSTRY_TANK_FAIR
-      props = filterProps(form, [
+      reason = 'office — mechanical deferred Stage 3'
+    } else if (ctx.form === 'factory') {
+      const stackOn = area >= STACK_AREA_M2 || ctx.preferIndustrialProps
+      props = filterProps(ctx.form, [stackOn ? 'stack' : 'none', 'dockDoor'])
+      reason = stackOn
+        ? `area≥${STACK_AREA_M2} or industrial yard → stack`
+        : 'no stack'
+    } else if (ctx.form === 'warehouse') {
+      props = filterProps(ctx.form, ['dockDoor', area >= 700 ? 'gantry' : 'pipeLink'])
+      reason = 'dock + link from area'
+    } else if (ctx.form === 'heavyPlant') {
+      const stacks = area >= STACK_AREA_M2 * 1.5 ? 2 : 1
+      const tankOn = area >= TANK_YARD_M2
+      props = filterProps(ctx.form, [
         'stack',
         tankOn ? 'tank' : 'none',
         stacks === 2 ? 'pipeLink' : 'none',
       ])
-      reason = `heavy stacks=${stacks} tank=${tankOn}`
-    } else if (form === 'railYard') {
-      const prop = pick2(seed, 'dockDoor', 'tank') as PropKind
-      props = filterProps(form, [prop])
-      reason = `railYard ${prop}`
-    } else if (form === 'civic') {
-      const civicKindIndex = seed % 6
-      draft.civicKindIndex = civicKindIndex
+      reason = `stacks~${stacks} tank=${tankOn} from footprint`
+    } else if (ctx.form === 'railYard') {
+      props = filterProps(ctx.form, [area >= 600 ? 'tank' : 'dockDoor'])
+      reason = 'rail yard prop from area'
+    } else if (ctx.form === 'civic') {
+      // Provisional Stage-1 civic kind from district noise + area + centrality (Stage 5 refines look).
+      const n = clamp01(ctx.districtNoise)
+      let kind = 5
+      if (ctx.centrality >= CORE_CENTRALITY && area >= 600) kind = 0
+      else if (area >= 500) kind = 4
+      else if (n < 0.2) kind = 1
+      else if (n < 0.4) kind = 2
+      else if (n < 0.6) kind = 3
+      else if (n < 0.8) kind = 5
+      else kind = 1
+      draft.civicKindIndex = kind
       const civicProp: PropKind[] =
-        civicKindIndex === 0
+        kind === 0
           ? ['portico', 'pediment', 'clockTower']
-          : civicKindIndex === 1
+          : kind === 1
             ? ['portico', 'pediment']
-            : civicKindIndex === 2
+            : kind === 2
               ? ['portico']
-              : civicKindIndex === 3
+              : kind === 3
                 ? ['cupola']
-                : civicKindIndex === 4
+                : kind === 4
                   ? ['portico', 'dome']
                   : ['portico', 'pediment']
       props = filterProps('civic', civicProp)
-      reason = `civic kind ${civicKindIndex}`
+      reason = `CIVIC_KIND_FROM_SITE kind ${kind} (c/area/districtNoise)`
       push(
         trace,
-        'CIVIC_KIND',
-        `seed ${seed}`,
-        `kind ${civicKindIndex}`,
-        `seed % 6 → ${civicKindIndex}`,
+        'CIVIC_KIND_FROM_SITE',
+        `c ${ctx.centrality.toFixed(2)} area ${area.toFixed(0)} noise ${n.toFixed(2)}`,
+        `kind ${kind}`,
+        reason,
       )
     }
     draft.props = props
     push(
       trace,
-      'PROPS',
-      `form ${form}`,
+      'PROPS_FROM_SITE',
+      `form ${ctx.form}, stories ${stories}, area ${area.toFixed(0)}`,
       `props ${props.filter((p) => p !== 'none').join('+') || 'none'}`,
       reason,
     )
   },
 }
 
-const SCALE_RULE: TypologyRule = {
-  name: 'INSTANCE_SCALE',
-  inputs: ['seed'],
+const INSTANCE_SCALE_FROM_PLOT: TypologyRule = {
+  name: 'INSTANCE_SCALE_FROM_PLOT',
+  inputs: ['plotWidth', 'plotDepth', 'form'],
   output: 'scaleW/scaleD/scaleY/yawJitter',
   applies: () => true,
   apply(ctx, draft, trace) {
-    const cont = continuousFromSeed(ctx.seed)
-    Object.assign(draft, cont)
+    const { w, d } = siteDims(ctx)
+    const ref = REF_FOOTPRINT[ctx.form]
+    const scaleW = Math.max(0.88, Math.min(1.12, w / ref.w))
+    const scaleD = Math.max(0.88, Math.min(1.12, d / ref.d))
+    const scaleY = Math.max(0.92, Math.min(1.08, Math.sqrt(scaleW * scaleD)))
+    // Non-silhouette tie-break from rounded centroid.
+    const yawJitter = (centroidHash01(ctx.plotId, w, d) * 2 - 1) * 0.04
+    draft.scaleW = scaleW
+    draft.scaleD = scaleD
+    draft.scaleY = scaleY
+    draft.yawJitter = yawJitter
     push(
       trace,
-      'INSTANCE_SCALE',
-      `seed ${ctx.seed}`,
-      `w ${cont.scaleW.toFixed(3)} d ${cont.scaleD.toFixed(3)} y ${cont.scaleY.toFixed(3)}`,
-      'continuous instance scale (not in archetype key)',
+      'INSTANCE_SCALE_FROM_PLOT',
+      `${w.toFixed(1)}×${d.toFixed(1)} vs ref ${ref.w}×${ref.d}`,
+      `w ${scaleW.toFixed(3)} d ${scaleD.toFixed(3)}`,
+      'continuous instance scale from plot / ref',
     )
   },
 }
 
-/**
- * Ordered rule table. Stage 0 order matches previous sampleRecipe behavior
- * closely; PROPS runs before FACADE for row door Pattern from entry.
- */
 export const TYPOLOGY_RULES: readonly TypologyRule[] = [
-  TONE_RULE,
-  MASSING_RULE,
-  PROPS_RULE,
-  ROOF_RULE,
-  FACADE_RULE,
-  TRIM_RULE,
-  STORIES_RULE,
-  SCALE_RULE,
+  TONE_FROM_DISTRICT,
+  MASSING,
+  STORIES_FROM_SITE,
+  PROPS_FROM_SITE,
+  ROOF_FROM_SITE,
+  FACADE_FROM_BAYS,
+  TRIM_SET,
+  INSTANCE_SCALE_FROM_PLOT,
 ]
 
 export function ruleInputsFromGrammar(
@@ -539,19 +677,34 @@ export function ruleInputsFromGrammar(
   form: GrammarFormId,
   ctx: GrammarContext = {},
 ): RuleInputs {
-  const seed = (plotId * 2654435761) >>> 0
+  const w = ctx.plotWidth ?? REF_FOOTPRINT[form].w
+  const d = ctx.plotDepth ?? REF_FOOTPRINT[form].d
+  const area = ctx.plotArea ?? w * d
+  const districtNoise = ctx.districtNoise ?? ctx.districtField ?? 0.5
+  const districtId =
+    ctx.districtId ??
+    Math.min(5, Math.max(0, Math.floor(clamp01(districtNoise) * 6)))
   return {
     plotId,
     form,
-    seed,
     centrality: ctx.centrality ?? 0.45,
     corner: !!ctx.corner,
-    heightField: ctx.heightField ?? 0.45,
+    heightField: ctx.heightField ?? ctx.centrality ?? 0.45,
     preferIndustrialProps: !!ctx.preferIndustrialProps,
+    plotWidth: w,
+    plotDepth: d,
+    plotArea: area,
+    roadAccess: ctx.roadAccess ?? 0.5,
+    roadClass: ctx.roadClass ?? 1,
+    districtId,
+    districtNoise,
+    flatness: ctx.flatness ?? 0.7,
+    landUse: ctx.landUse ?? 'unknown',
+    stage: ctx.stage ?? 0,
+    wear: ctx.wear ?? 0,
   }
 }
 
-/** Evaluate all applicable rules → recipe + trace. */
 export function evaluateTypologyRules(inputs: RuleInputs): RuleEvalResult {
   const trace: RuleTraceStep[] = []
   const draft: Partial<BuildingRecipe> = {
@@ -562,20 +715,7 @@ export function evaluateTypologyRules(inputs: RuleInputs): RuleEvalResult {
     if (!rule.applies(inputs.form)) continue
     rule.apply(inputs, draft, trace)
   }
-  // Civic stories after kind
-  if (inputs.form === 'civic') {
-    const k = draft.civicKindIndex ?? 0
-    draft.storiesBand = 2 + (k % 2)
-    push(
-      trace,
-      'STORIES_BAND',
-      `civic kind ${k}`,
-      `stories ${draft.storiesBand}`,
-      `2 + (kind % 2)`,
-    )
-  }
   const recipe = draft as BuildingRecipe
-  // Ensure required fields
   recipe.form = inputs.form
   recipe.massing = recipe.massing ?? 'block'
   recipe.storiesBand = recipe.storiesBand ?? 2
@@ -597,23 +737,17 @@ export function evaluateTypologyRules(inputs: RuleInputs): RuleEvalResult {
   return { recipe, trace }
 }
 
-/** Human-readable multi-line rule trace. */
 export function formatRuleTrace(trace: RuleTraceStep[]): string {
   return trace.map((t) => `${t.output}: ${t.reason} → ${t.rule}`).join('\n')
 }
 
-/** Compact one-liner for lab / tooltip. */
 export function formatRuleTraceCompact(trace: RuleTraceStep[]): string {
   return trace
-    .filter((t) => t.rule !== 'INSTANCE_SCALE' && t.rule !== 'TONE_FROM_SEED')
+    .filter((t) => t.rule !== 'INSTANCE_SCALE_FROM_PLOT' && t.rule !== 'TONE_FROM_DISTRICT')
     .map((t) => `${t.output} (${t.reason})`)
     .join('; ')
 }
 
-/**
- * Determinism test: same inputs → identical recipes twice.
- * Returns mismatches (empty = pass).
- */
 export function runDeterminismTest(opts?: {
   forms?: GrammarFormId[]
   plotIds?: number[]
@@ -642,13 +776,17 @@ export function runDeterminismTest(opts?: {
         heightField: 0.35 + (plotId % 5) * 0.1,
         preferIndustrialProps: true,
         centrality: 0.2 + (plotId % 8) * 0.1,
+        plotWidth: 8 + (plotId % 20),
+        plotDepth: 12 + (plotId % 30),
+        plotArea: (8 + (plotId % 20)) * (12 + (plotId % 30)),
+        districtId: plotId % 6,
+        districtNoise: (plotId % 10) / 10,
+        flatness: 0.4 + (plotId % 5) * 0.1,
       }
       const a = evaluateTypologyRules(ruleInputsFromGrammar(plotId, form, ctx)).recipe
       const b = evaluateTypologyRules(ruleInputsFromGrammar(plotId, form, ctx)).recipe
       compared += 1
-      const ka = JSON.stringify(a)
-      const kb = JSON.stringify(b)
-      if (ka !== kb) mismatches.push(`${form}@${plotId}`)
+      if (JSON.stringify(a) !== JSON.stringify(b)) mismatches.push(`${form}@${plotId}`)
     }
   }
   return { ok: mismatches.length === 0, compared, mismatches }

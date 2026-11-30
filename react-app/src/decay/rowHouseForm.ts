@@ -81,10 +81,20 @@ export function rowVariantFromSeed(
   const n = Math.max(1, unitCount)
   const i = Math.max(0, Math.min(n - 1, unitIndex))
   // Grammar seed: plot + unit index (along-block variety without new attrs).
+  // Site fields for rules (unit frontage from count; depth ≈ typical row).
+  const unitW = Math.max(2.2, Math.min(3.4, 12 / Math.max(1, n)))
+  const along = n <= 1 ? 0.5 : i / (n - 1)
   const recipe = sampleRecipe(_plotId * 31 + i * 7 + n, 'row', {
-    corner: isCornerPlot,
+    corner: isCornerPlot || i === 0 || i === n - 1,
+    plotWidth: unitW,
+    plotDepth: 10,
+    plotArea: unitW * 10,
+    centrality: isCornerPlot ? 0.55 : 0.35 + along * 0.25,
+    districtNoise: along,
+    districtId: Math.min(5, Math.floor(along * 6)),
+    flatness: 0.65,
+    heightField: Math.min(1, Math.max(0, _baseStories / 4)),
   })
-  void _baseStories
 
   const tones =
     t.colors.wallTones.length >= 3 ? t.colors.wallTones : ROW_BRICK_TONES

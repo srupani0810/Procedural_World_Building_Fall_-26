@@ -71,11 +71,25 @@ function asGrammarForm(form: BuildingFormId): GrammarFormId {
   return form as GrammarFormId
 }
 
+/** Lab variants = 12 distinct site conditions (not seed rolls). */
 function labCtx(variantIndex: number) {
+  const i = Math.max(0, Math.min(11, variantIndex))
+  const centrality = 0.15 + (i / 11) * 0.8
+  const w = 6 + (i % 4) * 4
+  const d = 10 + Math.floor(i / 3) * 8
   return {
-    corner: variantIndex % 2 === 0,
-    heightField: 0.35 + (variantIndex % 6) * 0.1,
+    corner: i % 3 === 0,
+    heightField: centrality,
+    centrality,
     preferIndustrialProps: true,
+    plotWidth: w,
+    plotDepth: d,
+    plotArea: w * d,
+    districtNoise: i / 11,
+    districtId: Math.min(5, Math.floor((i / 11) * 6)),
+    flatness: 0.4 + (i % 5) * 0.1,
+    roadAccess: centrality,
+    roadClass: i >= 8 ? 3 : i >= 4 ? 2 : 1,
   }
 }
 

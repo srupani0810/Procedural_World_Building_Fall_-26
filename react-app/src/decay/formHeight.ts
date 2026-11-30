@@ -10,6 +10,8 @@ import {
   type BuildingFormId,
   typeStoryRange,
 } from './buildingTypeTable.ts'
+import { storiesFromSiteRules } from './typologyRules.ts'
+import type { GrammarFormId } from './typologyGrammar.ts'
 
 export type FormHeightRange = { min: number; max: number }
 
@@ -224,48 +226,41 @@ export function storiesFromFormFields(
     recordAudit?: boolean
   },
 ): number {
+  // Stage 1: stories from centrality + plot area (typologyRules), then shaft cap.
+  const area = Math.max(1, opts.width * opts.depth)
+  const site = storiesFromSiteRules(formId as GrammarFormId, {
+    centrality: opts.centrality,
+    plotArea: area,
+    plotWidth: opts.width,
+    plotDepth: opts.depth,
+    heightField: opts.heightField,
+  })
+  const uncapped = site.stories
   const range = typeStoryRange(formId)
-  const noise = heightNoise01(opts.plotId, 41)
-  const hr = opts.heightRange ?? 0.55
-  const isPeak =
-    formId === 'downtownBlock' || formId === 'officeTower'
-  const field = isPeak
-    ? fieldWithDowntownPeak(
-        opts.heightField,
-        opts.centrality,
-        hr,
-        noise,
-      )
-    : fieldWithCentrality(
-        opts.heightField,
-        opts.centrality,
-        hr,
-        noise,
-      )
-  const uncapped = storiesFromField(range, field)
+  const isPeak = formId === 'downtownBlock' || formId === 'officeTower'
   const storyH = Math.max(1.5, opts.storyHeight)
   const narrow = shaftNarrowSide(formId, opts.width, opts.depth)
   const ratio = opts.aspectRatio ?? aspectCapRatio(formId)
   const maxByCapRaw = Math.floor((ratio * narrow) / storyH + 1e-6)
   let stories: number
   if (isPeak) {
-    // Downtown / tower: never force storyMin above the shaft (no needles).
     const capCeil = Math.max(1, maxByCapRaw)
     stories = Math.min(uncapped, capCeil, range.max)
     if (capCeil >= range.min) stories = Math.max(range.min, stories)
     stories = Math.max(1, stories)
   } else {
-    // Other forms keep 2.2 but hold the form's storyMin (narrow row units etc.).
     const maxByCap = Math.max(range.min, maxByCapRaw)
     stories = Math.min(uncapped, maxByCap)
     stories = Math.max(range.min, Math.min(range.max, stories))
   }
+  // Stage 1: outside downtown core, never above MAX via site rule already;
+  // shaft cap may still lower.
   const tooSmallForMin = maxByCapRaw < range.min
   if (opts.recordAudit !== false) {
     heightCapAuditBuf.push({
       formId,
       plotId: opts.plotId,
-      field01: field,
+      field01: clamp01(opts.centrality),
       uncapped,
       maxByCap: maxByCapRaw,
       capped: stories,

@@ -72,12 +72,20 @@ export function tenementVariantFromSeed(
   depthCue: number,
 ): TenementVariant {
   const t = getBuildingType('tenement')
+  const centrality = Math.min(1, Math.max(0, 1 - rim))
   const recipe = sampleRecipe(plotId, 'tenement', {
     corner,
     heightField: Math.min(
       1,
       Math.max(0, rim * 0.25 + depthCue * 0.35 + (baseStories >= 5 ? 0.55 : 0.35)),
     ),
+    centrality,
+    plotWidth: 12,
+    plotDepth: 18,
+    plotArea: 12 * 18 * (0.85 + depthCue * 0.3),
+    districtNoise: Math.min(1, Math.max(0, depthCue)),
+    districtId: Math.min(5, Math.floor(Math.min(1, Math.max(0, depthCue)) * 6)),
+    flatness: 0.65,
   })
   const stories = (recipe.storiesBand >= 5 ? 6 : 4) as 4 | 6
   const bodyToneIndex = recipe.toneIndex

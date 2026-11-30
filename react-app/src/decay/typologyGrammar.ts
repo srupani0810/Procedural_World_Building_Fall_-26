@@ -98,6 +98,19 @@ export type GrammarContext = {
   heightField?: number
   /** Prefer stacks/tanks for industry mix targets. */
   preferIndustrialProps?: boolean
+  plotWidth?: number
+  plotDepth?: number
+  plotArea?: number
+  roadAccess?: number
+  roadClass?: number
+  districtId?: number
+  /** 0–1 district field / noise sample. */
+  districtField?: number
+  districtNoise?: number
+  flatness?: number
+  landUse?: string
+  stage?: number
+  wear?: number
 }
 
 /** Per-form archetype budget (sum ≤ 120). */

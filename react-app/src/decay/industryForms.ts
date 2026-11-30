@@ -362,7 +362,19 @@ export function industryVariantFromSeed(
         : kind === 'rail'
           ? 'railYard'
           : 'factory'
-  const recipe = sampleRecipe(plotId, form, { preferIndustrialProps: true })
+  const recipe = sampleRecipe(plotId, form, {
+    preferIndustrialProps: true,
+    plotWidth: form === 'heavyPlant' ? 40 : form === 'warehouse' ? 28 : 30,
+    plotDepth: form === 'railYard' ? 40 : form === 'warehouse' ? 50 : 36,
+    plotArea:
+      (form === 'heavyPlant' ? 40 : form === 'warehouse' ? 28 : 30) *
+      (form === 'railYard' ? 40 : form === 'warehouse' ? 50 : 36),
+    centrality: 0.35,
+    districtNoise: 0.4,
+    districtId: 2,
+    flatness: 0.8,
+    heightField: Math.min(1, Math.max(0, stories / 4)),
+  })
   const bodyToneIndex = recipe.toneIndex
   void stories
 

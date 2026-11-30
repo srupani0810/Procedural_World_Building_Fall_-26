@@ -1,63 +1,55 @@
-# STAGE 0 READY
+# STAGE 1 READY
 
-**Branch:** `typology-v3` (from `typology-proc` @ `71ac817`)  
-**Started from tip:** `typology-proc`  
-**Hard rules:** attrs ≤ 12 · 3 discrete tones · no post-process · draws < 250 · FPS ≥ 60 · archetypes ≤ 120
+**Branch:** `typology-v3`  
+**Stage 1 commit:** (pending)  
+**Hard rules:** attrs 12 · draws < 250 · FPS ≥ 60 · archetypes ≤ 120
 
-## Stage 0 — check results
+## Stage 1 — checklist
 
-| Check | Result |
-| --- | --- |
-| `npm run build` | **pass** |
-| Lab 4×3 grid (≥1.5× spacing), framed | **pass** |
-| Labels toggle default off | **pass** |
-| Debug collapsed in lab | **pass** |
-| City-distance view | **pass** |
-| Rule trace for selected building | **pass** |
-| `typologyRules.ts` table + named rules (look unchanged) | **pass** |
-| Determinism (same inputs → identical recipes) | **pass** — 72 / 72 compared, 0 mismatches |
-| Archetype budget | **114 ≤ 120** |
-| Lab FPS (observed) | **120** |
+| # | Check | Result |
+| ---: | --- | --- |
+| 1 | Build (`npm run build`, loads, no black screen) | **pass** |
+| 2 | Budgets (draws / FPS / attrs / archetypes) | **pass** — Ill t=0 draws **105** FPS **~123**; t=48 draws **108** FPS **~120**; attrs **12**; archetypes **114** |
+| 3 | Visible at city distance | **pass** — `s1-city.png` / `s1-close.png` (core taller / edge lower; district tone bands) |
+| 4 | Variety (lab 4×3 + rule traces) | **pass** — site-varied lab inputs; traces name site rules |
+| 5 | No regressions (decay, claim, other types) | **pass** — Claim by rule → 48 claimed; wear/stages OK |
+| 6 | Welcome flows | **pass** — Skip to Phase 2 verified |
+| 7 | Rules + determinism (no seed-only inputs) | **pass** — 72/72 identical |
 
 ### Screenshots
 
-- `react-app/public/typology-v3/lab-housing-grid.png`
-- `react-app/public/typology-v3/lab-housing-cityzoom.png`
-- `react-app/public/typology-v3/lab-commerce-grid.png`
-- `react-app/public/typology-v3/lab-commerce-cityzoom.png`
-- `react-app/public/typology-v3/lab-industry-grid.png`
-- `react-app/public/typology-v3/lab-industry-cityzoom.png`
-- `react-app/public/typology-v3/lab-civic-grid.png`
-- `react-app/public/typology-v3/lab-civic-cityzoom.png`
+- `react-app/public/typology-v3/s1-city.png`
+- `react-app/public/typology-v3/s1-close.png`
+- `react-app/public/typology-v3/s1-done.png`
 
-### Rules added (Stage 0 — wrap existing choices, same look)
+### Seed-only rules audited (Stage 0 → Stage 1)
 
-| Rule | Inputs | Output |
-| --- | --- | --- |
-| `TONE_FROM_SEED` | seed | toneIndex |
-| `MASSING` | form, corner, seed | massing |
-| `PROPS` | form, seed, preferIndustrialProps | props (+ civic kind) |
-| `ROOF_TYPE` | form, seed | roof |
-| `FACADE_RHYTHM` | form, seed, props | facade |
-| `TRIM_SET` | form | trim |
-| `STORIES_BAND` | form, heightField, massing | storiesBand |
-| `INSTANCE_SCALE` | seed | scaleW/D/Y, yawJitter |
+| Was | Now |
+| --- | --- |
+| `TONE_FROM_SEED` | `TONE_FROM_DISTRICT` |
+| `STORIES_BAND` | `STORIES_FROM_SITE` (centrality + plot area; tower/industry caps) |
+| `MASSING` warehouse seed pick | depth/width aspect → wing/block |
+| `ROOF_TYPE` seed picks | `ROOF_FROM_SITE` |
+| `FACADE_RHYTHM` bay seed | `FACADE_FROM_BAYS` (frontage ÷ `BAY_WIDTH_M`) |
+| `PROPS` seed / bias flips | `PROPS_FROM_SITE` |
+| `INSTANCE_SCALE` from seed | `INSTANCE_SCALE_FROM_PLOT` (+ centroid yaw only) |
+| `CIVIC_KIND` (`seed % 6`) | provisional `CIVIC_KIND_FROM_SITE` (Stage 5 refines look) |
 
-Constants: `BAY_WIDTH_M`, story bands, industry stack/tank bias thresholds.
+### Median stories
 
-### Example rule traces (lab, seed 42)
+**Before (Stage 0 / table midpoints):** row 3 · walkup 5 · tenement 5 · factory 2 · warehouse ~1.5 · heavy 3 · cornerShop 2 · mainBlock 3 · downtown 4 · office 6 · civic ~2.5  
 
-1. **Row #0:** roof gableFront (row seed pick); props porch+chimney; bays 4 · door right from porch; trim corniceBand.
-2. **Corner shop #0:** props awning+signboard; roof flatCornice; bays 3 grid; trim corniceBand.
-3. **Factory #0:** props stack+dockDoor (industry bias); roof flatCornice; bays 4 grid; trim plinthBand.
+**After (rules × city field samples @ seed 42 form counts):** row **2** · walkup **4** · tenement **4** · factory **1** · warehouse **1** · heavyPlant **2** · cornerShop **3** · mainBlock **4** · downtownBlock **5** · officeTower **6** · civic **2** · railYard **1**
 
-### Determinism test
+### Example traces
 
-```
-runDeterminismTest(): ok=true, compared=72, mismatches=[]
-```
+1. **Row:** district tone; stories from c+area; gable if narrow; stoop/porch from corner; bays from frontage.
+2. **Factory:** sawtooth if depth≥28; stack if area≥420; 1–3 stories from footprint.
+3. **Office outer:** band 6 (≤8 outside core); roof from districtNoise; tone from district.
 
-Same plotId + form + context twice → byte-identical recipes. (Plot-spacing change test deferred to Stage 1+ when city mix rules land.)
+### Determinism
+
+`runDeterminismTest(): ok=true, compared=72, mismatches=[]`
 
 ---
 
@@ -65,11 +57,12 @@ Same plotId + form + context twice → byte-identical recipes. (Plot-spacing cha
 
 | Stage | Status | Commit | Notes |
 | --- | --- | --- | --- |
-| 0 Lab + typologyRules | done | `f5950d0` | look unchanged; lab judgeable |
-| 1 City mix from rules | pending | | wait for continue |
-| 2 Housing | pending | | |
-| 3 Commerce | pending | | |
-| 4 Industry | pending | | |
-| 5 Civic | pending | | |
-| 6 Land-use detail | pending | | |
-| 7 Integration | pending | | |
+| 0 Lab + typologyRules | done | `f5950d0` | look unchanged |
+| 1 City mix from rules | done | (this commit) | no new archetypes |
+| 2–7 | pending | | wait for continue |
+
+---
+
+## Stage 0 (archive)
+
+Lab shots: `lab-*-{grid,cityzoom}.png`. Determinism 72/72. Budget 114. See commits `f5950d0` / `5094665`.

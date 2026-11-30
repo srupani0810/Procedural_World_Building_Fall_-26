@@ -58,9 +58,17 @@ export function walkupVariantFromSeed(
   baseStories: number,
 ): WalkupVariant {
   const t = getBuildingType('walkup')
+  const centrality = Math.min(1, Math.max(0, 1 - rim))
   const recipe = sampleRecipe(plotId, 'walkup', {
     corner,
     heightField: Math.min(1, Math.max(0, rim * 0.35 + (baseStories >= 5 ? 0.6 : 0.4))),
+    centrality,
+    plotWidth: 9,
+    plotDepth: 16,
+    plotArea: 9 * 16,
+    districtNoise: Math.min(1, Math.max(0, rim)),
+    districtId: Math.min(5, Math.floor(Math.min(1, Math.max(0, rim)) * 6)),
+    flatness: 0.7,
   })
   const stories = (recipe.storiesBand >= 5 ? 6 : 4) as 4 | 6
   const bodyToneIndex = recipe.toneIndex

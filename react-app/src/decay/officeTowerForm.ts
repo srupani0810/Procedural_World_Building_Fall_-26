@@ -25,8 +25,19 @@ export function officeTowerVariantFromSeed(
   baseStories: number,
 ): OfficeTowerVariant {
   const t = getBuildingType('officeTower')
+  const hf = Math.min(
+    1,
+    Math.max(0, (baseStories - t.size.storyMin) / Math.max(1, t.size.storyMax - t.size.storyMin)),
+  )
   const recipe = sampleRecipe(plotId, 'officeTower', {
-    heightField: Math.min(1, Math.max(0, (baseStories - t.size.storyMin) / Math.max(1, t.size.storyMax - t.size.storyMin))),
+    heightField: hf,
+    centrality: Math.min(1, 0.55 + hf * 0.4),
+    plotWidth: 22,
+    plotDepth: 22,
+    plotArea: 22 * 22,
+    districtNoise: hf,
+    districtId: Math.min(5, Math.floor(hf * 6)),
+    flatness: 0.85,
   })
   const stories = quantizeStoryBands(
     recipe.storiesBand || baseStories,

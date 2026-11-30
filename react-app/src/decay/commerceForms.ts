@@ -10,11 +10,8 @@ import { getBuildingType } from './buildingTypeTable.ts'
 import { COMMERCE_BEFORE } from './commercePalette.ts'
 import { storiesFromField, storiesFromFormFields } from './formHeight.ts'
 import type { BuildingFormId } from './buildingTypeTable.ts'
-import {
-  FORM_PALETTE_REV,
-  pickFormToneIndex,
-  quantizeStoryBands,
-} from './formPalette.ts'
+import { FORM_PALETTE_REV, quantizeStoryBands } from './formPalette.ts'
+import { toneIndexFromDistrict } from './typologyRules.ts'
 import { sampleRecipe } from './typologyGrammar.ts'
 import {
   COM_FLUSH,
@@ -71,9 +68,19 @@ export function commerceVariantFromSeed(
 ): CommerceVariant {
   const typeId = corner ? 'cornerShop' : 'mainBlock'
   const t = getBuildingType(typeId)
+  const c = Math.min(1, Math.max(0, 1 - rim))
   const recipe = sampleRecipe(plotId, typeId, {
     corner,
     heightField: Math.min(1, Math.max(0, heightField * 0.7 + rim * 0.3)),
+    centrality: c,
+    plotWidth: corner ? 10 : 14,
+    plotDepth: corner ? 10 : 16,
+    plotArea: corner ? 100 : 224,
+    districtNoise: Math.min(1, Math.max(0, rim)),
+    districtId: Math.min(5, Math.floor(Math.min(1, Math.max(0, rim)) * 6)),
+    flatness: 0.75,
+    roadAccess: c,
+    roadClass: corner ? 2 : 3,
   })
   const brickToneIndex = recipe.toneIndex
   const wallHex = t.colors.wallTones[brickToneIndex] ?? t.colors.wall
@@ -142,9 +149,11 @@ export function commerceVariantFromInstance(
   heightField = 0.5,
 ): CommerceVariant {
   if (kind === 'officeTower') {
-    const seed = plotId * 29 + Math.floor(rim * 80)
     const t = getBuildingType('officeTower')
-    const brickToneIndex = pickFormToneIndex(seed + 3)
+    const brickToneIndex = toneIndexFromDistrict(
+      Math.min(5, Math.floor(Math.min(1, Math.max(0, rim)) * 6)),
+      Math.min(1, Math.max(0, rim)),
+    )
     const floors = quantizeStoryBands(
       Math.max(t.size.storyMin, Math.round(stories)),
       t.size.storyMin,
@@ -161,7 +170,6 @@ export function commerceVariantFromInstance(
     }
   }
   if (kind === 'downtownBlock') {
-    const seed = plotId * 29 + Math.floor(rim * 80)
     const t = getBuildingType('downtownBlock')
     const floors = quantizeStoryBands(
       Math.round(stories),
@@ -169,7 +177,10 @@ export function commerceVariantFromInstance(
       t.size.storyMax,
       3,
     )
-    const brickToneIndex = pickFormToneIndex(seed + 3)
+    const brickToneIndex = toneIndexFromDistrict(
+      Math.min(5, Math.floor(Math.min(1, Math.max(0, rim)) * 6)),
+      Math.min(1, Math.max(0, rim)),
+    )
     return {
       kind: 'downtownBlock',
       heightH: floors <= 1 ? 1 : 1.3 + (floors - 1),
