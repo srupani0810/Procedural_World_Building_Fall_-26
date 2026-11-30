@@ -118,6 +118,18 @@ export function industryFocusOrFallback(): { x: number; z: number } {
   return { x: -48, z: 42 }
 }
 
+/** Town hall / largest civic for Stage 5 mid/close captures. */
+export function civicFocusOrFallback(): { x: number; z: number } {
+  const w = window as unknown as {
+    __decayCivicFocus?: { x: number; z: number; n?: number }
+  }
+  const f = w.__decayCivicFocus
+  if (f && Number.isFinite(f.x) && Number.isFinite(f.z) && (f.n ?? 1) > 0) {
+    return { x: f.x, z: f.z }
+  }
+  return { x: 12, z: 8 }
+}
+
 export function isometricPosition(dist: number): [number, number, number] {
   return [
     Math.cos(ELEV) * Math.sin(YAW) * dist,

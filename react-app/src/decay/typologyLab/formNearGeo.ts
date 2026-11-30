@@ -72,8 +72,97 @@ function asGrammarForm(form: BuildingFormId): GrammarFormId {
 }
 
 /** Lab variants = 12 distinct site conditions (not seed rolls). */
-function labCtx(variantIndex: number) {
+function labCtx(variantIndex: number, form?: BuildingFormId) {
   const i = Math.max(0, Math.min(11, variantIndex))
+  // Civic: pair each of 6 kinds with a site that triggers CIVIC_KIND_FROM_SITE.
+  // Indices 0–5 and 6–11 cycle the same six kinds (budget 6).
+  if (form === 'civic') {
+    const kind = i % 6
+    const sites = [
+      // townHall
+      {
+        corner: false,
+        centrality: 0.85,
+        plotWidth: 28,
+        plotDepth: 30,
+        plotArea: 840,
+        districtId: 3,
+        roadAccess: 0.7,
+        nearMain: true,
+      },
+      // library
+      {
+        corner: false,
+        centrality: 0.48,
+        plotWidth: 22,
+        plotDepth: 16,
+        plotArea: 352,
+        districtId: 4,
+        roadAccess: 0.45,
+        nearMain: false,
+      },
+      // school
+      {
+        corner: false,
+        centrality: 0.28,
+        plotWidth: 32,
+        plotDepth: 28,
+        plotArea: 896,
+        districtId: 0,
+        roadAccess: 0.3,
+        nearMain: false,
+      },
+      // fireStation
+      {
+        corner: true,
+        centrality: 0.4,
+        plotWidth: 20,
+        plotDepth: 22,
+        plotArea: 440,
+        districtId: 2,
+        roadAccess: 0.75,
+        nearMain: true,
+      },
+      // courthouse
+      {
+        corner: false,
+        centrality: 0.65,
+        plotWidth: 30,
+        plotDepth: 28,
+        plotArea: 840,
+        districtId: 3,
+        roadAccess: 0.55,
+        nearMain: true,
+      },
+      // marketHall
+      {
+        corner: false,
+        centrality: 0.5,
+        plotWidth: 36,
+        plotDepth: 18,
+        plotArea: 648,
+        districtId: 5,
+        roadAccess: 0.7,
+        nearMain: true,
+      },
+    ] as const
+    const s = sites[kind]!
+    return {
+      corner: s.corner,
+      heightField: s.centrality,
+      centrality: s.centrality,
+      preferIndustrialProps: false,
+      plotWidth: s.plotWidth,
+      plotDepth: s.plotDepth,
+      plotArea: s.plotArea,
+      districtNoise: s.districtId / 5,
+      districtId: s.districtId,
+      flatness: 0.65,
+      roadAccess: s.roadAccess,
+      roadClass: s.nearMain ? 3 : 1,
+      nearMain: s.nearMain,
+    }
+  }
   const centrality = 0.15 + (i / 11) * 0.8
   const w = 6 + (i % 4) * 4
   const d = 10 + Math.floor(i / 3) * 8
@@ -100,7 +189,11 @@ export function recipeLabelForFormVariant(
   variantIndex: number,
 ): string {
   const plotId = plotIdFor(form, seed, variantIndex)
-  const { recipe } = sampleRecipeWithTrace(plotId, asGrammarForm(form), labCtx(variantIndex))
+  const { recipe } = sampleRecipeWithTrace(
+    plotId,
+    asGrammarForm(form),
+    labCtx(variantIndex, form),
+  )
   return formatRecipeLabel(recipe)
 }
 
@@ -114,7 +207,7 @@ export function recipeAndTraceForFormVariant(
   const { recipe, trace } = sampleRecipeWithTrace(
     plotId,
     asGrammarForm(form),
-    labCtx(variantIndex),
+    labCtx(variantIndex, form),
   )
   return {
     recipe: formatRecipeLabel(recipe),

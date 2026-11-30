@@ -36,6 +36,29 @@ export const TOWER_MIN_AREA = 180
 export const MAX_STORIES_OUTSIDE_CORE = 8
 /** District-field → tone bands (lookup table). */
 export const DISTRICT_TONE_CUTS = [1 / 3, 2 / 3] as const
+
+/* ── Civic kind thresholds (Stage 5 — no seed / % N) ───────────────────── */
+/** Town hall: district-core centrality floor. */
+export const CIVIC_TOWN_HALL_CENTRALITY = 0.72
+/** Town hall: large footprint (m²). */
+export const CIVIC_TOWN_HALL_AREA = 450
+/** Courthouse: near-core centrality. */
+export const CIVIC_COURT_CENTRALITY = 0.58
+/** Courthouse: large footprint (m²). */
+export const CIVIC_COURT_AREA = 380
+/** Market hall: road-access floor (main / beside main). */
+export const CIVIC_MARKET_ROAD = 0.55
+/** Market hall: wide frontage (m). */
+export const CIVIC_MARKET_WIDTH = 18
+/** Library: mid-size area band (m²). */
+export const CIVIC_LIBRARY_AREA_MIN = 180
+export const CIVIC_LIBRARY_AREA_MAX = 480
+/** School: large footprint away from core (m²). */
+export const CIVIC_SCHOOL_AREA = 360
+/** School: max centrality (housing edge). */
+export const CIVIC_SCHOOL_CENTRALITY_MAX = 0.42
+/** Fire station: road-access floor (truck frontage). */
+export const CIVIC_FIRE_ROAD = 0.6
 /** Reference footprints for instance scale (continuous, not keyed). */
 export const REF_FOOTPRINT: Record<GrammarFormId, { w: number; d: number }> = {
   row: { w: 6, d: 14 },
@@ -53,12 +76,11 @@ export const REF_FOOTPRINT: Record<GrammarFormId, { w: number; d: number }> = {
 }
 
 /**
- * Stage-0 seed-only rules (audit). Stage 1 replaces all except CIVIC_KIND
- * which gets a provisional site rule now and a visual refine in Stage 5.
+ * Stage 5: CIVIC_KIND_FROM_SITE reads district / area / centrality / road /
+ * corner (named thresholds). No seed / % N as rule inputs.
  *
- * Was seed-driven: TONE_FROM_SEED, MASSING (warehouse pick2), ROOF_TYPE (picks),
- * FACADE_RHYTHM (bay pick3), PROPS (entry/front/stack picks), INSTANCE_SCALE,
- * CIVIC_KIND (seed % 6).
+ * Was seed-driven: TONE_FROM_SEED, MASSING, ROOF_TYPE, FACADE_RHYTHM, PROPS,
+ * INSTANCE_SCALE, CIVIC_KIND (seed % 6) — all replaced by site rules.
  */
 
 /* ── Constraints ───────────────────────────────────────────────────────── */
@@ -129,6 +151,8 @@ export type RuleInputs = {
   plotArea: number
   roadAccess: number
   roadClass: number
+  /** On / beside a main street (from road graph proximity). */
+  nearMain: boolean
   /** Discrete district id 0–5 (from district field bands or graph). */
   districtId: number
   districtNoise: number
@@ -136,6 +160,98 @@ export type RuleInputs = {
   landUse: string
   stage: number
   wear: number
+}
+
+/**
+ * Civic kind index 0–5 from site fields only (no seed / % N).
+ * Order matches CIVIC_KINDS: townHall, library, school, fireStation, courthouse, marketHall.
+ */
+export function civicKindIndexFromSite(ctx: {
+  centrality: number
+  area: number
+  width: number
+  roadAccess: number
+  corner: boolean
+  nearMain: boolean
+  districtId: number
+}): { kind: number; reason: string } {
+  const c = ctx.centrality
+  const area = ctx.area
+  const w = ctx.width
+  const road = ctx.roadAccess
+  // District bands: 0–1 housing-ish, 2–3 mixed, 4–5 commerce-ish (from districtNoise).
+  const housingDistrict = ctx.districtId <= 1
+  const commerceOrMixed = ctx.districtId >= 2
+
+  // Fire station: corner + high road access (truck needs frontage).
+  if (ctx.corner && road >= CIVIC_FIRE_ROAD) {
+    return {
+      kind: 3,
+      reason: `corner + roadAccess≥${CIVIC_FIRE_ROAD} → fireStation`,
+    }
+  }
+  // Town hall: core + large.
+  if (c >= CIVIC_TOWN_HALL_CENTRALITY && area >= CIVIC_TOWN_HALL_AREA) {
+    return {
+      kind: 0,
+      reason: `c≥${CIVIC_TOWN_HALL_CENTRALITY} + area≥${CIVIC_TOWN_HALL_AREA} → townHall`,
+    }
+  }
+  // Courthouse: near-core + large.
+  if (c >= CIVIC_COURT_CENTRALITY && area >= CIVIC_COURT_AREA) {
+    return {
+      kind: 4,
+      reason: `c≥${CIVIC_COURT_CENTRALITY} + area≥${CIVIC_COURT_AREA} → courthouse`,
+    }
+  }
+  // Market hall: wide + high road access on/beside main.
+  if (
+    road >= CIVIC_MARKET_ROAD &&
+    w >= CIVIC_MARKET_WIDTH &&
+    (ctx.nearMain || road >= CIVIC_MARKET_ROAD + 0.1)
+  ) {
+    return {
+      kind: 5,
+      reason: `road≥${CIVIC_MARKET_ROAD} + width≥${CIVIC_MARKET_WIDTH} → marketHall`,
+    }
+  }
+  // School: large, low centrality, housing district, away from main.
+  if (
+    area >= CIVIC_SCHOOL_AREA &&
+    c <= CIVIC_SCHOOL_CENTRALITY_MAX &&
+    housingDistrict &&
+    !ctx.nearMain
+  ) {
+    return {
+      kind: 2,
+      reason: `area≥${CIVIC_SCHOOL_AREA} + c≤${CIVIC_SCHOOL_CENTRALITY_MAX} + housing + off-main → school`,
+    }
+  }
+  // Library: mid-size in commerce / mixed.
+  if (
+    area >= CIVIC_LIBRARY_AREA_MIN &&
+    area <= CIVIC_LIBRARY_AREA_MAX &&
+    commerceOrMixed
+  ) {
+    return {
+      kind: 1,
+      reason: `mid area in commerce/mixed district → library`,
+    }
+  }
+  // Fallbacks by size / access (still rule-driven, no seed).
+  if (area >= CIVIC_SCHOOL_AREA && c <= CIVIC_SCHOOL_CENTRALITY_MAX) {
+    return {
+      kind: 2,
+      reason: `large + low-c fallback → school`,
+    }
+  }
+  if (road >= CIVIC_MARKET_ROAD && w >= CIVIC_MARKET_WIDTH * 0.85) {
+    return {
+      kind: 5,
+      reason: `wide + access fallback → marketHall`,
+    }
+  }
+  return { kind: 1, reason: 'default mid civic → library' }
 }
 
 export type RuleTraceStep = {
@@ -619,35 +735,36 @@ const PROPS_FROM_SITE: TypologyRule = {
           ? `area≥${TANK_YARD_M2} → water tower + ground tank`
           : 'engine shed + bumpers'
     } else if (ctx.form === 'civic') {
-      // Provisional Stage-1 civic kind from district noise + area + centrality (Stage 5 refines look).
-      const n = clamp01(ctx.districtNoise)
-      let kind = 5
-      if (ctx.centrality >= CORE_CENTRALITY && area >= 600) kind = 0
-      else if (area >= 500) kind = 4
-      else if (n < 0.2) kind = 1
-      else if (n < 0.4) kind = 2
-      else if (n < 0.6) kind = 3
-      else if (n < 0.8) kind = 5
-      else kind = 1
+      const { w } = siteDims(ctx)
+      const picked = civicKindIndexFromSite({
+        centrality: ctx.centrality,
+        area,
+        width: w,
+        roadAccess: ctx.roadAccess,
+        corner: ctx.corner,
+        nearMain: ctx.nearMain,
+        districtId: ctx.districtId,
+      })
+      const kind = picked.kind
       draft.civicKindIndex = kind
       const civicProp: PropKind[] =
         kind === 0
           ? ['portico', 'pediment', 'clockTower']
           : kind === 1
-            ? ['portico', 'pediment']
+            ? ['pediment']
             : kind === 2
-              ? ['portico']
+              ? ['cupola']
               : kind === 3
-                ? ['cupola']
+                ? ['none']
                 : kind === 4
-                  ? ['portico', 'dome']
-                  : ['portico', 'pediment']
+                  ? ['portico', 'pediment', 'dome']
+                  : ['none']
       props = filterProps('civic', civicProp)
-      reason = `CIVIC_KIND_FROM_SITE kind ${kind} (c/area/districtNoise)`
+      reason = picked.reason
       push(
         trace,
         'CIVIC_KIND_FROM_SITE',
-        `c ${ctx.centrality.toFixed(2)} area ${area.toFixed(0)} noise ${n.toFixed(2)}`,
+        `c ${ctx.centrality.toFixed(2)} area ${area.toFixed(0)} road ${ctx.roadAccess.toFixed(2)} corner ${ctx.corner ? 1 : 0} nearMain ${ctx.nearMain ? 1 : 0} district ${ctx.districtId}`,
         `kind ${kind}`,
         reason,
       )
@@ -725,6 +842,7 @@ export function ruleInputsFromGrammar(
     plotArea: area,
     roadAccess: ctx.roadAccess ?? 0.5,
     roadClass: ctx.roadClass ?? 1,
+    nearMain: !!ctx.nearMain,
     districtId,
     districtNoise,
     flatness: ctx.flatness ?? 0.7,

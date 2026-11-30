@@ -150,10 +150,10 @@ export const TYPOLOGY_SPEC: Record<
     glass: RAMP_GLASS.base,
   },
   civic: {
-    wall: '#D9C3B0',
-    trim: '#EBD8B4',
-    roof: '#B8A8C0',
-    glass: RAMP_GLASS.base,
+    wall: '#D9C4B0',
+    trim: '#EBD9B4',
+    roof: '#6F6296',
+    glass: '#E8D4C0',
   },
 }
 

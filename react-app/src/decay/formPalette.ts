@@ -32,7 +32,7 @@ export type FormPalette = {
 }
 
 /** Bump with bake when form wall hexes / archetype key policy change. */
-export const FORM_PALETTE_REV = 'n5-h4i'
+export const FORM_PALETTE_REV = 'n5-h5c'
 
 /** Illustration-refined New-stage hexes (lit / shadow). */
 export const NEW = {
@@ -44,8 +44,11 @@ export const NEW = {
   facMid: '#8A3430',
   ochreLit: '#E6AA54',
   ochreSh: '#AE7B3C',
-  stoneLit: '#D9C3B0',
-  stoneSh: '#9A8479',
+  /** Stage 5 civic stone. */
+  stoneLit: '#D9C4B0',
+  stoneSh: '#9A8478',
+  stoneMid: '#C4B09C',
+  civicLav: '#6F6296',
   greenLit: '#9EAC92',
   /** Same-hue deep green — S≥24% for gated shadow (illustration ~#5E7260). */
   greenSh: '#3E6A4E',
@@ -203,11 +206,16 @@ export const FORM_PALETTES: Record<FormId, FormPalette> = {
     id: 'civic',
     lit: NEW.stoneLit,
     shadow: NEW.stoneSh,
-    wallTones: [NEW.stoneLit, '#E8D8C8', '#C4B09C'],
-    trim: NEW.trim,
-    /** Soft cream roof — civic is the only light/“white” roof. */
-    roof: NEW.roofCivic,
-    extras: { column: NEW.trim },
+    // Lit stone / cream / deep stone — never brick red.
+    wallTones: [NEW.stoneLit, '#EBD9B4', NEW.stoneSh],
+    trim: '#EBD9B4',
+    roof: NEW.roof,
+    extras: {
+      column: '#EBD9B4',
+      lav: NEW.civicLav,
+      dome: NEW.civicLav,
+      roofSlate: NEW.roof,
+    },
   },
 }
 

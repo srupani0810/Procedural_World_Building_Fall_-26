@@ -9,28 +9,32 @@ import {
   BoxGeometry,
   BufferGeometry,
   Color,
+  CylinderGeometry,
   Float32BufferAttribute,
   Matrix4,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { FORM_PALETTES, NEW } from './formPalette.ts'
+import { FORM_PALETTES } from './formPalette.ts'
 
 const CIVIC = FORM_PALETTES.civic
 
-/** Civic Before bake hexes (vertex colors). */
+/** Civic Before bake hexes — stone / cream / lavender (never brick red). */
 export const CIVIC_BEFORE = {
   stone: CIVIC.wallTones[0],
   cream: CIVIC.wallTones[1],
   stoneDeep: CIVIC.wallTones[2],
   trim: CIVIC.trim,
   column: CIVIC.extras.column ?? CIVIC.trim,
-  /** Soft lavender roof — distinct from maroon housing slate. */
-  roof: '#B8A8C0',
+  /** Lavender roofs / domes / cupolas. */
+  roof: '#6F6296',
+  roofLav: '#6F6296',
+  roofSlate: '#4A5E68',
   roofCream: '#E8D4B8',
-  glass: NEW.glass,
-  glassLit: NEW.glassLit,
-  glassDeep: NEW.glassSh,
-  dome: '#D8C8B8',
+  /** Lit-cream glass (Stage 2b). */
+  glass: '#E8D4C0',
+  glassLit: '#E8D4C0',
+  glassDeep: '#C8B8A0',
+  dome: '#6F6296',
   clock: '#3A3A48',
 } as const
 
@@ -79,6 +83,43 @@ export function civPlinth(bodyHex: string = CIVIC_BEFORE.stoneDeep): BufferGeome
   return [
     civBox(1.12, 0.14, 1.12, bodyHex, 0, 0.07, 0),
     civBox(1.04, 0.12, 1.04, CIVIC_BEFORE.trim, 0, 0.2, 0),
+  ]
+}
+
+/** Entrance steps from the street (−Z), count scales with frontage bake. */
+export function civSteps(count = 3): BufferGeometry[] {
+  const out: BufferGeometry[] = []
+  const n = Math.max(2, Math.min(5, count))
+  for (let i = 0; i < n; i++) {
+    const t = (i + 1) / (n + 1)
+    const w = 0.42 + t * 0.2
+    out.push(
+      civBox(w, 0.06, 0.1, CIVIC_BEFORE.stoneDeep, 0, 0.04 + i * 0.055, -0.58 - i * 0.06),
+    )
+  }
+  return out
+}
+
+/** Flagpole on roof or plinth (town hall / courthouse / school). */
+export function civFlagpole(
+  stories: number,
+  x = 0.4,
+  z = -0.15,
+): BufferGeometry[] {
+  const y0 = stories
+  return [
+    civBox(0.035, 0.85, 0.035, CIVIC_BEFORE.trim, x, y0 + 0.45, z),
+    civBox(0.12, 0.08, 0.02, CIVIC_BEFORE.roofLav, x + 0.08, y0 + 0.78, z),
+  ]
+}
+
+/** Market ridge lantern (small raised bay on the ridge). */
+export function civRidgeLantern(stories: number): BufferGeometry[] {
+  const y0 = stories
+  return [
+    civBox(0.22, 0.28, 0.18, CIVIC_BEFORE.cream, 0, y0 + 0.55, 0.02),
+    civBox(0.28, 0.06, 0.24, CIVIC_BEFORE.roofLav, 0, y0 + 0.72, 0.02),
+    civBox(0.08, 0.14, 0.04, CIVIC_BEFORE.glass, 0, y0 + 0.55, -0.08),
   ]
 }
 
@@ -178,15 +219,20 @@ export function civHoseTower(stories: number): BufferGeometry[] {
   ]
 }
 
-/** Courthouse dome — stacked boxes. */
+/** Courthouse dome — low-segment drum + stacked cap (lavender). */
 export function civDome(stories: number): BufferGeometry[] {
   const y0 = stories
+  const drum = new CylinderGeometry(0.28, 0.3, 0.22, 8, 1, false)
+  paint(drum, CIVIC_BEFORE.cream)
+  drum.applyMatrix4(_m.makeTranslation(0, y0 + 0.2, 0))
+  const dome = new CylinderGeometry(0.08, 0.26, 0.28, 8, 1, false)
+  paint(dome, CIVIC_BEFORE.dome)
+  dome.applyMatrix4(_m.makeTranslation(0, y0 + 0.44, 0))
   return [
-    civBox(0.55, 0.12, 0.55, CIVIC_BEFORE.trim, 0, y0 + 0.08, 0),
-    civBox(0.48, 0.22, 0.48, CIVIC_BEFORE.dome, 0, y0 + 0.26, 0),
-    civBox(0.36, 0.2, 0.36, CIVIC_BEFORE.dome, 0, y0 + 0.46, 0),
-    civBox(0.22, 0.16, 0.22, CIVIC_BEFORE.roofCream, 0, y0 + 0.64, 0),
-    civBox(0.06, 0.16, 0.06, CIVIC_BEFORE.trim, 0, y0 + 0.8, 0),
+    civBox(0.55, 0.1, 0.55, CIVIC_BEFORE.trim, 0, y0 + 0.06, 0),
+    drum,
+    dome,
+    civBox(0.06, 0.14, 0.06, CIVIC_BEFORE.trim, 0, y0 + 0.68, 0),
   ]
 }
 

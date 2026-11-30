@@ -103,6 +103,8 @@ export type GrammarContext = {
   plotArea?: number
   roadAccess?: number
   roadClass?: number
+  /** On / beside a main street. */
+  nearMain?: boolean
   districtId?: number
   /** 0–1 district field / noise sample. */
   districtField?: number

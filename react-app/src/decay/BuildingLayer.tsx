@@ -193,6 +193,42 @@ function cornerShopFocusFromInstances(
   return { x: best.x, z: best.z, n: 1 }
 }
 
+/** Town hall or densest civic cluster — Stage 5 mid/close framing. */
+function civicFocusFromInstances(
+  instances: {
+    x: number
+    z: number
+    landUse?: string | null
+    civicKind?: string | null
+    part?: string | null
+  }[],
+): { x: number; z: number; n: number } {
+  const halls = instances.filter(
+    (b) =>
+      b.landUse === 'civic' &&
+      b.civicKind === 'townHall' &&
+      b.part !== 'accent',
+  )
+  if (halls.length > 0) {
+    const b = halls[0]!
+    return { x: b.x, z: b.z, n: halls.length }
+  }
+  const civic = instances.filter(
+    (b) => b.landUse === 'civic' && b.part !== 'accent',
+  )
+  if (civic.length === 0) return { x: 12, z: 8, n: 0 }
+  // Prefer courthouse, else densest cell.
+  const court = civic.find((b) => b.civicKind === 'courthouse')
+  if (court) return { x: court.x, z: court.z, n: 1 }
+  let sx = 0
+  let sz = 0
+  for (const b of civic) {
+    sx += b.x
+    sz += b.z
+  }
+  return { x: sx / civic.length, z: sz / civic.length, n: civic.length }
+}
+
 /** Densest industry cell — Stage 4 mid/close framing (prefer factories inward). */
 function industryFocusFromInstances(
   instances: {
@@ -608,6 +644,11 @@ export function BuildingLayer({
               __decayIndustryFocus?: { x: number; z: number; n: number }
             }
           ).__decayIndustryFocus = industryFocusFromInstances(built.instances)
+          ;(
+            window as unknown as {
+              __decayCivicFocus?: { x: number; z: number; n: number }
+            }
+          ).__decayCivicFocus = civicFocusFromInstances(built.instances)
         }
         if (graph) {
           ;(
@@ -765,6 +806,11 @@ export function BuildingLayer({
         __decayIndustryFocus?: { x: number; z: number; n: number }
       }
     ).__decayIndustryFocus = industryFocusFromInstances(seedInstances)
+    ;(
+      window as unknown as {
+        __decayCivicFocus?: { x: number; z: number; n: number }
+      }
+    ).__decayCivicFocus = civicFocusFromInstances(seedInstances)
   }, [seedInstances])
   const formCensus = seedBuild.formCensus
 

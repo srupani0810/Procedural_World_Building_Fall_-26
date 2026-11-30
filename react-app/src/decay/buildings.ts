@@ -20,7 +20,6 @@ import {
   type CommerceKind,
   emptyCommerceCounts,
 } from './commerceForms.ts'
-import { getBuildingType } from './buildingTypeTable.ts'
 import type { PlotCityFields } from './cityFields.ts'
 import {
   applyShaftCapToStories,
@@ -37,8 +36,10 @@ import {
   emptyIndustryCounts,
 } from './industryForms.ts'
 import {
-  civicVariantFromSeed,
+  assignCivicKinds,
+  massCivic,
   type CivicKind,
+  type CivicSite,
 } from './civicForms.ts'
 import {
   isGroundOnly,
@@ -383,6 +384,7 @@ export function instanceFromPlot(
 
 export type StageCMassOpts = {
   commerceKind?: CommerceKind
+  civicKind?: CivicKind
   heightRange?: number
   centrality?: number
 }
@@ -440,13 +442,13 @@ export function applyLandUseMassing(
   }
 
   if (lu.use === 'civic') {
-    // Seeded subtype; stories fixed per kind so civic stays at 6 archetypes.
-    const t = getBuildingType('civic')
-    const v = civicVariantFromSeed(inst.plotId)
-    base.width = Math.max(t.size.minWidth, inst.width * t.size.widthMult)
-    base.depth = Math.max(t.size.minDepth, inst.depth * t.size.depthMult)
-    base.stories = v.stories
-    base.civicKind = v.kind
+    // Rule-picked subtype (assignCivicKinds); stories fixed per kind → 6 archetypes.
+    const kind = stageC.civicKind ?? 'library'
+    const massed = massCivic(inst, kind)
+    base.width = massed.width
+    base.depth = massed.depth
+    base.stories = massed.stories
+    base.civicKind = massed.civicKind
     out.push(base)
     return out
   }
@@ -704,10 +706,40 @@ function* buildBuildingsGen(
   const commerceAssign = assignCommerceKinds(commerceSites, towerCount)
   yield 0.26
 
+  const civicSites: CivicSite[] = []
+  for (let i = 0; i < plots.length; i++) {
+    const plot = plots[i]!
+    const lu = landUseById?.get(plot.id)
+    if (!lu || lu.use !== 'civic' || !plotBuilds(plot, lu)) continue
+    const c = ringCentroid(plot.buildingLine.length >= 3 ? plot.buildingLine : plot.ring)
+    const prox = proximity.get(plot.id)
+    const fields = cityFieldsById?.get(plot.id)
+    const districtNoise = fields?.districtNoise ?? 0.5
+    const districtId = Math.min(5, Math.max(0, Math.floor(districtNoise * 6)))
+    // Approximate frontage from footprint when instance not yet sized.
+    const width = Math.sqrt(Math.max(16, plot.area)) * 1.1
+    civicSites.push({
+      plotId: plot.id,
+      x: c.x,
+      z: c.z,
+      area: plot.area,
+      width,
+      depth: Math.max(8, plot.area / Math.max(8, width)),
+      centrality: centralityById.get(plot.id) ?? 0.5,
+      roadAccess: fields?.roadAccess ?? (prox?.nearMain ? 0.7 : 0.35),
+      corner: cornerById.get(plot.id) ?? false,
+      nearMain: prox?.nearMain ?? false,
+      districtId,
+    })
+  }
+  const civicAssign = assignCivicKinds(civicSites)
+  yield 0.28
+
   const kindById = new Map<number, string>()
   for (const [id, k] of housingAssign.byId) kindById.set(id, k)
   for (const [id, k] of industryAssign.byId) kindById.set(id, k)
   for (const [id, k] of commerceAssign.byId) kindById.set(id, k)
+  for (const [id, k] of civicAssign.byId) kindById.set(id, k)
 
   const plans = assignPlacementPlans(
     plots,
@@ -744,6 +776,7 @@ function* buildBuildingsGen(
         industryAssign.byId.get(r.plot.id),
         {
           commerceKind: commerceAssign.byId.get(r.plot.id),
+          civicKind: civicAssign.byId.get(r.plot.id),
           heightRange,
           centrality: centralityById.get(r.plot.id),
         },
