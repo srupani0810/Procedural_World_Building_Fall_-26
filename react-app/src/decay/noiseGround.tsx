@@ -190,8 +190,20 @@ export function StreamedNoiseGround({
       position={[ground.ox, 0, ground.oz]}
       rotation={[-Math.PI / 2, 0, 0]}
       frustumCulled={false}
-      material={groundMat}
-    />
+      receiveShadow={illustration}
+      castShadow={false}
+    >
+      {illustration ? (
+        // MeshStandard so the soft shadow map can tint stone toward dark teal.
+        <meshStandardMaterial
+          color={ILLUSTRATION_STONE}
+          roughness={0.98}
+          metalness={0}
+        />
+      ) : (
+        <primitive object={groundMat} attach="material" />
+      )}
+    </mesh>
   )
 }
 

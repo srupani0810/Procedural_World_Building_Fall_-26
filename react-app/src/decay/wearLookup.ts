@@ -12,4 +12,6 @@ export type WearLookupProps = {
   /** Per-band adopt tint class 0–3 for ground / middle / top. */
   claimBandsOf?: (plotId: number) => ClaimBandAttrs
   wearRevision?: number
+  /** Illustration view: near/mid LOD bands cast soft shadows. */
+  castShadows?: boolean
 }

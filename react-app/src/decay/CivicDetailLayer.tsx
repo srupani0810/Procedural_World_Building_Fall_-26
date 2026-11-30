@@ -34,6 +34,7 @@ export function CivicDetailLayer({
   reclaimLitOf,
   claimBandsOf,
   wearRevision = 0,
+  castShadows = false,
 }: {
   instances: BuildingInstance[]
   halfExtent: number
@@ -76,6 +77,7 @@ export function CivicDetailLayer({
     reclaimLitOf,
     claimBandsOf,
     wearRevision,
+    castShadows,
   }
 
   return (
@@ -103,6 +105,7 @@ function CivicLodMesh({
   reclaimLitOf,
   claimBandsOf,
   wearRevision = 0,
+  castShadows = false,
 }: {
   places: Place[]
   detailLevel: DetailLevel
@@ -133,6 +136,7 @@ function CivicLodMesh({
       reclaimLitOf={reclaimLitOf}
       claimBandsOf={claimBandsOf}
       wearRevision={wearRevision}
+      castShadows={castShadows}
       wallForm="civic"
     />
   )

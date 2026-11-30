@@ -2005,7 +2005,14 @@ export function RoadNetwork({
         ) : null
       ) : null}
       {drawView.showSidewalks && walkGeo.attributes.position ? (
-        <mesh geometry={walkGeo} frustumCulled={false} renderOrder={2} raycast={() => null}>
+        <mesh
+          geometry={walkGeo}
+          frustumCulled={false}
+          renderOrder={2}
+          raycast={() => null}
+          receiveShadow={illustration}
+          castShadow={false}
+        >
           <meshStandardMaterial
             vertexColors
             side={DoubleSide}
@@ -2018,12 +2025,23 @@ export function RoadNetwork({
         </mesh>
       ) : null}
       {drawView.showRoads ? (
-        <mesh geometry={roadGeo} frustumCulled={false} renderOrder={3} raycast={() => null}>
+        <mesh
+          geometry={roadGeo}
+          frustumCulled={false}
+          renderOrder={3}
+          raycast={() => null}
+          receiveShadow={illustration}
+          castShadow={false}
+        >
           {illustration ? (
-            <meshBasicMaterial
+            // Standard so soft shadows tint teal roads toward dark teal (not black).
+            <meshStandardMaterial
               vertexColors
               side={DoubleSide}
-              toneMapped={false}
+              roughness={1}
+              metalness={0}
+              emissive="#4A6670"
+              emissiveIntensity={0.12}
               polygonOffset
               polygonOffsetFactor={-3}
               polygonOffsetUnits={-3}

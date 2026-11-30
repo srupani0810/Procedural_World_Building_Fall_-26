@@ -64,6 +64,7 @@ export function HousingDetailLayer({
   reclaimLitOf,
   claimBandsOf,
   wearRevision = 0,
+  castShadows = false,
 }: {
   instances: BuildingInstance[]
   halfExtent: number
@@ -178,6 +179,7 @@ export function HousingDetailLayer({
     reclaimLitOf,
     claimBandsOf,
     wearRevision,
+    castShadows,
   }
 
   return (
@@ -225,6 +227,7 @@ function RowLodMesh({
   reclaimLitOf,
   claimBandsOf,
   wearRevision = 0,
+  castShadows = false,
 }: {
   places: RowPlace[]
   revision: number
@@ -261,6 +264,7 @@ function RowLodMesh({
       reclaimLitOf={reclaimLitOf}
       claimBandsOf={claimBandsOf}
       wearRevision={wearRevision}
+      castShadows={castShadows}
       wallForm="row"
     />
   )
@@ -276,6 +280,7 @@ function WalkupLodMesh({
   reclaimLitOf,
   claimBandsOf,
   wearRevision = 0,
+  castShadows = false,
 }: {
   places: WalkupPlace[]
   detailLevel: DetailLevel
@@ -306,6 +311,7 @@ function WalkupLodMesh({
       reclaimLitOf={reclaimLitOf}
       claimBandsOf={claimBandsOf}
       wearRevision={wearRevision}
+      castShadows={castShadows}
       wallForm="walkup"
     />
   )
@@ -321,6 +327,7 @@ function TenementLodMesh({
   reclaimLitOf,
   claimBandsOf,
   wearRevision = 0,
+  castShadows = false,
 }: {
   places: TenementPlace[]
   detailLevel: DetailLevel
@@ -351,6 +358,7 @@ function TenementLodMesh({
       reclaimLitOf={reclaimLitOf}
       claimBandsOf={claimBandsOf}
       wearRevision={wearRevision}
+      castShadows={castShadows}
       wallForm="tenement"
     />
   )

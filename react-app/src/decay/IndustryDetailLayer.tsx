@@ -40,6 +40,7 @@ export function IndustryDetailLayer({
   reclaimLitOf,
   claimBandsOf,
   wearRevision = 0,
+  castShadows = false,
 }: {
   instances: BuildingInstance[]
   halfExtent: number
@@ -85,6 +86,7 @@ export function IndustryDetailLayer({
     reclaimLitOf,
     claimBandsOf,
     wearRevision,
+    castShadows,
   }
 
   return (
@@ -112,6 +114,7 @@ function IndustryLodMesh({
   reclaimLitOf,
   claimBandsOf,
   wearRevision = 0,
+  castShadows = false,
 }: {
   places: Place[]
   detailLevel: DetailLevel
@@ -150,6 +153,7 @@ function IndustryLodMesh({
       reclaimLitOf={reclaimLitOf}
       claimBandsOf={claimBandsOf}
       wearRevision={wearRevision}
+      castShadows={castShadows}
       wallForm={places[0]!.form}
     />
   )

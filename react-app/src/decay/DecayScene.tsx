@@ -12,6 +12,7 @@ import type { FieldMaps } from './fields.ts'
 import type { LandUseViewMode } from './landUse.ts'
 import type { MaterialityParams } from './materiality.ts'
 import { IllustrationCamera } from './IllustrationCamera.tsx'
+import { IllustrationKeyLight } from './IllustrationShadows.tsx'
 import { DecayFog, DecaySky, StreamedNoiseGround } from './noiseGround.tsx'
 import type { JumpDebugInfo } from './DecayFirstPerson.tsx'
 import { DebugPerfProbe } from './debug/DebugPerfProbe.tsx'
@@ -161,6 +162,7 @@ export default function DecayScene({
       className="viewport-canvas"
       gl={{ antialias: true }}
       dpr={[1, 1.75]}
+      shadows
     >
       <IllustrationCamera active={!!view.illustrationView} jumpIn={jumpIn} />
       <color
@@ -181,18 +183,31 @@ export default function DecayScene({
         illustration={illustration}
       />
       {/* Warm key + soft fill — New-stage illustration lighting. */}
-      <hemisphereLight args={['#D8C8B8', '#B8B1B6', jumpIn ? 0.72 : 0.82]} />
-      <ambientLight intensity={jumpIn ? 0.42 : 0.44} color="#F0E8E0" />
-      <directionalLight
-        position={[8, 14, 4]}
-        intensity={jumpIn ? 1.45 : 1.55}
-        color="#FFF0D8"
-        castShadow={false}
+      <hemisphereLight
+        args={[
+          '#D8C8B8',
+          illustration ? '#6A7E78' : '#B8B1B6',
+          jumpIn ? 0.72 : illustration ? 0.7 : 0.82,
+        ]}
       />
+      <ambientLight
+        intensity={jumpIn ? 0.42 : illustration ? 0.38 : 0.44}
+        color={illustration ? '#D8E4E0' : '#F0E8E0'}
+      />
+      {/* Non-illustration key; illustration uses IllustrationKeyLight (shadow map). */}
+      {!illustration ? (
+        <directionalLight
+          position={[8, 14, 4]}
+          intensity={jumpIn ? 1.45 : 1.55}
+          color="#FFF0D8"
+          castShadow={false}
+        />
+      ) : null}
+      <IllustrationKeyLight active={illustration} />
       <directionalLight
         position={[-5, 4, -3]}
-        intensity={jumpIn ? 0.28 : 0.24}
-        color="#C8B8D8"
+        intensity={jumpIn ? 0.28 : illustration ? 0.18 : 0.24}
+        color={illustration ? '#A8C0B8' : '#C8B8D8'}
       />
       <StreamedNoiseGround
         terrain={terrain}

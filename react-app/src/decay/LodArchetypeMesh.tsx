@@ -67,6 +67,7 @@ export function LodArchetypeMeshes({
   claimBandsOf,
   wearRevision = 0,
   wallForm,
+  castShadows = false,
 }: {
   places: PlaceLike[]
   detailLevel: DetailLevel
@@ -85,6 +86,8 @@ export function LodArchetypeMeshes({
   wearRevision?: number
   /** Storyboard wall family for aMatId (kits keep vertex colors; boxes use this). */
   wallForm?: string
+  /** Illustration view: near+mid bands cast soft shadows onto ground/roads. */
+  castShadows?: boolean
 }) {
   const nearRef = useRef<InstancedMesh>(null)
   const midRef = useRef<InstancedMesh>(null)
@@ -238,7 +241,7 @@ export function LodArchetypeMeshes({
         args={[geoNear, mat, cap]}
         frustumCulled={false}
         raycast={() => null}
-        castShadow={false}
+        castShadow={castShadows}
         receiveShadow={false}
       >
         {!wearMaterial ? (
@@ -250,7 +253,7 @@ export function LodArchetypeMeshes({
         args={[geoMid, mat, cap]}
         frustumCulled={false}
         raycast={() => null}
-        castShadow={false}
+        castShadow={castShadows}
         receiveShadow={false}
       >
         {!wearMaterial ? (
@@ -262,7 +265,8 @@ export function LodArchetypeMeshes({
         args={[geoFar, mat, cap]}
         frustumCulled={false}
         raycast={() => null}
-        castShadow={false}
+        // Illustration ortho sits far out — far LOD is most of the city, so it must cast.
+        castShadow={castShadows}
         receiveShadow={false}
       >
         {!wearMaterial ? (

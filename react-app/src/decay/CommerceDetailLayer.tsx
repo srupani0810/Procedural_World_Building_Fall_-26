@@ -63,6 +63,7 @@ export function CommerceDetailLayer({
   reclaimLitOf,
   claimBandsOf,
   wearRevision = 0,
+  castShadows = false,
 }: {
   instances: BuildingInstance[]
   halfExtent: number
@@ -135,6 +136,7 @@ export function CommerceDetailLayer({
     reclaimLitOf,
     claimBandsOf,
     wearRevision,
+    castShadows,
   }
 
   return (
@@ -174,6 +176,7 @@ function CommerceArchetypeMesh({
   reclaimLitOf,
   claimBandsOf,
   wearRevision = 0,
+  castShadows = false,
 }: { places: Place[] } & WearLookupProps) {
   const mesh = useRef<InstancedMesh>(null)
   const dummy = useMemo(() => new Object3D(), [])
@@ -248,7 +251,7 @@ function CommerceArchetypeMesh({
       args={[geo, wearMaterial, cap]}
       frustumCulled={false}
       raycast={() => null}
-      castShadow={false}
+      castShadow={castShadows}
       receiveShadow={false}
     >
       {!wearMaterial ? (
@@ -268,6 +271,7 @@ function CommerceLodMesh({
   reclaimLitOf,
   claimBandsOf,
   wearRevision = 0,
+  castShadows = false,
 }: {
   places: Place[]
   detailLevel: DetailLevel
@@ -298,6 +302,7 @@ function CommerceLodMesh({
       reclaimLitOf={reclaimLitOf}
       claimBandsOf={claimBandsOf}
       wearRevision={wearRevision}
+      castShadows={castShadows}
       wallForm={places[0]?.variant.kind ?? 'mainBlock'}
     />
   )
@@ -313,6 +318,7 @@ function OfficeTowerLodMesh({
   reclaimLitOf,
   claimBandsOf,
   wearRevision = 0,
+  castShadows = false,
 }: {
   places: TowerPlace[]
   detailLevel: DetailLevel
@@ -343,6 +349,7 @@ function OfficeTowerLodMesh({
       reclaimLitOf={reclaimLitOf}
       claimBandsOf={claimBandsOf}
       wearRevision={wearRevision}
+      castShadows={castShadows}
       wallForm="officeTower"
     />
   )

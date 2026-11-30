@@ -1111,6 +1111,7 @@ export function BuildingLayer({
         reclaimLitOf={reclaimLitOf}
         claimBandsOf={claimBandsOf}
         wearRevision={wearRevision}
+        castShadows={!!view.illustrationView}
       />
       <IndustryDetailLayer
         instances={instances}
@@ -1123,6 +1124,7 @@ export function BuildingLayer({
         reclaimLitOf={reclaimLitOf}
         claimBandsOf={claimBandsOf}
         wearRevision={wearRevision}
+        castShadows={!!view.illustrationView}
       />
       <CommerceDetailLayer
         instances={instances}
@@ -1135,6 +1137,7 @@ export function BuildingLayer({
         reclaimLitOf={reclaimLitOf}
         claimBandsOf={claimBandsOf}
         wearRevision={wearRevision}
+        castShadows={!!view.illustrationView}
       />
       <CivicDetailLayer
         instances={instances}
@@ -1147,6 +1150,7 @@ export function BuildingLayer({
         reclaimLitOf={reclaimLitOf}
         claimBandsOf={claimBandsOf}
         wearRevision={wearRevision}
+        castShadows={!!view.illustrationView}
       />
       <WearGeoOverlay
         instances={instances}
@@ -1170,6 +1174,8 @@ export function BuildingLayer({
         material={wearMaterial}
         frustumCulled={false}
         raycast={() => null}
+        castShadow={!!view.illustrationView}
+        receiveShadow={false}
       >
         <boxGeometry args={[1, 1, 1]} />
       </instancedMesh>

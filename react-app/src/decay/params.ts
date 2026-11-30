@@ -38,6 +38,8 @@ export const ILLUSTRATION_STONE = '#D2C4A8'
 export const ILLUSTRATION_ROAD = '#4A6670'
 /** Lighter curb / edge line next to roads. */
 export const ILLUSTRATION_ROAD_EDGE = '#7A96A0'
+/** Shadow tint target — dark teal of the road family (not black). */
+export const ILLUSTRATION_SHADOW_TEAL = '#34505C'
 /** Plot fills in illustration view — muted green / sand / paving (land-use). */
 export const ILLUSTRATION_PLOT: Record<
   | 'industry'
