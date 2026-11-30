@@ -22,6 +22,7 @@ import {
 import {
   attachTypologyWearAttrs,
   nearGeometryForFormVariant,
+  recipeLabelForFormVariant,
   TYPOLOGY_FORMS,
   TYPOLOGY_VARIANT_COUNT,
 } from './formNearGeo.ts'
@@ -137,6 +138,11 @@ function VariantCell({
     return attachTypologyWearAttrs(base, wear, form, seed, variantIndex)
   }, [form, seed, variantIndex, wear])
 
+  const recipe = useMemo(
+    () => recipeLabelForFormVariant(form, seed, variantIndex),
+    [form, seed, variantIndex],
+  )
+
   useEffect(() => () => geo.dispose(), [geo])
 
   // City: scale X/Z = footprint, Y = storyHeight (3.1); local Y encodes stories.
@@ -154,6 +160,14 @@ function VariantCell({
         castShadow={false}
         receiveShadow={false}
       />
+      <Html
+        position={[0, 0.08, plot.d * 0.5 + 1.1]}
+        center
+        className="typology-lab-html-label is-recipe"
+        style={{ pointerEvents: 'none', maxWidth: '11rem', fontSize: '10px' }}
+      >
+        {recipe}
+      </Html>
     </group>
   )
 }

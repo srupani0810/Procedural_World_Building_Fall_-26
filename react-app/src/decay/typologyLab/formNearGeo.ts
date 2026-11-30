@@ -41,6 +41,11 @@ import {
   walkupVariantFromSeed,
 } from '../walkupHouseForm.ts'
 import { wallFamilyIdForBuilding, seedFromPlot } from '../buildingWearMaterial.ts'
+import {
+  formatRecipeLabel,
+  sampleRecipe,
+  type GrammarFormId,
+} from '../typologyGrammar.ts'
 
 export const TYPOLOGY_FORMS: BuildingFormId[] = [
   'row',
@@ -57,7 +62,27 @@ export const TYPOLOGY_FORMS: BuildingFormId[] = [
   'civic',
 ]
 
-export const TYPOLOGY_VARIANT_COUNT = 6
+/** Lab “show 12 variants” — matches per-form archetype budgets (≤12). */
+export const TYPOLOGY_VARIANT_COUNT = 12
+
+function asGrammarForm(form: BuildingFormId): GrammarFormId {
+  return form as GrammarFormId
+}
+
+/** Recipe caption under each lab building. */
+export function recipeLabelForFormVariant(
+  form: BuildingFormId,
+  seed: number,
+  variantIndex: number,
+): string {
+  const plotId = plotIdFor(form, seed, variantIndex)
+  const recipe = sampleRecipe(plotId, asGrammarForm(form), {
+    corner: variantIndex % 2 === 0,
+    heightField: 0.35 + (variantIndex % 6) * 0.1,
+    preferIndustrialProps: true,
+  })
+  return formatRecipeLabel(recipe)
+}
 
 function industryKindOf(form: BuildingFormId): IndustryKind {
   if (form === 'warehouse') return 'warehouse'

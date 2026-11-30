@@ -25,6 +25,11 @@ import {
   waitForPaint,
   type CityPrebuildInput,
 } from './decay/cityPrebuild.ts'
+import {
+  flushLiveRegen,
+  scheduleLiveRegen,
+  subscribeLiveRegen,
+} from './decay/liveRegen.ts'
 import { BuildingLab, type LabPage } from './decay/lab/BuildingLab.tsx'
 import { TypologyCheckApp } from './decay/TypologyCheck.tsx'
 import { readDebugEnabled, writeDebugEnabled } from './decay/debug/debugPrefs.ts'
@@ -185,6 +190,15 @@ function App() {
     ...defaultRoadNetwork,
     plotCutter: readPlotCutter(),
   }))
+  /** Slider draft — scene keeps `decayRoads` until regen finishes. */
+  const [decayRoadsUi, setDecayRoadsUi] = useState<RoadNetworkParams>(() => ({
+    ...defaultRoadNetwork,
+    plotCutter: readPlotCutter(),
+  }))
+  const [decayRegenerating, setDecayRegenerating] = useState(false)
+  const [decayRegenLabel, setDecayRegenLabel] = useState('')
+  const decayRoadsUiRef = useRef(decayRoadsUi)
+  decayRoadsUiRef.current = decayRoadsUi
   const [decayBuildings, setDecayBuildings] = useState<BuildingParams>(defaultBuildingParams)
   const [decayMateriality, setDecayMateriality] = useState<MaterialityParams>(() =>
     createDefaultMateriality(),
@@ -237,15 +251,21 @@ function App() {
           wear: WearStats
         }
       }
-    ).__decayPatchRoads = (patch) =>
+    ).__decayPatchRoads = (patch) => {
+      setDecayRoadsUi((c) => {
+        const next = { ...c, ...patch }
+        if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
+        return next
+      })
       setDecayRoads((c) => {
         const next = { ...c, ...patch }
         if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
         return next
       })
+    }
     ;(
       window as unknown as { __decayGetRoads?: () => RoadNetworkParams }
-    ).__decayGetRoads = () => decayRoads
+    ).__decayGetRoads = () => decayRoadsUi
     ;(
       window as unknown as { __decayGotoPhase1?: () => void }
     ).__decayGotoPhase1 = () => {
@@ -535,6 +555,72 @@ function App() {
     [
       decayTerrain,
       decayRoads,
+      decayView,
+      decayBuildings,
+      decayFields,
+      decayFieldRevision,
+      decayGraphReset,
+    ],
+  )
+
+  useEffect(() => subscribeLiveRegen((s) => {
+    setDecayRegenerating(s.regenerating)
+    setDecayRegenLabel(s.label)
+  }), [])
+
+  const commitRoadsFromUi = useCallback(() => {
+    const next = decayRoadsUiRef.current
+    flushLiveRegen(
+      {
+        terrain: decayTerrain,
+        roads: next,
+        view: decayView,
+        buildings: decayBuildings,
+        fields: decayFields,
+        fieldRevision: decayFieldRevision,
+        resetToken: decayGraphReset,
+      },
+      (input) => {
+        setDecayRoads(input.roads)
+      },
+    )
+  }, [
+    decayTerrain,
+    decayView,
+    decayBuildings,
+    decayFields,
+    decayFieldRevision,
+    decayGraphReset,
+  ])
+
+  const patchRoadsUi = useCallback(
+    (patch: Partial<RoadNetworkParams>) => {
+      setDecayRoadsUi((c) => {
+        const next = { ...c, ...patch }
+        if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
+        return next
+      })
+      // Debounced rebuild; scene stays on committed roads until ready.
+      window.setTimeout(() => {
+        scheduleLiveRegen(
+          {
+            terrain: decayTerrain,
+            roads: { ...decayRoadsUiRef.current },
+            view: decayView,
+            buildings: decayBuildings,
+            fields: decayFields,
+            fieldRevision: decayFieldRevision,
+            resetToken: decayGraphReset,
+          },
+          {
+            debounceMs: 250,
+            onReady: (input) => setDecayRoads(input.roads),
+          },
+        )
+      }, 0)
+    },
+    [
+      decayTerrain,
       decayView,
       decayBuildings,
       decayFields,
@@ -1001,7 +1087,7 @@ function App() {
           jumpDebugLine={
             decayViewTab === 'jump' && !decayDebug ? decayJumpDebug : null
           }
-          roads={decayRoads}
+          roads={decayRoadsUi}
           view={decayView}
           debugEnabled={decayDebug}
           onDebugEnabled={setDecayDebugPersist}
@@ -1017,13 +1103,10 @@ function App() {
           stageSeries={decayStageSeries}
           tintMode={decayTintMode}
           onTintMode={setDecayTintMode}
-          onRoads={(patch) =>
-            setDecayRoads((c) => {
-              const next = { ...c, ...patch }
-              if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
-              return next
-            })
-          }
+          regenerating={decayRegenerating}
+          regenLabel={decayRegenLabel}
+          onRoads={patchRoadsUi}
+          onRoadsCommit={commitRoadsFromUi}
           onView={(patch) => setDecayView((c) => ({ ...c, ...patch }))}
           onBuildings={(patch) => setDecayBuildings((c) => ({ ...c, ...patch }))}
           onAppendLog={appendDecayLog}

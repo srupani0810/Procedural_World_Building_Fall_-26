@@ -261,6 +261,9 @@ export function DecayShell({
   onSkipToPhase2,
   onSkipTutorialDirect,
   onWelcomeTitleReady,
+  regenerating = false,
+  regenLabel = '',
+  onRoadsCommit,
 }: {
   screen: DecayScreen
   onScreen: (s: DecayScreen) => void
@@ -289,6 +292,11 @@ export function DecayShell({
   tintMode: LandUseViewMode
   onTintMode: (m: LandUseViewMode) => void
   onRoads: (patch: Partial<RoadNetworkParams>) => void
+  /** Flush debounced city regen (slider pointer-up). */
+  onRoadsCommit?: () => void
+  /** Live regen indicator while caches rebuild. */
+  regenerating?: boolean
+  regenLabel?: string
   onView: (patch: Partial<DecayViewParams>) => void
   onBuildings: (patch: Partial<BuildingParams>) => void
   onAppendLog: (lines: string[]) => void
@@ -865,6 +873,11 @@ export function DecayShell({
                 Angle turns the whole grid. Lattice / tier stride rebuilds the graph; morphology
                 sliders update plots only.
               </p>
+              {regenerating ? (
+                <p className="decay-hint" role="status" aria-live="polite">
+                  {regenLabel || 'Regenerating…'}
+                </p>
+              ) : null}
               <Slider
                 label="Spacing"
                 value={roads.spacing}
@@ -873,6 +886,7 @@ export function DecayShell({
                 step={1}
                 display={`${roads.spacing.toFixed(0)} (min ${minBuildableSpacing(roads)})`}
                 onChange={(spacing) => onRoads({ spacing })}
+                onCommit={() => onRoadsCommit?.()}
               />
               <p className="decay-hint">
                 Base spacing. Districts multiply it (clamped to min {minBuildableSpacing(roads)} so
@@ -886,6 +900,7 @@ export function DecayShell({
                 step={1}
                 display={`${Math.round(roads.angleDeg)}°`}
                 onChange={(angleDeg) => onRoads({ angleDeg })}
+                onCommit={() => onRoadsCommit?.()}
               />
               <label className="decay-check">
                 <span>Diagonal roads</span>
