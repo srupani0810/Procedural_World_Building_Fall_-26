@@ -275,8 +275,9 @@ export function BuildingLayer({
   const partsWearMaterial = partsWearBundle.material
 
   useEffect(() => {
-    syncWearUniforms(wearUniforms, materiality, tintMode)
-    syncWearUniforms(partsWearUniforms, materiality, tintMode)
+    const ill = !!view.illustrationView
+    syncWearUniforms(wearUniforms, materiality, tintMode, ill)
+    syncWearUniforms(partsWearUniforms, materiality, tintMode, ill)
     partsWearUniforms.uUseVertexBase.value = 1
     wearMaterial.needsUpdate = true
     partsWearMaterial.needsUpdate = true
@@ -287,6 +288,7 @@ export function BuildingLayer({
     partsWearUniforms,
     partsWearMaterial,
     tintMode,
+    view.illustrationView,
   ])
 
   useEffect(

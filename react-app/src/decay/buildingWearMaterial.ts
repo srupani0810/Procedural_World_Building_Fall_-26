@@ -80,6 +80,8 @@ export type WearUniformBag = {
   uLandFarm: IUniform
   uLandYard: IUniform
   uLandBackYard: IUniform
+  /** 1 = illustration view: 3-band N·L shade + base AO (no new attrs). */
+  uIllustration: IUniform
 }
 
 const ATTR_BLOCK = /* glsl */ `
@@ -191,6 +193,7 @@ uniform vec3 uLandPark;
 uniform vec3 uLandFarm;
 uniform vec3 uLandYard;
 uniform vec3 uLandBackYard;
+uniform float uIllustration;
 
 float decayHash21(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -378,6 +381,8 @@ claimWinMask = bandClaimed * step(0.45, adoptWinMask);
   wallKeepDust = dustAmt;
   wallKeepGrime = grimeAmt * grimeMask * grimeScale * grimeBrick;
 }
+// Illustration always needs family deep for shade / base-AO (even on roofs).
+wallKeepDeep = deepTone;
 
 // Ground doors on claimed industry / warehouse / plant — open, warm lit (readable from orbit).
 float doorMask = face * smoothstep(0.0, 0.08, relY) * (1.0 - smoothstep(0.34, 0.48, relY))
@@ -508,6 +513,7 @@ export function createWearUniforms(mat: MaterialityParams): WearUniformBag {
     uLandFarm: { value: new Color(LAND_USE_COLORS.farm) },
     uLandYard: { value: new Color(LAND_USE_COLORS.yard) },
     uLandBackYard: { value: new Color(LAND_USE_COLORS.backYard) },
+    uIllustration: { value: 0 },
   }
 }
 
@@ -542,6 +548,7 @@ export function syncWearUniforms(
   u: WearUniformBag,
   mat: MaterialityParams,
   tintMode: LandUseViewMode = 'normal',
+  illustration = false,
 ) {
   Object.assign(u.uWearLayers.value, layerVec4(mat))
   Object.assign(u.uWearLayers2.value, layerVec4b(mat))
@@ -579,6 +586,7 @@ export function syncWearUniforms(
   ;(u.uLandFarm.value as Color).set(LAND_USE_COLORS.farm)
   ;(u.uLandYard.value as Color).set(LAND_USE_COLORS.yard)
   ;(u.uLandBackYard.value as Color).set(LAND_USE_COLORS.backYard)
+  u.uIllustration.value = illustration ? 1 : 0
 }
 
 export function createBuildingWearMaterial(mat: MaterialityParams): {
@@ -633,6 +641,7 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
     shader.uniforms.uLandFarm = uniforms.uLandFarm
     shader.uniforms.uLandYard = uniforms.uLandYard
     shader.uniforms.uLandBackYard = uniforms.uLandBackYard
+    shader.uniforms.uIllustration = uniforms.uIllustration
 
     shader.vertexShader = ATTR_BLOCK + shader.vertexShader
     shader.vertexShader = shader.vertexShader.replace(
@@ -676,6 +685,34 @@ totalEmissiveRadiance += claimEmitCol * claimEmitAmt;
     // vBakeColor is linear working-space; write display sRGB so New hexes match.
     const claimRestore = /* glsl */ `
 if (claimWinMask > 0.5) gl_FragColor.rgb = claimWinOut;
+else if (uIllustration > 0.5) {
+  // Illustration: 3 flat bands from N·L; shade pulls toward wall deep; base AO.
+  vec3 lin = max(wallKeepMask > 0.35 ? wallKeepOut : diffuseColor.rgb, vec3(0.0));
+  vec3 srgb = mix(lin * 12.92, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), lin));
+  vec3 deepLin = max(wallKeepDeep, vec3(0.0));
+  vec3 deepS = mix(deepLin * 12.92, 1.055 * pow(deepLin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), deepLin));
+  float greenBake = step(srgb.r + 0.02, srgb.g) * step(srgb.b * 0.88, srgb.g);
+  float stoneBake = step(0.55, srgb.r) * step(0.45, srgb.g) * step(abs(srgb.r - srgb.g), 0.12);
+  vec3 shHue = srgb * 0.62;
+  shHue = mix(shHue, vec3(0.541, 0.184, 0.165), brickFamG * (1.0 - isIndBrickG));
+  shHue = mix(shHue, vec3(0.431, 0.161, 0.165), isIndBrickG);
+  shHue = mix(shHue, vec3(0.682, 0.482, 0.235), isCreamG);
+  shHue = mix(shHue, vec3(0.243, 0.416, 0.306), greenBake);
+  shHue = mix(shHue, vec3(0.604, 0.518, 0.475), stoneBake * (1.0 - greenBake) * (1.0 - isCreamG));
+  shHue = mix(shHue, deepS, 0.38);
+  vec3 litC = srgb;
+  vec3 midC = mix(srgb, shHue, 0.42);
+  vec3 shadeC = mix(shHue, deepS, 0.22);
+#if NUM_DIR_LIGHTS > 0
+  float ndl = clamp(dot(normalize(normal), directionalLights[0].direction), 0.0, 1.0);
+#else
+  float ndl = clamp(normalize(normal).y * 0.55 + 0.45, 0.0, 1.0);
+#endif
+  vec3 shown = ndl > 0.55 ? litC : (ndl > 0.22 ? midC : shadeC);
+  float baseAo = 1.0 - smoothstep(0.0, 0.06, relY);
+  shown = mix(shown, mix(shown, deepS, 0.55), baseAo);
+  gl_FragColor.rgb = shown;
+}
 else if (wallKeepMask > 0.35) {
   vec3 lin = max(wallKeepOut, vec3(0.0));
   vec3 srgb = mix(lin * 12.92, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), lin));
@@ -711,7 +748,7 @@ else if (wallKeepMask > 0.35) {
       shader.fragmentShader += `\n${claimRestore}\n`
     }
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v67-new'
+  material.customProgramCacheKey = () => 'decay-building-wear-v68-ill'
   material.needsUpdate = true
   return { material, uniforms }
 }
