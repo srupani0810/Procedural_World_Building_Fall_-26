@@ -32,7 +32,7 @@ export type FormPalette = {
 }
 
 /** Bump with bake when form wall hexes / archetype key policy change. */
-export const FORM_PALETTE_REV = 'n3'
+export const FORM_PALETTE_REV = 'n4-ill'
 
 /** Illustration-refined New-stage hexes (lit / shadow). */
 export const NEW = {
@@ -50,7 +50,11 @@ export const NEW = {
   trim: '#EBD8B4',
   trimSh: '#A8906A',
   roof: '#4A5E68',
+  roofRust: '#A8453A',
+  roofOchre: '#B07A3A',
   roofSh: '#2E3E48',
+  /** Civic-only light roof (other forms stay muted). */
+  roofCivic: '#E8DFD0',
   awningTeal: '#3F8F8A',
   awningRed: '#C54C40',
   tankY: '#E3A32D',
@@ -82,20 +86,20 @@ export const FORM_PALETTES: Record<FormId, FormPalette> = {
   },
   walkup: {
     id: 'walkup',
-    lit: NEW.brickLit,
-    shadow: NEW.brickSh,
-    wallTones: [NEW.brickLit, '#D07048', '#A8443C'],
+    lit: NEW.ochreLit,
+    shadow: NEW.ochreSh,
+    wallTones: [NEW.ochreLit, '#F0C06A', '#D49848'],
     trim: NEW.trim,
-    roof: NEW.roof,
+    roof: NEW.roofRust,
     extras: { tank: NEW.tankRust, fireEscape: '#6E292A' },
   },
   tenement: {
     id: 'tenement',
-    lit: '#B04036',
-    shadow: NEW.brickSh,
-    wallTones: ['#B04036', NEW.brickLit, NEW.facLit],
+    lit: NEW.stoneLit,
+    shadow: NEW.stoneSh,
+    wallTones: [NEW.stoneLit, '#E8D8C8', '#C4B09C'],
     trim: NEW.trim,
-    roof: NEW.roof,
+    roof: NEW.roofOchre,
     extras: { chimney: NEW.facSh },
   },
   cornerShop: {
@@ -104,7 +108,7 @@ export const FORM_PALETTES: Record<FormId, FormPalette> = {
     shadow: NEW.ochreSh,
     wallTones: [NEW.ochreLit, '#F0C06A', '#D49848'],
     trim: NEW.brickLit,
-    roof: NEW.roof,
+    roof: NEW.roofRust,
     extras: { awning: NEW.awningRed, glass: NEW.glass },
   },
   mainBlock: {
@@ -140,7 +144,7 @@ export const FORM_PALETTES: Record<FormId, FormPalette> = {
     shadow: NEW.facSh,
     wallTones: [NEW.facLit, '#C05848', '#8A3830'],
     trim: NEW.trim,
-    roof: NEW.roof,
+    roof: NEW.roofRust,
     extras: { stackLit: NEW.facLit, stackSh: NEW.facSh, stackBand: NEW.stackBand },
   },
   warehouse: {
@@ -154,11 +158,11 @@ export const FORM_PALETTES: Record<FormId, FormPalette> = {
   },
   heavyPlant: {
     id: 'heavyPlant',
-    lit: NEW.facLit,
-    shadow: NEW.facSh,
-    wallTones: [NEW.facLit, '#C05848', NEW.brickLit],
+    lit: NEW.greenLit,
+    shadow: NEW.greenSh,
+    wallTones: [NEW.greenLit, '#B0C0A4', '#84987C'],
     trim: NEW.trim,
-    roof: NEW.roof,
+    roof: NEW.roofOchre,
     extras: { tank: NEW.tankY, stack: NEW.facSh },
   },
   railYard: {
@@ -167,7 +171,7 @@ export const FORM_PALETTES: Record<FormId, FormPalette> = {
     shadow: NEW.greenSh,
     wallTones: [NEW.greenLit, '#B0C0A4', '#84987C'],
     trim: NEW.tankRust,
-    roof: NEW.roof,
+    roof: NEW.roofRust,
     extras: { rail: NEW.tankRust, tank: NEW.tankRust },
   },
   civic: {
@@ -176,19 +180,16 @@ export const FORM_PALETTES: Record<FormId, FormPalette> = {
     shadow: NEW.stoneSh,
     wallTones: [NEW.stoneLit, '#E8D8C8', '#C4B09C'],
     trim: NEW.trim,
-    /** Soft lavender — distinct from maroon / slate housing roofs. */
-    roof: '#B8A8C0',
+    /** Soft cream roof — civic is the only light/“white” roof. */
+    roof: NEW.roofCivic,
     extras: { column: NEW.trim },
   },
 }
 
-/** Housing + industry brick forms — share of all buildings must stay &lt;55%. */
+/** Brick/maroon forms — share of all buildings capped at ~35%. */
 export const BRICK_FAMILY_FORMS: ReadonlySet<string> = new Set([
   'row',
-  'walkup',
-  'tenement',
   'factory',
-  'heavyPlant',
   'heavy',
 ])
 

@@ -774,7 +774,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
       wall: FORM_PALETTES.civic.wallTones[0],
       wallTones: [...FORM_PALETTES.civic.wallTones],
       trim: FORM_PALETTES.civic.trim,
-      roof: '#B8A8C0',
+      roof: FORM_PALETTES.civic.roof,
       doorTones: HOUSE_BEFORE.doors,
       awningTones: [],
     },

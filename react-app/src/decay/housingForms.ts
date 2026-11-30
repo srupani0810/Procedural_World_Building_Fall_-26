@@ -4,7 +4,7 @@
  * - walkup: 4–5 story apartment on the sidewalk wall
  * - tenement: deeper block near Industry
  *
- * Mix target: row ~60% · walk-up ~20% · tenement ~20% (plot shells).
+ * Mix target: row ~40% · walk-up ~30% · tenement ~30% (keeps brick/maroon ≤35% citywide).
  * Geometry forms are owned by the parts-kit layers — this file only picks + masses.
  */
 
@@ -25,9 +25,9 @@ export const emptyHousingCounts = (): HousingCounts => ({
 
 /** Target share of housing plot shells. */
 export const HOUSING_TARGETS = {
-  row: 0.6,
-  walkup: 0.2,
-  tenement: 0.2,
+  row: 0.4,
+  walkup: 0.3,
+  tenement: 0.3,
 } as const
 
 export type HousingSite = {
@@ -136,7 +136,7 @@ export function assignHousingKinds(
     `[housing] row ${counts.row} (${pct(counts.row)})`,
     `walkup ${counts.walkup} (${pct(counts.walkup)})`,
     `tenement ${counts.tenement} (${pct(counts.tenement)})`,
-    `· target 60/20/20 · walk-ups = denser near center+main · n=${n}`,
+    `· target 40/30/30 · walk-ups = denser near center+main · n=${n}`,
   ].join(' · ')
 
   return { byId, counts, summary }

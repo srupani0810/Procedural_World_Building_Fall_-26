@@ -281,15 +281,15 @@ export type WallFamilyId = (typeof WallFamily)[keyof typeof WallFamily]
 /** Typology → wall family (unchanged mapping). */
 export const FORM_WALL_FAMILY: Record<string, WallFamilyId> = {
   row: WallFamily.brick,
-  walkup: WallFamily.brick,
-  tenement: WallFamily.brickDeep,
+  walkup: WallFamily.cream,
+  tenement: WallFamily.lav,
   cornerShop: WallFamily.cream,
   mainBlock: WallFamily.cream,
   downtownBlock: WallFamily.lav,
   officeTower: WallFamily.lav,
   factory: WallFamily.indBrick,
   warehouse: WallFamily.lav,
-  heavyPlant: WallFamily.indBrick,
+  heavyPlant: WallFamily.lav,
   heavy: WallFamily.indBrick,
   railYard: WallFamily.lav,
   rail: WallFamily.lav,

@@ -2055,7 +2055,7 @@ export function DecayShell({
                 {LAND_USE_ORDER.map((u) => LAND_USE_RULE_TEXT[u]).join(' · ')}
               </p>
               <p className="decay-hint">
-                Park / Farm = ground only. Housing 60/20/20 row/walk-up/tenement · Industry
+                Park / Farm = ground only. Housing 40/30/30 row/walk-up/tenement · Industry
                 factory/warehouse/heavy · Yard = rail · Commerce taller in core · Civic upright.
               </p>
             </Fold>
