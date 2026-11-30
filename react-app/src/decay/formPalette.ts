@@ -32,7 +32,7 @@ export type FormPalette = {
 }
 
 /** Bump with bake when form wall hexes / archetype key policy change. */
-export const FORM_PALETTE_REV = 'n5-h2d'
+export const FORM_PALETTE_REV = 'n5-h3b'
 
 /** Illustration-refined New-stage hexes (lit / shadow). */
 export const NEW = {
@@ -57,6 +57,14 @@ export const NEW = {
   roofCivic: '#E8DFD0',
   awningTeal: '#3F8F8A',
   awningRed: '#C54C40',
+  /** Stage 3 commerce dusty-blue family (lighter than teal roads). */
+  comLit: '#7FA3B8',
+  comMid: '#6A8DA3',
+  comShade: '#4F7388',
+  comDeep: '#35526A',
+  comPale: '#A9C1CC',
+  comTrim: '#EBD9B4',
+  comRoof: '#2E3E48',
   tankY: '#E3A32D',
   tankRust: '#C9622E',
   stackBand: '#E5CFA8',
@@ -105,39 +113,41 @@ export const FORM_PALETTES: Record<FormId, FormPalette> = {
   },
   cornerShop: {
     id: 'cornerShop',
-    lit: NEW.ochreLit,
-    shadow: NEW.ochreSh,
-    wallTones: [NEW.ochreLit, '#F0C06A', '#D49848'],
-    trim: NEW.brickLit,
-    roof: NEW.roofRust,
-    extras: { awning: NEW.awningRed, glass: NEW.glass },
+    lit: NEW.comLit,
+    shadow: NEW.comShade,
+    // Dusty blue: lit / mid / shade — lighter than teal roads.
+    wallTones: [NEW.comLit, NEW.comMid, NEW.comShade],
+    trim: NEW.comTrim,
+    roof: NEW.comRoof,
+    extras: { awning: NEW.roofRust, awningAlt: NEW.awningTeal, glass: NEW.glassLit, accent: NEW.roofRust },
   },
   mainBlock: {
     id: 'mainBlock',
-    lit: NEW.ochreLit,
-    shadow: NEW.ochreSh,
-    wallTones: [NEW.ochreLit, '#E8B868', '#C99848'],
-    trim: NEW.brickLit,
-    roof: NEW.roof,
-    extras: { awning: NEW.awningTeal },
+    lit: NEW.comLit,
+    shadow: NEW.comShade,
+    wallTones: [NEW.comLit, NEW.comMid, NEW.comShade],
+    trim: NEW.comTrim,
+    roof: NEW.comRoof,
+    extras: { awning: NEW.awningTeal, awningAlt: NEW.roofRust, glass: NEW.glassLit, accent: NEW.roofRust },
   },
   downtownBlock: {
     id: 'downtownBlock',
-    lit: NEW.stoneLit,
-    shadow: NEW.stoneSh,
-    wallTones: [NEW.stoneLit, '#E8D8C8', '#C4B09C'],
-    trim: NEW.trim,
-    roof: NEW.roof,
-    extras: { pier: NEW.trim },
+    lit: NEW.comPale,
+    shadow: NEW.comShade,
+    // Pale blue-grey primary for downtown plates.
+    wallTones: [NEW.comPale, NEW.comLit, NEW.comMid],
+    trim: NEW.comTrim,
+    roof: NEW.comRoof,
+    extras: { pier: NEW.comTrim, glass: NEW.glassLit, accent: NEW.roofRust },
   },
   officeTower: {
     id: 'officeTower',
-    lit: NEW.stoneLit,
-    shadow: NEW.stoneSh,
-    wallTones: [NEW.stoneLit, '#E8D8C8', '#C4B09C'],
-    trim: NEW.trim,
-    roof: NEW.roof,
-    extras: { pier: NEW.trim, crown: NEW.roof },
+    lit: NEW.comPale,
+    shadow: NEW.comDeep,
+    wallTones: [NEW.comPale, NEW.comLit, NEW.comShade],
+    trim: NEW.comTrim,
+    roof: NEW.comRoof,
+    extras: { pier: NEW.comTrim, crown: NEW.comRoof, glass: NEW.glassLit, accent: NEW.roofRust },
   },
   factory: {
     id: 'factory',

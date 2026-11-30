@@ -118,14 +118,16 @@ export const ARCHETYPE_BUDGET: Record<GrammarFormId, number> = {
   row: 12,
   walkup: 12,
   tenement: 12,
-  cornerShop: 9,
-  mainBlock: 9,
+  cornerShop: 12,
+  mainBlock: 12,
   downtownBlock: 9,
   officeTower: 9,
   factory: 12,
-  warehouse: 6,
+  /** Stage 3: dropped massing axis (least visible) to fund commerce awning pairs. */
+  warehouse: 3,
   heavyPlant: 12,
-  railYard: 6,
+  /** Stage 3: dropped prop axis (least visible) to fund commerce awning pairs. */
+  railYard: 3,
   civic: 6,
 }
 
@@ -151,11 +153,13 @@ export const GRAMMAR_AXES: Record<
   ],
   cornerShop: [
     { name: 'tone', values: ['0', '1', '2'] },
-    { name: 'floors', values: ['1', '2', '3'] },
+    { name: 'floors', values: ['1', '2'] },
+    { name: 'awning', values: ['rust', 'teal'] },
   ],
   mainBlock: [
     { name: 'tone', values: ['0', '1', '2'] },
-    { name: 'floors', values: ['2', '3', '4'] },
+    { name: 'floors', values: ['2', '4'] },
+    { name: 'awning', values: ['rust', 'teal'] },
   ],
   downtownBlock: [
     { name: 'tone', values: ['0', '1', '2'] },
@@ -170,19 +174,13 @@ export const GRAMMAR_AXES: Record<
     { name: 'roof', values: ['sawtooth', 'flatCornice'] },
     { name: 'stack', values: ['0', '1'] },
   ],
-  warehouse: [
-    { name: 'tone', values: ['0', '1', '2'] },
-    { name: 'massing', values: ['block', 'wing'] },
-  ],
+  warehouse: [{ name: 'tone', values: ['0', '1', '2'] }],
   heavyPlant: [
     { name: 'tone', values: ['0', '1', '2'] },
     { name: 'stacks', values: ['1', '2'] },
     { name: 'tank', values: ['0', '1'] },
   ],
-  railYard: [
-    { name: 'tone', values: ['0', '1', '2'] },
-    { name: 'prop', values: ['dockDoor', 'tank'] },
-  ],
+  railYard: [{ name: 'tone', values: ['0', '1', '2'] }],
   civic: [{ name: 'kind', values: ['0', '1', '2', '3', '4', '5'] }],
 }
 

@@ -14,6 +14,8 @@ import type { MaterialityParams } from './materiality.ts'
 import {
   IllustrationCamera,
   residentialFocusOrFallback,
+  commerceFocusOrFallback,
+  cornerShopFocusOrFallback,
   setIllustrationFrame,
   type IllustrationFrameKind,
 } from './IllustrationCamera.tsx'
@@ -38,9 +40,18 @@ import type { AbsenceClockParams, StageCounts } from './timeline.ts'
 function DecayViewApi() {
   const { camera, controls, scene, gl } = useThree()
   useEffect(() => {
-    const frameIllustration = (kind: IllustrationFrameKind = 'city') => {
+    const frameIllustration = (
+      kind: IllustrationFrameKind = 'city',
+      focusMode: 'housing' | 'commerce' | 'corner' = 'housing',
+    ) => {
       const focus =
-        kind === 'city' ? { x: 0, z: 0 } : residentialFocusOrFallback()
+        kind === 'city'
+          ? { x: 0, z: 0 }
+          : focusMode === 'commerce'
+            ? commerceFocusOrFallback()
+            : focusMode === 'corner'
+              ? cornerShopFocusOrFallback()
+              : residentialFocusOrFallback()
       return setIllustrationFrame(kind, focus)
     }
     ;(window as unknown as { __decayView?: unknown }).__decayView = {
@@ -51,6 +62,8 @@ function DecayViewApi() {
       frameIllustration,
       setIllustrationFrame,
       residentialFocusOrFallback,
+      commerceFocusOrFallback,
+      cornerShopFocusOrFallback,
     }
     return () => {
       delete (window as unknown as { __decayView?: unknown }).__decayView

@@ -55,19 +55,38 @@ export function comBaseBand(hex: string = COMMERCE_BEFORE.base): BufferGeometry 
   return comBox(1.02, 0.3, 1.02, hex, 0, 0.15, 0)
 }
 
-/** Flat roof deck + projecting cornice at top of mass. */
-export function comCorniceRoof(topY: number): BufferGeometry[] {
-  const deck = comBox(1.02, COM_MIN, 1.02, COMMERCE_BEFORE.roof, 0, topY + COM_MIN * 0.5, 0)
+/**
+ * Flat roof deck + projecting cornice (trim) + low parapet.
+ * Cornice/parapet scale slightly with frontage span (plot width cue).
+ */
+export function comCorniceRoof(
+  topY: number,
+  opts?: { span?: number; trimHex?: string; roofHex?: string },
+): BufferGeometry[] {
+  const span = Math.max(1.02, Math.min(1.2, opts?.span ?? 1.1))
+  const trim = opts?.trimHex ?? COMMERCE_BEFORE.cornice
+  const roof = opts?.roofHex ?? COMMERCE_BEFORE.roof
+  const deck = comBox(1.02, COM_MIN, 1.02, roof, 0, topY + COM_MIN * 0.5, 0)
   const cornice = comBox(
-    1.1,
-    Math.max(COM_MIN, 0.08),
-    1.1,
-    COMMERCE_BEFORE.cornice,
+    span,
+    Math.max(COM_MIN, 0.1),
+    span,
+    trim,
     0,
-    topY + 0.08 + COM_FLUSH,
+    topY + 0.1 + COM_FLUSH,
     0,
   )
-  return [deck, cornice]
+  // Low parapet above cornice — readable at mid distance.
+  const parapet = comBox(
+    span * 0.96,
+    Math.max(COM_MIN, 0.12),
+    span * 0.96,
+    trim,
+    0,
+    topY + 0.22,
+    0,
+  )
+  return [deck, cornice, parapet]
 }
 
 /** Stone band between ground and upper floors. */
@@ -88,16 +107,91 @@ export function comAwning(
   return comBox(0.22, Math.max(COM_MIN, 0.05), span, hex, -0.55, y, 0)
 }
 
-/** Cream sign band above awning / shopfront. */
+/**
+ * Striped awning — cream + accent (rust or teal) from district table.
+ * Width from plot frontage span. Bold at mid distance.
+ */
+export function comStripedAwning(
+  face: 'front' | 'side',
+  y: number,
+  span: number,
+  accentHex: string,
+  creamHex: string = COMMERCE_BEFORE.cream,
+): BufferGeometry[] {
+  const out: BufferGeometry[] = []
+  const s = Math.max(0.5, Math.min(1.05, span))
+  const stripes = 5
+  const stripeW = s / stripes
+  for (let i = 0; i < stripes; i++) {
+    const hex = i % 2 === 0 ? creamHex : accentHex
+    const o = -s * 0.5 + stripeW * (i + 0.5)
+    // Oversized depth/height so stripes read at half-distance mid LOD.
+    if (face === 'front') {
+      out.push(comBox(stripeW * 0.92, Math.max(COM_MIN, 0.12), 0.38, hex, o, y, -0.6))
+    } else {
+      out.push(comBox(0.38, Math.max(COM_MIN, 0.12), stripeW * 0.92, hex, -0.6, y, o))
+    }
+  }
+  return out
+}
+
+/** Cream / accent sign band above awning / shopfront. Width from frontage. */
 export function comSignBand(
   face: 'front' | 'side',
   y: number,
   span = 0.85,
+  hex: string = COMMERCE_BEFORE.cream,
 ): BufferGeometry {
+  const s = Math.max(0.55, Math.min(1.05, span))
   if (face === 'front') {
-    return comBox(span, Math.max(COM_MIN, 0.12), COM_MIN + COM_FLUSH, COMMERCE_BEFORE.cream, 0, y, -0.51 - COM_FLUSH)
+    return comBox(s, Math.max(COM_MIN, 0.2), 0.06, hex, 0, y, -0.54)
   }
-  return comBox(COM_MIN + COM_FLUSH, Math.max(COM_MIN, 0.12), span, COMMERCE_BEFORE.cream, -0.51 - COM_FLUSH, y, 0)
+  return comBox(0.06, Math.max(COM_MIN, 0.2), s, hex, -0.54, y, 0)
+}
+
+/** Recessed shop door on front (−Z), inset from the facade plane. */
+export function comRecessedDoor(
+  x: number,
+  height: number,
+  doorHex: string,
+): BufferGeometry[] {
+  const h = Math.max(0.55, height)
+  const niche = comBox(0.28, h, 0.12, COMMERCE_BEFORE.base, x, 0.3 + h * 0.35, -0.44)
+  const door = comBox(0.18, h * 0.85, COM_MIN, doorHex, x, 0.28 + h * 0.4, -0.5)
+  const glass = comBox(0.1, h * 0.35, COM_MIN, COMMERCE_BEFORE.glassBright, x, 0.55 + h * 0.35, -0.505)
+  return [niche, door, glass]
+}
+
+/**
+ * Arcaded ground floor — columns + arch lintels along street frontage.
+ * Count from bay/frontage span.
+ */
+export function comArcadeFront(
+  yTop: number,
+  bays: number,
+  pierHex: string = COMMERCE_BEFORE.pier,
+  trimHex: string = COMMERCE_BEFORE.trim,
+): BufferGeometry[] {
+  const out: BufferGeometry[] = []
+  const n = Math.max(3, Math.min(6, Math.floor(bays)))
+  const margin = 0.1
+  const span = 1 - margin * 2
+  const step = span / (n - 1)
+  const colH = Math.max(0.85, yTop - 0.2)
+  for (let i = 0; i < n; i++) {
+    const u = -0.5 + margin + i * step
+    out.push(comBox(0.08, colH, 0.08, pierHex, u, 0.15 + colH * 0.5, -0.52))
+  }
+  // Arch / lintel band
+  out.push(comBox(0.92, 0.12, 0.1, trimHex, 0, yTop - 0.06, -0.52))
+  // Soft arch caps between columns
+  for (let i = 0; i < n - 1; i++) {
+    const u0 = -0.5 + margin + i * step
+    const u1 = -0.5 + margin + (i + 1) * step
+    const mid = (u0 + u1) * 0.5
+    out.push(comBox(Math.abs(u1 - u0) * 0.7, 0.08, 0.06, trimHex, mid, yTop - 0.16, -0.53))
+  }
+  return out
 }
 
 /**
@@ -116,16 +210,10 @@ export function comShopfrontPanes(
   const gap = 0.04
   const total = cols * paneW + (cols - 1) * gap
   const start = -total * 0.5 + paneW * 0.5
-  const tintPanes = [
-    COMMERCE_BEFORE.glassBright,
-    COMMERCE_BEFORE.glassBlue,
-    COMMERCE_BEFORE.glassGreen,
-    COMMERCE_BEFORE.glassRed,
-  ] as const
   for (let i = 0; i < cols; i++) {
     const o = start + i * (paneW + gap)
-    // Occasional colored pane by column index (deterministic, no Math.random).
-    const glassHex = i === 0 ? tintPanes[1] : i === cols - 1 && cols > 2 ? tintPanes[2] : tintPanes[0]
+    // Lit-cream display glass (Stage 3) — no ochre / tinted panes.
+    const glassHex = COMMERCE_BEFORE.glassBright
     if (face === 'front') {
       out.push(
         comBox(paneW, h, COM_MIN, glassHex, o, yCenter, -0.51 - COM_FLUSH),
@@ -206,7 +294,7 @@ export function comFaceWindow(
 ): BufferGeometry[] {
   const w = opts?.w ?? 0.16
   const h = opts?.h ?? 0.3
-  const glassHex = opts?.glassHex ?? COMMERCE_BEFORE.glass
+  const glassHex = opts?.glassHex ?? COMMERCE_BEFORE.glassBright
   const trimHex = opts?.trimHex ?? COMMERCE_BEFORE.trim
   const flush = 0.51 + COM_FLUSH
   if (face === 'front' || face === 'back') {
@@ -243,8 +331,8 @@ export function comWindowGrid4Faces(
   const step = span / Math.max(1, nCols - 1)
   const us: number[] = []
   for (let i = 0; i < nCols; i++) us.push(-0.5 + margin + i * step)
-  const w = opts?.mid ? 0.22 : 0.15
-  const h = opts?.mid ? 0.34 : 0.28
+  const w = opts?.mid ? 0.28 : 0.16
+  const h = opts?.mid ? 0.4 : 0.28
   const faces: ComFace[] = ['front', 'back', 'left', 'right']
   const out: BufferGeometry[] = []
   const bands = Math.max(1, Math.floor(floors))

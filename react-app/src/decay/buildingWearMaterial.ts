@@ -15,7 +15,7 @@ import {
   GLASS_LIT,
   RAMP_BRICK,
   RAMP_BRICK_DEEP,
-  RAMP_CREAM,
+  RAMP_COMMERCE,
   RAMP_GLASS,
   RAMP_IND_BRICK,
   RAMP_LAV,
@@ -292,7 +292,8 @@ float roofCap = smoothstep(0.9, 0.98, relY);
 float corniceBand = smoothstep(0.84, 0.88, relY) * (1.0 - smoothstep(0.9, 0.94, relY));
 float stoopBand = (1.0 - smoothstep(0.0, 0.06, relY));
 float beltBand = smoothstep(0.28, 0.32, relY) * (1.0 - smoothstep(0.34, 0.38, relY));
-vec3 trimTone = mix(uToneCream, uToneBrick, creamWall); // brick accents on cream walls
+// Cream trim on brick and dusty-blue commerce (Stage 3); no brick accents on commerce.
+vec3 trimTone = uToneCream;
 col = mix(col, uToneSlate, isBox * roofCap);
 float trimAmt = isBox * max(max(corniceBand, stoopBand * 0.55), beltBand);
 col = mix(col, trimTone, trimAmt);
@@ -473,11 +474,11 @@ export function createWearUniforms(mat: MaterialityParams): WearUniformBag {
     uWearLayers2: {
       value: layerVec4b(mat),
     },
-    // Uniform slots: brick · brickDeep · indBrick · cream · lav (via aMatId 0–4).
+    // Uniform slots: brick · brickDeep · indBrick · commerceBlue · lav (via aMatId 0–4).
     uToneBrick: { value: new Color(RAMP_BRICK.base) },
     uToneConcrete: { value: new Color(RAMP_BRICK_DEEP.base) },
     uTonePlaster: { value: new Color(RAMP_IND_BRICK.base) },
-    uToneMetal: { value: new Color(RAMP_CREAM.base) },
+    uToneMetal: { value: new Color(RAMP_COMMERCE.base) },
     uToneClapboard: { value: new Color(RAMP_LAV.base) },
     uLightBrick: { value: new Color(RAMP_BRICK.light) },
     uDeepBrick: { value: new Color(RAMP_BRICK.deep) },
@@ -485,15 +486,15 @@ export function createWearUniforms(mat: MaterialityParams): WearUniformBag {
     uDeepConcrete: { value: new Color(RAMP_BRICK_DEEP.deep) },
     uLightPlaster: { value: new Color(RAMP_IND_BRICK.light) },
     uDeepPlaster: { value: new Color(RAMP_IND_BRICK.deep) },
-    uLightMetal: { value: new Color(RAMP_CREAM.light) },
-    uDeepMetal: { value: new Color(RAMP_CREAM.deep) },
+    uLightMetal: { value: new Color(RAMP_COMMERCE.light) },
+    uDeepMetal: { value: new Color(RAMP_COMMERCE.deep) },
     uLightClapboard: { value: new Color(RAMP_LAV.light) },
     uDeepClapboard: { value: new Color(RAMP_LAV.deep) },
     uGlassDeep: { value: new Color(RAMP_GLASS.deep) },
     uGlassLit: { value: new Color(GLASS_LIT) },
     uGlassSoft: { value: new Color(RAMP_GLASS.base) },
     uToneSlate: { value: new Color(RAMP_SLATE.base) },
-    uToneCream: { value: new Color(RAMP_CREAM.base) },
+    uToneCream: { value: new Color('#EBD9B4') },
     uRustBase: { value: new Color(RAMP_RUST.base) },
     uRustDeep: { value: new Color(RAMP_RUST.deep) },
     uVoidDeep: { value: new Color(RAMP_SLATE.deep) },
@@ -508,7 +509,7 @@ export function createWearUniforms(mat: MaterialityParams): WearUniformBag {
     uUseVertexBase: { value: 0 },
     uEra: { value: mat.era },
     uTintMode: { value: 0 },
-    uStageNew: { value: new Color(RAMP_CREAM.base) },
+    uStageNew: { value: new Color(RAMP_COMMERCE.base) },
     uStageSettled: { value: new Color('#C9A06A') },
     uStageAbandoned: { value: new Color('#A84828') },
     uStageReclaimed: { value: new Color('#8A4A78') },
@@ -563,7 +564,7 @@ export function syncWearUniforms(
   ;(u.uToneBrick.value as Color).set(RAMP_BRICK.base)
   ;(u.uToneConcrete.value as Color).set(RAMP_BRICK_DEEP.base)
   ;(u.uTonePlaster.value as Color).set(RAMP_IND_BRICK.base)
-  ;(u.uToneMetal.value as Color).set(RAMP_CREAM.base)
+  ;(u.uToneMetal.value as Color).set(RAMP_COMMERCE.base)
   ;(u.uToneClapboard.value as Color).set(RAMP_LAV.base)
   ;(u.uLightBrick.value as Color).set(RAMP_BRICK.light)
   ;(u.uDeepBrick.value as Color).set(RAMP_BRICK.deep)
@@ -571,15 +572,15 @@ export function syncWearUniforms(
   ;(u.uDeepConcrete.value as Color).set(RAMP_BRICK_DEEP.deep)
   ;(u.uLightPlaster.value as Color).set(RAMP_IND_BRICK.light)
   ;(u.uDeepPlaster.value as Color).set(RAMP_IND_BRICK.deep)
-  ;(u.uLightMetal.value as Color).set(RAMP_CREAM.light)
-  ;(u.uDeepMetal.value as Color).set(RAMP_CREAM.deep)
+  ;(u.uLightMetal.value as Color).set(RAMP_COMMERCE.light)
+  ;(u.uDeepMetal.value as Color).set(RAMP_COMMERCE.deep)
   ;(u.uLightClapboard.value as Color).set(RAMP_LAV.light)
   ;(u.uDeepClapboard.value as Color).set(RAMP_LAV.deep)
   ;(u.uGlassDeep.value as Color).set(RAMP_GLASS.deep)
   ;(u.uGlassLit.value as Color).set(GLASS_LIT)
   ;(u.uGlassSoft.value as Color).set(RAMP_GLASS.base)
   ;(u.uToneSlate.value as Color).set(RAMP_SLATE.base)
-  ;(u.uToneCream.value as Color).set(RAMP_CREAM.base)
+  ;(u.uToneCream.value as Color).set('#EBD9B4')
   ;(u.uRustBase.value as Color).set(RAMP_RUST.base)
   ;(u.uRustDeep.value as Color).set(RAMP_RUST.deep)
   ;(u.uVoidDeep.value as Color).set(RAMP_SLATE.deep)

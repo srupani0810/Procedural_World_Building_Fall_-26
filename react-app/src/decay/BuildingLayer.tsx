@@ -118,6 +118,81 @@ function kindOf(params: BuildingParams): FieldKind {
   return params.activeField
 }
 
+/** Densest main-street commerce cell — Stage 3 mid framing. */
+function commerceFocusFromInstances(
+  instances: {
+    x: number
+    z: number
+    landUse?: string | null
+    commerceKind?: string | null
+    part?: string | null
+  }[],
+): { x: number; z: number; n: number } {
+  const shops = instances.filter(
+    (b) =>
+      b.landUse === 'commerce' &&
+      (b.commerceKind === 'mainBlock' || b.commerceKind === 'downtownBlock') &&
+      b.part !== 'accent',
+  )
+  if (shops.length === 0) return { x: 28, z: 18, n: 0 }
+  const cell = 20
+  const bins = new Map<string, { n: number; sx: number; sz: number }>()
+  for (const b of shops) {
+    const ix = Math.floor(b.x / cell)
+    const iz = Math.floor(b.z / cell)
+    const key = `${ix}:${iz}`
+    const row = bins.get(key) ?? { n: 0, sx: 0, sz: 0 }
+    row.n += 1
+    row.sx += b.x
+    row.sz += b.z
+    bins.set(key, row)
+  }
+  let best: { n: number; sx: number; sz: number } | null = null
+  for (const row of bins.values()) {
+    if (!best || row.n > best.n) best = row
+  }
+  if (best && best.n >= 2) {
+    return { x: best.sx / best.n, z: best.sz / best.n, n: best.n }
+  }
+  const b = shops[0]!
+  return { x: b.x, z: b.z, n: 1 }
+}
+
+/** A corner-shop plot for Stage 3 close framing. */
+function cornerShopFocusFromInstances(
+  instances: {
+    x: number
+    z: number
+    landUse?: string | null
+    commerceKind?: string | null
+    housingCorner?: boolean | null
+    part?: string | null
+  }[],
+): { x: number; z: number; n: number } {
+  const corners = instances.filter(
+    (b) =>
+      b.landUse === 'commerce' &&
+      b.commerceKind === 'cornerShop' &&
+      b.part !== 'accent',
+  )
+  if (corners.length === 0) {
+    const any = instances.find((b) => b.landUse === 'commerce')
+    return any ? { x: any.x, z: any.z, n: 1 } : { x: 36, z: -22, n: 0 }
+  }
+  // Prefer a corner away from the absolute core so the shop reads at ¼ distance.
+  let best = corners[0]!
+  let bestScore = -1
+  for (const b of corners) {
+    const r = Math.hypot(b.x, b.z)
+    const score = r >= 25 && r <= 90 ? r : r * 0.3
+    if (score > bestScore) {
+      best = b
+      bestScore = score
+    }
+  }
+  return { x: best.x, z: best.z, n: 1 }
+}
+
 /** Densest housing cell off the downtown core — for mid/close Illustration framing. */
 function housingFocusFromInstances(
   instances: { x: number; z: number; landUse?: string | null; housingKind?: string | null; part?: string | null }[],
@@ -451,6 +526,18 @@ export function BuildingLayer({
               __decayHousingFocus?: { x: number; z: number; n: number }
             }
           ).__decayHousingFocus = housingFocusFromInstances(built.instances)
+          ;(
+            window as unknown as {
+              __decayCommerceFocus?: { x: number; z: number; n: number }
+            }
+          ).__decayCommerceFocus = commerceFocusFromInstances(built.instances)
+          ;(
+            window as unknown as {
+              __decayCornerShopFocus?: { x: number; z: number; n: number }
+            }
+          ).__decayCornerShopFocus = cornerShopFocusFromInstances(
+            built.instances,
+          )
         }
         if (graph) {
           ;(
@@ -593,6 +680,16 @@ export function BuildingLayer({
         __decayHousingFocus?: { x: number; z: number; n: number }
       }
     ).__decayHousingFocus = housingFocusFromInstances(seedInstances)
+    ;(
+      window as unknown as {
+        __decayCommerceFocus?: { x: number; z: number; n: number }
+      }
+    ).__decayCommerceFocus = commerceFocusFromInstances(seedInstances)
+    ;(
+      window as unknown as {
+        __decayCornerShopFocus?: { x: number; z: number; n: number }
+      }
+    ).__decayCornerShopFocus = cornerShopFocusFromInstances(seedInstances)
   }, [seedInstances])
   const formCensus = seedBuild.formCensus
 

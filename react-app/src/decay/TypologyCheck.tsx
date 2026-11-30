@@ -235,6 +235,9 @@ export function geosForForm(form: BuildingFormId): {
       brickToneIndex: 0,
       wallHex: t.colors.wallTones[0] ?? t.colors.wall,
       awningToneIndex: 0,
+      shopfront: form !== 'downtownBlock',
+      arcade: form === 'downtownBlock',
+      frontageSpan: 0.9,
     }
     return {
       near: commerceGeometryCached(v, 'near'),

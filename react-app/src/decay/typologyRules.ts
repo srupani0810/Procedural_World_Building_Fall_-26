@@ -76,7 +76,7 @@ export function allowedProps(form: GrammarFormId): ReadonlySet<PropKind> {
     case 'downtownBlock':
       return new Set(['awning', 'signboard', 'none'])
     case 'officeTower':
-      return new Set(['none'])
+      return new Set(['rooftopBox', 'none'])
     case 'factory':
       return new Set(['stack', 'dockDoor', 'pipeLink', 'none'])
     case 'warehouse':
@@ -578,11 +578,16 @@ const PROPS_FROM_SITE: TypologyRule = {
       ctx.form === 'mainBlock' ||
       ctx.form === 'downtownBlock'
     ) {
+      // SHOPFRONT_FROM_ROAD: awning+signboard when roadAccess high on main class
+      // (geometry gate in commerceForms); DISTRICT_AWNING_TABLE picks stripe pair.
       props = filterProps(ctx.form, ['awning', 'signboard'])
-      reason = 'commerce shopfront props'
+      reason =
+        ctx.roadAccess >= 0.45 && (ctx.roadClass ?? 0) >= 2
+          ? 'SHOPFRONT_FROM_ROAD high access + main class → awning+signboard'
+          : 'commerce shopfront props'
     } else if (ctx.form === 'officeTower') {
-      props = ['none']
-      reason = 'office — mechanical deferred Stage 3'
+      props = filterProps(ctx.form, ['rooftopBox'])
+      reason = 'office — setback crown + single rooftop mechanical box'
     } else if (ctx.form === 'factory') {
       const stackOn = area >= STACK_AREA_M2 || ctx.preferIndustrialProps
       props = filterProps(ctx.form, [stackOn ? 'stack' : 'none', 'dockDoor'])

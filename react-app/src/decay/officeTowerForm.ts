@@ -115,7 +115,7 @@ export function buildOfficeTowerNearGeometry(v: OfficeTowerVariant): BufferGeome
   const cols = Math.max(3, Math.min(5, t.windows.columns || 4))
   parts.push(
     ...comWindowGrid4Faces(shaftFloors, cols, baseH + 0.55, 0.9, {
-      glassHex: HOUSE_BEFORE.glassTeal,
+      glassHex: HOUSE_BEFORE.glassDay,
       trimHex: trim,
     }),
   )
@@ -140,7 +140,7 @@ export function buildOfficeTowerMidGeometry(v: OfficeTowerVariant): BufferGeomet
   const cols = Math.max(3, Math.min(5, t.windows.columns || 4))
   parts.push(
     ...comWindowGrid4Faces(shaftFloors, cols, baseH + 0.5, 0.9, {
-      glassHex: HOUSE_BEFORE.glassTeal,
+      glassHex: HOUSE_BEFORE.glassDay,
       trimHex: trim,
       mid: true,
     }),

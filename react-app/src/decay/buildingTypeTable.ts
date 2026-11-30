@@ -42,6 +42,8 @@ export type VariationRule =
   | 'blockPosition'
   | 'distanceToCenter'
   | 'blockPositionAndRim'
+  | 'roadAccessAndDistrict'
+  | 'roadAccessAndCentrality'
   | 'none'
 
 export type BuildingTypeSize = {
@@ -365,16 +367,16 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
       waterTank: false,
     },
     colors: {
-      wall: COMMERCE_BEFORE.cream,
+      wall: COMMERCE_BEFORE.stone,
       wallTones: [...FORM_PALETTES.cornerShop.wallTones],
       trim: COMMERCE_BEFORE.trim,
       roof: COMMERCE_BEFORE.roof,
       doorTones: COMMERCE_BEFORE.awnings,
-      awningTones: [COMMERCE_BEFORE.awnings[0]!],
+      awningTones: [COMMERCE_BEFORE.awnings[0]!, COMMERCE_BEFORE.awnings[1]!],
     },
     variation: {
       rule: 'blockPositionAndRim',
-      note: 'plotId + rim → cream wall / awning tone; floors from Height field',
+      note: 'dusty-blue tone + district awning table; corner entrance + shopfront',
     },
   },
 
@@ -426,11 +428,11 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
       trim: COMMERCE_BEFORE.trim,
       roof: COMMERCE_BEFORE.roof,
       doorTones: COMMERCE_BEFORE.awnings,
-      awningTones: [COMMERCE_BEFORE.awnings[1]!],
+      awningTones: [COMMERCE_BEFORE.awnings[0]!, COMMERCE_BEFORE.awnings[1]!],
     },
     variation: {
-      rule: 'blockPositionAndRim',
-      note: 'plotId + rim → cream wall / awning; upper window grid columns fixed',
+      rule: 'roadAccessAndDistrict',
+      note: 'shopfront when roadAccess high on main class; district awning stripes',
     },
   },
 
@@ -486,8 +488,8 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
       awningTones: [],
     },
     variation: {
-      rule: 'distanceToCenter',
-      note: 'high-centrality commerce; taller main-street mass',
+      rule: 'roadAccessAndCentrality',
+      note: 'pale blue-grey downtown; arcade when roadAccess ≥ 0.5',
     },
   },
 
@@ -522,7 +524,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
       sizeH: 0.18,
       frameDepth: 0.015,
       sillDepth: 0.03,
-      lintel: false,
+      lintel: true,
       bayAllowed: false,
     },
     entrance: {
@@ -536,7 +538,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     },
     colors: {
       wall: COMMERCE_BEFORE.lav,
-      wallTones: [...FORM_PALETTES.downtownBlock.wallTones],
+      wallTones: [...FORM_PALETTES.officeTower.wallTones],
       trim: COMMERCE_BEFORE.pier,
       roof: COMMERCE_BEFORE.downtownRoof,
       doorTones: [COMMERCE_BEFORE.trim],
@@ -544,7 +546,7 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     },
     variation: {
       rule: 'distanceToCenter',
-      note: 'few large central plots; base + shaft + setbacks + crown',
+      note: 'pale blue tower; setback crown + mechanical box; pier + lit-cream windows',
     },
   },
 

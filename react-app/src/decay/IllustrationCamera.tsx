@@ -82,6 +82,30 @@ export function residentialFocusOrFallback(): { x: number; z: number } {
   return { x: 52, z: -38 }
 }
 
+/** Main-street commerce cluster for Stage 3 mid captures. */
+export function commerceFocusOrFallback(): { x: number; z: number } {
+  const w = window as unknown as {
+    __decayCommerceFocus?: { x: number; z: number; n?: number }
+  }
+  const f = w.__decayCommerceFocus
+  if (f && Number.isFinite(f.x) && Number.isFinite(f.z) && (f.n ?? 1) > 0) {
+    return { x: f.x, z: f.z }
+  }
+  return { x: 28, z: 18 }
+}
+
+/** Corner shop focus for Stage 3 close captures. */
+export function cornerShopFocusOrFallback(): { x: number; z: number } {
+  const w = window as unknown as {
+    __decayCornerShopFocus?: { x: number; z: number; n?: number }
+  }
+  const f = w.__decayCornerShopFocus
+  if (f && Number.isFinite(f.x) && Number.isFinite(f.z) && (f.n ?? 1) > 0) {
+    return { x: f.x, z: f.z }
+  }
+  return { x: 36, z: -22 }
+}
+
 export function isometricPosition(dist: number): [number, number, number] {
   return [
     Math.cos(ELEV) * Math.sin(YAW) * dist,

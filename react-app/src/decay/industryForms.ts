@@ -466,12 +466,14 @@ export function industryArchetypeKey(v: IndustryVariant): string {
     return `${FORM_PALETTE_REV}|ind|fac|b${v.bodyToneIndex}|r${v.roof === 'sawtooth' ? 's' : 'f'}|k${v.hasStack ? 1 : 0}|i2`
   }
   if (v.kind === 'warehouse') {
-    return `${FORM_PALETTE_REV}|ind|wh|b${v.bodyToneIndex}|m${v.massing === 'shed' ? 's' : 't'}|i2`
+    // Stage 3: massing locked to tall (shed dropped — least visible) for awning budget.
+    return `${FORM_PALETTE_REV}|ind|wh|b${v.bodyToneIndex}|i3`
   }
   if (v.kind === 'heavy') {
     return `${FORM_PALETTE_REV}|ind|hv|b${v.bodyToneIndex}|k${v.stackCount}|t${v.hasTank ? 1 : 0}|i2`
   }
-  return `${FORM_PALETTE_REV}|ind|rl|b${v.bodyToneIndex}|p${v.railProp === 'shed' ? 's' : 't'}|i2`
+  // Stage 3: rail prop locked to shed (tank dropped — least visible).
+  return `${FORM_PALETTE_REV}|ind|rl|b${v.bodyToneIndex}|i3`
 }
 
 function bodyOf(v: IndustryVariant): string {
@@ -631,23 +633,18 @@ export function listIndustryArchetypes(): IndustryVariant[] {
     }
   }
   for (const b of tones) {
-    for (const massing of ['shed', 'tall'] as const) {
-      out.push({
-        kind: 'warehouse',
-        bodyToneIndex: b,
-        wallHex: INDUSTRY_BEFORE.warehouseBodies[b]!,
-        stories:
-          massing === 'shed'
-            ? INDUSTRY_MESH_STORIES.warehouseShed
-            : INDUSTRY_MESH_STORIES.warehouseTall,
-        roof: 'flat',
-        hasStack: false,
-        massing,
-        stackCount: 1,
-        hasTank: false,
-        railProp: 'shed',
-      })
-    }
+    out.push({
+      kind: 'warehouse',
+      bodyToneIndex: b,
+      wallHex: INDUSTRY_BEFORE.warehouseBodies[b]!,
+      stories: INDUSTRY_MESH_STORIES.warehouseTall,
+      roof: 'flat',
+      hasStack: false,
+      massing: 'tall',
+      stackCount: 1,
+      hasTank: false,
+      railProp: 'shed',
+    })
   }
   for (const b of tones) {
     for (const stackCount of [1, 2] as const) {
@@ -668,20 +665,18 @@ export function listIndustryArchetypes(): IndustryVariant[] {
     }
   }
   for (const b of tones) {
-    for (const railProp of ['shed', 'tank'] as const) {
-      out.push({
-        kind: 'rail',
-        bodyToneIndex: b,
-        wallHex: INDUSTRY_BEFORE.railBodies[b]!,
-        stories: INDUSTRY_MESH_STORIES.rail,
-        roof: 'flat',
-        hasStack: false,
-        massing: 'shed',
-        stackCount: 1,
-        hasTank: false,
-        railProp,
-      })
-    }
+    out.push({
+      kind: 'rail',
+      bodyToneIndex: b,
+      wallHex: INDUSTRY_BEFORE.railBodies[b]!,
+      stories: INDUSTRY_MESH_STORIES.rail,
+      roof: 'flat',
+      hasStack: false,
+      massing: 'shed',
+      stackCount: 1,
+      hasTank: false,
+      railProp: 'shed',
+    })
   }
   return out
 }

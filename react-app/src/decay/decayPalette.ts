@@ -14,7 +14,7 @@ export type Ramp = {
 }
 
 /** Bump when Before bake hexes change so archetype caches rebuild. */
-export const PALETTE_BAKE_REV = 'n1'
+export const PALETTE_BAKE_REV = 'n2'
 
 /** Prior maroon / lav After targets — wear ramps blend toward these. */
 export const AFTER = {
@@ -54,12 +54,26 @@ export const RAMP_IND_BRICK: Ramp = {
 /** @deprecated alias */
 export const RAMP_INDUSTRY_BRICK = RAMP_IND_BRICK
 
-/** Cream family — New mustard-ochre commerce; deep → After tan. */
+/**
+ * Cream / ochre family — walk-up after helpers + legacy ochre accents.
+ * Commerce no longer uses this ramp (see RAMP_COMMERCE).
+ */
 export const RAMP_CREAM: Ramp = {
   light: '#F0C06A',
   base: NEW.ochreLit,
   shadow: NEW.ochreSh,
   deep: AFTER.creamSh,
+}
+
+/**
+ * Commerce dusty blue — New lit/mid blue; abandoned/reclaimed → lavender / violet.
+ * No grey or black in the wear path.
+ */
+export const RAMP_COMMERCE: Ramp = {
+  light: NEW.comPale,
+  base: NEW.comLit,
+  shadow: NEW.comShade,
+  deep: AFTER.lavDeep,
 }
 
 /** Roofs — New slate-teal. */
@@ -183,6 +197,8 @@ export const GATED_PALETTE_HEX: readonly string[] = [
   RAMP_IND_BRICK.deep,
   RAMP_CREAM.shadow,
   RAMP_CREAM.deep,
+  RAMP_COMMERCE.shadow,
+  RAMP_COMMERCE.deep,
   RAMP_SLATE.shadow,
   RAMP_SLATE.deep,
   RAMP_LAV.shadow,
@@ -267,7 +283,8 @@ export function assertPaletteOk(): void {
 
 /**
  * Wall-family id written to existing aMatId (no new attribute).
- * 0 brick · 1 brickDeep · 2 indBrick · 3 cream · 4 lav
+ * 0 brick · 1 brickDeep · 2 indBrick · 3 commerceBlue · 4 lav
+ * Slot 3 formerly ochre "cream"; Stage 3 remaps it to dusty-blue commerce wear.
  */
 export const WallFamily = {
   brick: 0,
@@ -278,22 +295,26 @@ export const WallFamily = {
 } as const
 export type WallFamilyId = (typeof WallFamily)[keyof typeof WallFamily]
 
-/** Typology → wall family (unchanged mapping). */
+/**
+ * Typology → wall family.
+ * Commerce → slot 3 (RAMP_COMMERCE). Walk-up → brick (ochre walls wear toward maroon).
+ * Civic → lav (stone → lavender). Housing brick / industry unchanged.
+ */
 export const FORM_WALL_FAMILY: Record<string, WallFamilyId> = {
   row: WallFamily.brick,
-  walkup: WallFamily.cream,
+  walkup: WallFamily.brick,
   tenement: WallFamily.lav,
   cornerShop: WallFamily.cream,
   mainBlock: WallFamily.cream,
-  downtownBlock: WallFamily.lav,
-  officeTower: WallFamily.lav,
+  downtownBlock: WallFamily.cream,
+  officeTower: WallFamily.cream,
   factory: WallFamily.indBrick,
   warehouse: WallFamily.lav,
   heavyPlant: WallFamily.lav,
   heavy: WallFamily.indBrick,
   railYard: WallFamily.lav,
   rail: WallFamily.lav,
-  civic: WallFamily.cream,
+  civic: WallFamily.lav,
   housing: WallFamily.brick,
   commerce: WallFamily.cream,
   industry: WallFamily.indBrick,
@@ -308,13 +329,13 @@ export function wallFamilyFromForm(form: string | undefined | null): WallFamilyI
 export function wallBaseHex(family: WallFamilyId): string {
   if (family === WallFamily.brickDeep) return RAMP_BRICK_DEEP.base
   if (family === WallFamily.indBrick) return RAMP_IND_BRICK.base
-  if (family === WallFamily.cream) return RAMP_CREAM.base
+  if (family === WallFamily.cream) return RAMP_COMMERCE.base
   if (family === WallFamily.lav) return RAMP_LAV.base
   return RAMP_BRICK.base
 }
 
-/** Trim hex: cream on brick walls; brick accents on cream walls; cream on lav. */
+/** Trim hex: cream trim on commerce blue; cream on brick/lav. */
 export function trimBaseHex(family: WallFamilyId): string {
-  if (family === WallFamily.cream) return RAMP_BRICK.base
+  if (family === WallFamily.cream) return NEW.comTrim
   return NEW.trim
 }

@@ -1,71 +1,101 @@
-# STAGE 2B READY
+# STAGE 3 READY
 
 **Branch:** `typology-v3`  
 **Hard rules:** attrs 12 · draws < 250 · FPS ≥ 60 · archetypes ≤ 120
 
-## Stage 2b — housing + mid-rise fixes (by rule)
+## Stage 3 — commerce (dusty blue)
 
 | # | Check | Result |
 | ---: | --- | --- |
 | 1 | Build (`npm run build`, loads, no console errors) | **pass** |
-| 2 | Budgets (draws / FPS / attrs / archetypes) at 0 s and 48 s | **pass** — Ill t=0 draws **109** FPS **120**; t=48 draws **112** FPS **121**; attrs **12**; archetypes **114** |
-| 3 | Windows + roofs visible in `s2b-mid.png` vs Stage 2 baseline | **pass** — 4-face bay×story grids (cream / teal glass + trim sill/lintel); muted slate / rust / ochre roofs with overhang; ≤1 roof prop |
-| 4 | Lab housing grid variety + rule traces | **pass** — `lab-housing-grid-s2b.png`; row / walk-up / tenement traces (below) |
-| 5 | Decay at 24 s / 48 s + Claim on housing | **pass** — t=24 Frontier Abandoned (N 1978 · S 968 · A 516); t=48 Reclaimed (R 787); Claim by rule → claimed **48** |
+| 2 | Budgets at 0 s and 48 s | **pass** — Ill t=0 draws **119** FPS **~120**; t=48 draws **122** FPS **121**; attrs **12**; archetypes **114** |
+| 3 | Awnings / signboards / corners / cornices vs Stage 2b mid | **pass** — dusty-blue walls vs s2b mid (MAD ≈ 48); striped awnings + sign bands + cornice/parapet on shop forms; corner vestibule on corner shops |
+| 4 | Lab commerce grid + rule traces | **pass** — `lab-commerce-grid-s3.png`; corner / main / downtown traces (below) |
+| 5 | Decay 24 / 48 + Claim on commerce | **pass** — t=24 Abandoned (S 968 · A 516); t=48 Reclaimed (R 787); Claim by rule → claimed **48** |
 | 6 | Welcome flows | **pass** — Watch the timeline · 48s; Skip to Phase 2 |
 | 7 | Rules + determinism | **pass** — `runDeterminismTest(): ok=true, compared=72, mismatches=[]` |
 
+### Commerce palette table (Stage 3)
+
+| Role | Hex | Notes |
+| --- | --- | --- |
+| Lit | `#7FA3B8` | Primary wall (lighter than teal roads `#4A6670`) |
+| Mid | `#6A8DA3` | Second tone |
+| Shade | `#4F7388` | Third tone |
+| Deep | `#35526A` | Wear shadow (same-hue, not grey/black) |
+| Pale | `#A9C1CC` | Downtown / office primary |
+| Trim | `#EBD9B4` | Cream cornice / sign / trim |
+| Roof | `#2E3E48` | Slate |
+| Accent rust | `#A8453A` | Awning stripe / accent |
+| Awning teal | `#3F8F8A` | Alternate stripe |
+| Glass | lit cream (`HOUSE_BEFORE.glassDay`) | Upper + display panes |
+
+Wear: `RAMP_COMMERCE` (lit blue → lavender/violet `AFTER.lavDeep`). Housing brick, industry, civic wall hexes **unchanged**. Ochre removed from commerce forms.
+
+### Archetype budget (still 114)
+
+Funded commerce awning pairs by dropping least-visible industry axes:
+
+| Form | Was | Now | Change |
+| --- | ---: | ---: | --- |
+| cornerShop | 9 | **12** | + awning stripe (2) · floors bands 2 |
+| mainBlock | 9 | **12** | + awning stripe (2) · floors bands 2 |
+| warehouse | 6 | **3** | dropped massing (shed) — locked tall |
+| railYard | 6 | **3** | dropped prop (tank) — locked shed |
+| others | — | same | — |
+| **total** | 114 | **114** | |
+
 ### Capture framing
 
-- `s2b-city.png` — full plate (origin)
-- `s2b-mid.png` — ½ distance + 2× ortho zoom, residential focus
-- `s2b-close.png` — ¼ distance + 4× ortho zoom, same focus  
-City / mid / close MAD ≈ 50 / 49 / 56 (three distinct zooms).
+- `s3-city.png` — full plate
+- `s3-mid.png` — ½ distance, main-street commerce focus (`frameIllustration('mid','commerce')`)
+- `s3-close.png` — ¼ distance, corner-shop focus (`frameIllustration('close','corner')`)
 
 ### Screenshots
 
-- `react-app/public/typology-v3/s2b-city.png`
-- `react-app/public/typology-v3/s2b-mid.png`
-- `react-app/public/typology-v3/s2b-close.png`
-- `react-app/public/typology-v3/lab-housing-grid-s2b.png`
+- `react-app/public/typology-v3/s3-city.png`
+- `react-app/public/typology-v3/s3-mid.png`
+- `react-app/public/typology-v3/s3-close.png`
+- `react-app/public/typology-v3/lab-commerce-grid-s3.png`
 
-### Rules added / changed (Stage 2b)
+### Rules added / changed
 
-| Rule / bake | Change |
+| Rule | Change |
 | --- | --- |
-| `partWindowGrid4Faces` (+ commerce `comWindowGrid4Faces`) | Window columns = bay count; rows = stories; all four façades; cream / teal glass + trim sill/lintel; mid panes oversized for half-distance |
-| `ROW_STREET_ROOF` (via `ROOF_FROM_SITE` + `rowVariantFromSeed`) | Adjacent row units share roof family / cornice; corners may break |
-| `ROW_RIDGE_FROM_ASPECT` | Ridge along vs across from plot long axis |
-| `ROW_TONE_FROM_STREET` | District brick tone (2–3) from position along street |
-| `STORIES_FROM_SITE` | Row stories 2 or 3 from plot rule (unchanged path; instance scale) |
-| `PROPS_FROM_SITE` | ≤1 roof prop (single chimney / rooftopBox) |
-| `FORM_PALETTE_REV` `n5-h2d` | Muted slate `#5A6E78` / rust `#A85840` / ochre `#B88848` roofs; larger mid window bake |
+| `FORM_PALETTES` commerce + `COMMERCE_BEFORE` | Dusty-blue wall tones; cream trim; slate roof; no ochre |
+| `DISTRICT_AWNING_TABLE` | Fixed district → cream/rust or cream/teal stripes + sign accent |
+| `SHOPFRONT_FROM_ROAD` (via `PROPS_FROM_SITE` + `commerceForms`) | High roadAccess + main class → striped awning, signboard, recessed door, display glass |
+| Corner entrance | Chamfered 45° vestibule on corner shops (higher road face) |
+| Cornice + parapet | Every commercial mass — trim cornice + low parapet, span from frontage |
+| Downtown arcade | Columns + lintels when roadAccess / centrality ≥ 0.45 |
+| Office tower | Setback crown + rooftop mechanical (`rooftopBox`); pier + lit-cream window grid (2b kept) |
+| `RAMP_COMMERCE` / wall family slot 3 | Commerce wear → lavender/violet; walk-up→brick family; civic→lav |
+| Industry axes | Warehouse massing & rail prop locked (see budget) |
 
 ### Rule traces (3 buildings)
 
-**#0 · ROW HOUSE** — massing block · roof gableFront · bays 2 · trim corniceBand · props porch, chimney  
-- tone 0: district → palette band lookup → `TONE_FROM_DISTRICT`  
-- stories 2 / band 3: centrality 0.15, area 60 → 2 → `STORIES_FROM_SITE`  
-- roof gableFront: `ROW_STREET_ROOF` narrow w≤8.5 → gable → `ROOF_FROM_SITE`  
-- bays 2 · even · door left: frontage÷bayWidth → 2 → `FACADE_FROM_BAYS`  
-- props porch+chimney: porch + single chimney (street rhythm) → `PROPS_FROM_SITE`
-
-**#0 · WALK-UP** — massing L · roof flatCornice · bays 2 · trim floorBand · props bayWindow, chimney  
+**#0 · CORNER SHOP** — massing block · roof flatCornice · bays 2 · props awning, signboard  
 - tone 0 → `TONE_FROM_DISTRICT`  
-- stories 4 / band 4: outer/small → `STORIES_WALKUP_LO` → `STORIES_FROM_SITE`  
-- props bayWindow + single chimney → `PROPS_FROM_SITE`  
-- bays 2 · paired · door center: frontage÷bayWidth → 2 → `FACADE_FROM_BAYS`
+- stories 1 → `STORIES_FROM_SITE`  
+- props awning+signboard → `PROPS_FROM_SITE`  
+- bays 2 · door left → `FACADE_FROM_BAYS`
 
-**#0 · TENEMENT** — massing L · roof flatCornice · bays 2 · trim corniceBand · props rooftopBox, fireEscape  
+**#0 · MAIN-STREET BLOCK** — massing block · roof flatCornice · bays 2 · props awning, signboard  
 - tone 0 → `TONE_FROM_DISTRICT`  
-- stories 4 / band 4: `STORIES_TENEMENT_LO` → `STORIES_FROM_SITE`  
-- props rooftopBox (single roof prop) + fireEscape → `PROPS_FROM_SITE`  
-- bays 2 · grid · door center: frontage÷bayWidth → 2 → `FACADE_FROM_BAYS`
+- stories 2 → `STORIES_FROM_SITE`  
+- props awning+signboard → `PROPS_FROM_SITE`  
+- bays 2 · door center → `FACADE_FROM_BAYS`
+
+**#0 · DOWNTOWN BLOCK** — massing block · roof flatCornice · bays 2 · props awning, signboard  
+- tone 0 → `TONE_FROM_DISTRICT`  
+- stories 3 → `STORIES_FROM_SITE`  
+- props awning+signboard → `PROPS_FROM_SITE`  
+- bays 2 · grid → `FACADE_FROM_BAYS`
 
 ### Determinism
 
 `runDeterminismTest(): ok=true, compared=72, mismatches=[]`  
-Archetype budget total **114**.
+`FORM_PALETTE_REV` **n5-h3b** · archetypes **114**.
 
 ---
 
@@ -76,11 +106,12 @@ Archetype budget total **114**.
 | 0 Lab + typologyRules | done | look unchanged |
 | 1 City mix from rules | done | no new archetypes |
 | 2 Bold housing | done | framing fix + housing kits |
-| 2b Housing + mid-rise fixes | done | 4-face windows, street rhythm, cleaner roofs |
-| 3–7 | pending | wait for continue |
+| 2b Housing + mid-rise fixes | done | 4-face windows, street rhythm, roofs |
+| 3 Commerce dusty blue | done | shopfronts, corners, cornice, arcade, tower |
+| 4–7 | pending | wait for continue |
 
 ---
 
-## Stage 2 (archive)
+## Stage 2b (archive)
 
-Bold housing kits; residential mid/close framing; see commit `f71adfe`.
+Four-face window grids; row street rhythm; cleaner roofs; see commit `6e97055`.

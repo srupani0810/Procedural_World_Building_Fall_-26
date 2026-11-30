@@ -1,13 +1,15 @@
 /**
- * DECAY commerce low-rise — corner shop + main-street block.
- * Parts kit, Before colors. No department store / bank / tower yet.
- * No Math.random.
+ * DECAY commerce — corner shop, main block, downtown (Stage 3 dusty blue).
+ * Shopfronts, cornice/parapet, arcades by rule. No Math.random / no ochre.
  */
 
 import { BufferGeometry } from 'three'
 import type { BuildingInstance } from './buildings.ts'
 import { getBuildingType } from './buildingTypeTable.ts'
-import { COMMERCE_BEFORE } from './commercePalette.ts'
+import {
+  COMMERCE_BEFORE,
+  districtAwningStyle,
+} from './commercePalette.ts'
 import { storiesFromField, storiesFromFormFields } from './formHeight.ts'
 import type { BuildingFormId } from './buildingTypeTable.ts'
 import { FORM_PALETTE_REV, quantizeStoryBands } from './formPalette.ts'
@@ -16,14 +18,16 @@ import { sampleRecipe } from './typologyGrammar.ts'
 import {
   COM_FLUSH,
   COM_MIN,
-  comAwning,
+  comArcadeFront,
   comBaseBand,
   comBox,
   comCornerEntrance45,
   comCorniceRoof,
+  comRecessedDoor,
   comShopfrontPanes,
   comSignBand,
   comStoneBand,
+  comStripedAwning,
   comWallMass,
   comWindowGrid4Faces,
   mergeComParts,
@@ -54,12 +58,27 @@ export type CommerceVariant = {
   floors: number
   brickToneIndex: number
   wallHex: string
-  awningToneIndex: number
+  /** District awning stripe: 0 cream/rust · 1 cream/teal. */
+  awningToneIndex: 0 | 1
+  /** Shopfront kit when road access is high on a main street. */
+  shopfront: boolean
+  /** Downtown arcade when road-access rule says so. */
+  arcade: boolean
+  /** Frontage span cue (0.7–1.05) for awning / sign / cornice width. */
+  frontageSpan: number
+}
+
+function districtIdFromRim(rim: number): number {
+  return Math.min(5, Math.floor(Math.min(1, Math.max(0, rim)) * 6))
+}
+
+function frontageSpanFromWidth(plotWidth: number): number {
+  return Math.max(0.7, Math.min(1.05, plotWidth / 14))
 }
 
 /**
  * Corner plot → corner shop (1–2). Else → main-street block (2–4).
- * Floors from Height field (soft edge taper); brick/awning by plot id.
+ * Floors / tone / awning from site rules (district table, not random).
  */
 export function commerceVariantFromSeed(
   plotId: number,
@@ -70,29 +89,39 @@ export function commerceVariantFromSeed(
   const typeId = corner ? 'cornerShop' : 'mainBlock'
   const t = getBuildingType(typeId)
   const c = Math.min(1, Math.max(0, 1 - rim))
+  const plotWidth = corner ? 10 : 14
+  const plotDepth = corner ? 10 : 16
+  const districtId = districtIdFromRim(rim)
+  const roadClass = corner ? 2 : 3
+  const roadAccess = c
   const recipe = sampleRecipe(plotId, typeId, {
     corner,
     heightField: Math.min(1, Math.max(0, heightField * 0.7 + rim * 0.3)),
     centrality: c,
-    plotWidth: corner ? 10 : 14,
-    plotDepth: corner ? 10 : 16,
-    plotArea: corner ? 100 : 224,
+    plotWidth,
+    plotDepth,
+    plotArea: plotWidth * plotDepth,
     districtNoise: Math.min(1, Math.max(0, rim)),
-    districtId: Math.min(5, Math.floor(Math.min(1, Math.max(0, rim)) * 6)),
+    districtId,
     flatness: 0.75,
-    roadAccess: c,
-    roadClass: corner ? 2 : 3,
+    roadAccess,
+    roadClass,
   })
   const brickToneIndex = recipe.toneIndex
   const wallHex = t.colors.wallTones[brickToneIndex] ?? t.colors.wall
-  const awningToneIndex = 0
+  const awning = districtAwningStyle(districtId)
+  const awningToneIndex = awning.stripe
+  // Shopfront: high road access on main street (class ≥ 2).
+  const shopfront = roadAccess >= 0.45 && roadClass >= 2
+  const frontageSpan = frontageSpanFromWidth(plotWidth)
+
   if (corner) {
     const floors = quantizeStoryBands(
       recipe.storiesBand ||
         storiesFromField({ min: t.size.storyMin, max: t.size.storyMax }, heightField),
       t.size.storyMin,
       t.size.storyMax,
-      3,
+      2,
     )
     return {
       kind: 'cornerShop',
@@ -101,6 +130,9 @@ export function commerceVariantFromSeed(
       brickToneIndex,
       wallHex,
       awningToneIndex,
+      shopfront: true,
+      arcade: false,
+      frontageSpan,
     }
   }
 
@@ -109,9 +141,8 @@ export function commerceVariantFromSeed(
       storiesFromField({ min: t.size.storyMin, max: t.size.storyMax }, heightField),
     t.size.storyMin,
     t.size.storyMax,
-    3,
+    2,
   )
-  // Ground floor reads 1.3H when floors ≥ 2; single-story block stays 1H.
   const heightH = floors <= 1 ? 1 : 1.3 + (floors - 1)
   return {
     kind: 'mainBlock',
@@ -120,18 +151,28 @@ export function commerceVariantFromSeed(
     brickToneIndex,
     wallHex,
     awningToneIndex,
+    shopfront,
+    arcade: false,
+    frontageSpan,
   }
 }
 
-/** Cap: kind × floors(≤3 bands) × tone(3). No wallHex jitter in the key. */
+/**
+ * Cap: shop forms tone(3) × floors(2) × awning(2) = 12 each.
+ * Downtown / tower stay tone × floors/crown (arcade always on downtown for mid read).
+ */
 export function commerceArchetypeKey(v: CommerceVariant): string {
-  return [
+  const parts = [
     FORM_PALETTE_REV,
     'com',
     v.kind,
     `f${v.floors}`,
     `b${v.brickToneIndex}`,
-  ].join('|')
+  ]
+  if (v.kind === 'cornerShop' || v.kind === 'mainBlock') {
+    parts.push(`a${v.awningToneIndex}`)
+  }
+  return parts.join('|')
 }
 
 function formIdForKind(kind: CommerceKind): BuildingFormId {
@@ -149,12 +190,12 @@ export function commerceVariantFromInstance(
   rim: number,
   heightField = 0.5,
 ): CommerceVariant {
+  const districtId = districtIdFromRim(rim)
+  const awning = districtAwningStyle(districtId)
+  const c = Math.min(1, Math.max(0, 1 - rim))
   if (kind === 'officeTower') {
     const t = getBuildingType('officeTower')
-    const brickToneIndex = toneIndexFromDistrict(
-      Math.min(5, Math.floor(Math.min(1, Math.max(0, rim)) * 6)),
-      Math.min(1, Math.max(0, rim)),
-    )
+    const brickToneIndex = toneIndexFromDistrict(districtId, Math.min(1, Math.max(0, rim)))
     const floors = quantizeStoryBands(
       Math.max(t.size.storyMin, Math.round(stories)),
       t.size.storyMin,
@@ -167,7 +208,10 @@ export function commerceVariantFromInstance(
       floors,
       brickToneIndex,
       wallHex: t.colors.wallTones[brickToneIndex] ?? t.colors.wall,
-      awningToneIndex: 0,
+      awningToneIndex: awning.stripe,
+      shopfront: false,
+      arcade: false,
+      frontageSpan: 0.9,
     }
   }
   if (kind === 'downtownBlock') {
@@ -178,51 +222,64 @@ export function commerceVariantFromInstance(
       t.size.storyMax,
       3,
     )
-    const brickToneIndex = toneIndexFromDistrict(
-      Math.min(5, Math.floor(Math.min(1, Math.max(0, rim)) * 6)),
-      Math.min(1, Math.max(0, rim)),
-    )
+    const brickToneIndex = toneIndexFromDistrict(districtId, Math.min(1, Math.max(0, rim)))
+    // Arcade when road-access / centrality is mid-high; default on for mid-distance read.
+    const arcade = c >= 0.45
     return {
       kind: 'downtownBlock',
       heightH: floors <= 1 ? 1 : 1.3 + (floors - 1),
       floors,
       brickToneIndex,
       wallHex: t.colors.wallTones[brickToneIndex] ?? t.colors.wall,
-      awningToneIndex: 0,
+      awningToneIndex: awning.stripe,
+      shopfront: false,
+      arcade,
+      frontageSpan: frontageSpanFromWidth(20),
     }
   }
   return commerceVariantFromSeed(plotId, rim, kind === 'cornerShop', heightField)
+}
+
+function awningAccent(v: CommerceVariant): string {
+  const style = districtAwningStyle(v.awningToneIndex === 1 ? 1 : 0)
+  // Prefer table accent matching stripe index (district already encoded in index).
+  return style.accentHex
 }
 
 function buildCornerShop(v: CommerceVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
   const t = getBuildingType('cornerShop')
   const brick = v.wallHex || t.colors.wallTones[v.brickToneIndex] || t.colors.wall
-  const awning =
-    t.colors.awningTones[v.awningToneIndex] ?? t.colors.awningTones[0] ?? brick
+  const accent = awningAccent(v)
   const top = v.heightH
   const doorHex =
     t.colors.doorTones[
       pickIndex(v.brickToneIndex + 11, Math.max(1, t.colors.doorTones.length))
-    ] ?? awning
+    ] ?? accent
+  const span = v.frontageSpan
 
   parts.push(comWallMass(0.3, top, brick))
   parts.push(comBaseBand(COMMERCE_BEFORE.base))
-  // Shopfront wraps −Z and −X toward the 45° corner.
-  const cols = Math.max(1, t.windows.columns)
+  const cols = Math.max(2, t.windows.columns)
   const paneH = Math.min(t.windows.sizeH || 0.55, top - 0.38)
   const paneY = 0.3 + paneH * 0.5 + COM_FLUSH
   parts.push(...comShopfrontPanes('front', paneY, paneH, cols))
   parts.push(...comShopfrontPanes('side', paneY, paneH, cols))
-  parts.push(...comCornerEntrance45(doorHex, paneH + 0.1))
-  const awningY = 0.3 + paneH + 0.08
-  if (t.entrance.awning) {
-    parts.push(comAwning('front', awningY, awning, 0.72))
-    parts.push(comAwning('side', awningY, awning, 0.72))
+  parts.push(...comCornerEntrance45(doorHex, paneH + 0.15))
+  const awningY = 0.3 + paneH + 0.1
+  parts.push(...comStripedAwning('front', awningY, span * 0.85, accent))
+  parts.push(...comStripedAwning('side', awningY, span * 0.85, accent))
+  parts.push(comSignBand('front', awningY + 0.14, span * 0.9, COMMERCE_BEFORE.cream))
+  parts.push(comSignBand('side', awningY + 0.14, span * 0.9, COMMERCE_BEFORE.cream))
+  if (top > 1.4) {
+    parts.push(
+      ...comWindowGrid4Faces(1, cols, 1.15, 0.9, {
+        glassHex: HOUSE_BEFORE.glassDay,
+        trimHex: t.colors.trim,
+      }),
+    )
   }
-  parts.push(comSignBand('front', awningY + 0.12, 0.8))
-  parts.push(comSignBand('side', awningY + 0.12, 0.8))
-  if (t.roof.kind === 'flatCornice') parts.push(...comCorniceRoof(top))
+  parts.push(...comCorniceRoof(top, { span: 1.02 + span * 0.08, trimHex: t.colors.trim }))
   return mergeComParts(parts)
 }
 
@@ -230,27 +287,37 @@ function buildMainBlock(v: CommerceVariant): BufferGeometry {
   const parts: BufferGeometry[] = []
   const t = getBuildingType(formIdForKind(v.kind))
   const brick = v.wallHex || t.colors.wallTones[v.brickToneIndex] || t.colors.wall
-  const awning =
-    t.colors.awningTones[v.awningToneIndex] ?? t.colors.awningTones[0] ?? brick
+  const accent = awningAccent(v)
   const groundTop = 1.3
   const top = v.heightH
-  const glassHex =
-    v.kind === 'downtownBlock' ? HOUSE_BEFORE.glassTeal : HOUSE_BEFORE.glassDay
+  const glassHex = HOUSE_BEFORE.glassDay
+  const span = v.frontageSpan
+  const doorHex =
+    t.colors.doorTones[
+      pickIndex(v.brickToneIndex + 3, Math.max(1, t.colors.doorTones.length))
+    ] ?? accent
 
   parts.push(comWallMass(0, groundTop, brick))
   parts.push(comBaseBand(COMMERCE_BEFORE.base))
-  // Ground shopfronts + awnings
-  const paneH = 0.7
-  const paneY = 0.3 + paneH * 0.5
-  const groundCols = Math.max(1, t.windows.columns)
-  parts.push(...comShopfrontPanes('front', paneY, paneH, groundCols))
-  if (t.entrance.awning) {
-    parts.push(comAwning('front', groundTop - 0.22, awning, 0.88))
+
+  if (v.kind === 'downtownBlock' && v.arcade) {
+    parts.push(
+      ...comArcadeFront(groundTop - 0.05, t.windows.columns || 5, t.colors.trim, t.colors.trim),
+    )
+  } else if (v.shopfront) {
+    const paneH = 0.75
+    const paneY = 0.32 + paneH * 0.5
+    const groundCols = Math.max(2, t.windows.columns)
+    parts.push(...comShopfrontPanes('front', paneY, paneH, groundCols))
+    parts.push(...comRecessedDoor(0.22, paneH + 0.05, doorHex))
+    parts.push(...comStripedAwning('front', groundTop - 0.2, span, accent))
+    parts.push(comSignBand('front', groundTop - 0.05, span * 0.95, COMMERCE_BEFORE.cream))
+  } else {
+    const paneH = 0.55
+    parts.push(...comShopfrontPanes('front', 0.3 + paneH * 0.5, paneH, 3))
   }
-  parts.push(comSignBand('front', groundTop - 0.08, 0.92))
   parts.push(comStoneBand(groundTop + 0.04))
 
-  // Upper brick mass + 4-face window grid (bay columns × story rows).
   parts.push(comWallMass(groundTop + 0.08, top, brick, 0))
   const upperFloors = Math.max(0, v.floors - 1)
   const cols = Math.max(2, Math.min(5, t.windows.columns || 4))
@@ -266,24 +333,34 @@ function buildMainBlock(v: CommerceVariant): BufferGeometry {
     parts.push(comStoneBand(groundTop + f * 1.0))
   }
 
-  if (t.roof.kind === 'flatCornice') parts.push(...comCorniceRoof(top))
+  parts.push(...comCorniceRoof(top, { span: 1.02 + span * 0.08, trimHex: t.colors.trim }))
   return mergeComParts(parts)
 }
 
-/** Mid LOD — wall + cream belt + 4-face window grid + cornice. */
+/** Mid LOD — shopfront / arcade silhouette + cornice + 4-face windows. */
 function buildMainBlockMid(v: CommerceVariant): BufferGeometry {
   const t = getBuildingType(formIdForKind(v.kind))
   const brick = v.wallHex || t.colors.wallTones[v.brickToneIndex] || t.colors.wall
   const trim = t.colors.trim
+  const accent = awningAccent(v)
   const groundTop = 1.3
   const top = v.heightH
-  const glassHex =
-    v.kind === 'downtownBlock' ? HOUSE_BEFORE.glassTeal : HOUSE_BEFORE.glassDay
+  const glassHex = HOUSE_BEFORE.glassDay
+  const span = v.frontageSpan
   const parts: BufferGeometry[] = [
     comWallMass(0, top, brick),
     comBaseBand(COMMERCE_BEFORE.base),
     comBox(1.05, Math.max(COM_MIN, 0.08), 1.05, trim, 0, groundTop + 0.04, 0),
   ]
+  if (v.kind === 'downtownBlock' && v.arcade) {
+    parts.push(...comArcadeFront(groundTop - 0.05, t.windows.columns || 5, trim, trim))
+  } else if (v.shopfront || v.kind === 'mainBlock') {
+    parts.push(
+      comBox(span * 0.9, 0.55, COM_MIN, COMMERCE_BEFORE.glassBright, 0, 0.55, -0.51 - COM_FLUSH),
+    )
+    parts.push(...comStripedAwning('front', groundTop - 0.18, span, accent))
+    parts.push(comSignBand('front', groundTop - 0.02, span * 0.92, COMMERCE_BEFORE.cream))
+  }
   const upperFloors = Math.max(1, v.floors - 1)
   const cols = Math.max(2, Math.min(5, t.windows.columns || 4))
   parts.push(
@@ -293,8 +370,7 @@ function buildMainBlockMid(v: CommerceVariant): BufferGeometry {
       mid: true,
     }),
   )
-  if (t.roof.kind === 'flatCornice') parts.push(...comCorniceRoof(top))
-  else parts.push(comBox(1.04, COM_MIN, 1.04, COMMERCE_BEFORE.roof, 0, top + COM_MIN * 0.5, 0))
+  parts.push(...comCorniceRoof(top, { span: 1.08, trimHex: trim }))
   return mergeComParts(parts)
 }
 
@@ -325,9 +401,7 @@ export function commerceGeometryCached(
   band: 'near' | 'mid' | 'far' = 'near',
 ): BufferGeometry {
   const key = commerceArchetypeKey(v)
-  // Corner shops stay near-detail only (already light); mid/far = wall mass.
   if (v.kind === 'officeTower') {
-    // Towers use officeTowerForm LOD meshes — placeholder mass if asked here.
     const brick = v.wallHex || COMMERCE_BEFORE.bricks[0]!
     return mergeComParts([comWallMass(0, v.heightH, brick)])
   }
@@ -344,14 +418,18 @@ export function commerceGeometryCached(
       const t = getBuildingType('cornerShop')
       const wall = v.wallHex || t.colors.wallTones[v.brickToneIndex] || t.colors.wall
       const trim = t.colors.trim
+      const accent = awningAccent(v)
       const top = v.heightH
+      const span = v.frontageSpan
       if (band === 'mid') {
         simple = mergeComParts([
           comWallMass(0, top, wall),
           comBaseBand(COMMERCE_BEFORE.base),
-          comBox(1.05, Math.max(COM_MIN, 0.08), 1.05, trim, 0, Math.min(1.1, top * 0.55), 0),
-          comBox(0.88, 0.14, COM_MIN, COMMERCE_BEFORE.glass, 0, Math.min(0.85, top * 0.45), -0.51 - COM_FLUSH),
-          ...comCorniceRoof(top),
+          comBox(span * 0.85, 0.5, COM_MIN, COMMERCE_BEFORE.glassBright, 0, 0.5, -0.51 - COM_FLUSH),
+          comBox(0.35, 0.55, 0.35, COMMERCE_BEFORE.cream, -0.4, 0.45, -0.4),
+          ...comStripedAwning('front', Math.min(1.0, top * 0.7), span * 0.85, accent),
+          comSignBand('front', Math.min(1.15, top * 0.78), span * 0.88, COMMERCE_BEFORE.cream),
+          ...comCorniceRoof(top, { span: 1.08, trimHex: trim }),
         ])
       } else {
         simple = mergeComParts([
@@ -363,7 +441,6 @@ export function commerceGeometryCached(
     }
     return simple
   }
-  // mainBlock + downtownBlock share the main-street massing kit.
   const cache = band === 'near' ? nearCache : band === 'mid' ? midCache : farCache
   let g = cache.get(key)
   if (!g) {
@@ -398,7 +475,6 @@ export function massCommerce(
   const t = getBuildingType(formId)
   const width = Math.max(t.size.minWidth, inst.width * t.size.widthMult)
   const depth = Math.max(t.size.minDepth, inst.depth * t.size.depthMult)
-  // Cap uses the massed shaft (no minWidth inflate) so tiny lots aren't rated as fat.
   const shaftW = Math.max(0.5, inst.width * t.size.widthMult)
   const shaftD = Math.max(0.5, inst.depth * t.size.depthMult)
   const stories = storiesFromFormFields(formId, {
@@ -410,7 +486,6 @@ export function massCommerce(
     depth: shaftD,
     storyHeight: inst.storyHeight,
   })
-  // mainBlock keeps the short visual proportion; downtown/tower use real stories.
   const heightH =
     kind === 'mainBlock'
       ? stories <= 1
@@ -470,7 +545,6 @@ export function assignCommerceKinds(
   let towers = 0
   for (const s of towerRanked) {
     if (towers >= towerCap) break
-    // Very center + largest plots (area gate ≈ shaft for mid tower under ratio 4).
     if (s.centrality < 0.78 || s.area < 90) continue
     byId.set(s.plotId, 'officeTower')
     counts.officeTower += 1
@@ -478,7 +552,6 @@ export function assignCommerceKinds(
     towers += 1
   }
 
-  // Prefer larger central plots for downtown so 5–8 stories can clear the shaft cap.
   const downtownRanked = [...sites]
     .filter((s) => !taken.has(s.plotId) && !s.corner && s.centrality >= 0.62)
     .sort((a, b) => {
@@ -487,7 +560,6 @@ export function assignCommerceKinds(
       return a.plotId - b.plotId
     })
   for (const s of downtownRanked) {
-    // ~4 m shaft after massing needs plot area well above strip lots.
     if (s.area < 55) continue
     byId.set(s.plotId, 'downtownBlock')
     counts.downtownBlock += 1
@@ -505,7 +577,7 @@ export function assignCommerceKinds(
 
   for (const s of sites) {
     if (taken.has(s.plotId)) continue
-    const kind: CommerceKind = s.nearMain ? 'mainBlock' : 'mainBlock'
+    const kind: CommerceKind = 'mainBlock'
     byId.set(s.plotId, kind)
     counts[kind] += 1
   }
@@ -520,5 +592,4 @@ export function assignCommerceKinds(
   return { byId, counts, summary }
 }
 
-// silence unused when storiesFromField only used in legacy path
 void storiesFromField
