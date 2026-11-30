@@ -141,6 +141,10 @@ export function DecayDebugPanel({
   )
 
   useEffect(() => {
+    if (typologyLabOpen) setCollapsed(true)
+  }, [typologyLabOpen])
+
+  useEffect(() => {
     const id = window.setInterval(() => {
       setLive(readDebugLive())
     }, DEBUG_TICK_MS)

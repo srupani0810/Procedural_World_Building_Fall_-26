@@ -100,6 +100,52 @@ body.typology-lab-open .decay-shell {
   color: #f6ebd2;
 }
 
+.typology-lab-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #cbb9a8;
+  cursor: pointer;
+}
+
+.typology-lab-check input {
+  accent-color: #d12e1f;
+}
+
+.typology-lab-trace {
+  flex: 0 0 auto;
+  padding: 8px 14px 10px;
+  border-bottom: 1px solid #2b1a24;
+  background: #120a0e;
+  font-size: 10px;
+  line-height: 1.45;
+  color: #cbb9a8;
+  max-height: 7.5rem;
+  overflow: auto;
+}
+
+.typology-lab-trace strong {
+  color: #d12e1f;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-right: 10px;
+}
+
+.typology-lab-trace-recipe {
+  color: #f6ebd2;
+}
+
+.typology-lab-trace-body {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 10px;
+  color: #9a8a96;
+}
+
 .typology-lab-canvas {
   flex: 1 1 auto;
   min-height: 0;

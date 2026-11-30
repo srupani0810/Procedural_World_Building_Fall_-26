@@ -1,6 +1,6 @@
 /**
- * Typology lab — labeled grid of each form × 6 seeded near-LOD variants
- * on typical in-city plot footprints. Reuses city form builders.
+ * Typology lab — 4×3 grid of 12 seeded near-LOD variants per form.
+ * Labels off by default; city-distance view; rule trace for selection.
  */
 
 import { Canvas, useThree } from '@react-three/fiber'
@@ -19,10 +19,11 @@ import {
   createDefaultMateriality,
   materialityForCompare,
 } from '../materiality.ts'
+import { DECAY_FIELD_HALF } from '../params.ts'
 import {
   attachTypologyWearAttrs,
   nearGeometryForFormVariant,
-  recipeLabelForFormVariant,
+  recipeAndTraceForFormVariant,
   TYPOLOGY_FORMS,
   TYPOLOGY_VARIANT_COUNT,
 } from './formNearGeo.ts'
@@ -36,7 +37,7 @@ import {
 import './TypologyLab.css'
 
 export type TypologyFamily = 'all' | 'housing' | 'commerce' | 'industry' | 'civic'
-export type TypologyViewMode = 'threeQuarter' | 'side'
+export type TypologyViewMode = 'threeQuarter' | 'side' | 'cityDistance'
 
 type Props = {
   open: boolean
@@ -44,6 +45,8 @@ type Props = {
   initialFamily?: TypologyFamily
   initialSeed?: number
   initialWear?: number
+  /** Force-collapse the debug panel while the lab is open. */
+  onLabOpenChange?: (open: boolean) => void
 }
 
 const FAMILY_ORDER: Array<'housing' | 'commerce' | 'industry' | 'civic'> = [
@@ -52,6 +55,9 @@ const FAMILY_ORDER: Array<'housing' | 'commerce' | 'industry' | 'civic'> = [
   'industry',
   'civic',
 ]
+
+const GRID_COLS = 4
+const GRID_ROWS = 3
 
 function formsForFamily(family: TypologyFamily): BuildingFormId[] {
   if (family === 'all') return TYPOLOGY_FORMS
@@ -120,6 +126,9 @@ function VariantCell({
   material,
   x,
   z,
+  showLabels,
+  selected,
+  onSelect,
 }: {
   form: BuildingFormId
   seed: number
@@ -128,6 +137,9 @@ function VariantCell({
   material: ReturnType<typeof createLabBuildingWearMaterial>['material']
   x: number
   z: number
+  showLabels: boolean
+  selected: boolean
+  onSelect: () => void
 }) {
   const plot = LAB_PLOT_SIZE[form]
   const stories = labStoriesForVariant(form, variantIndex)
@@ -138,14 +150,13 @@ function VariantCell({
     return attachTypologyWearAttrs(base, wear, form, seed, variantIndex)
   }, [form, seed, variantIndex, wear])
 
-  const recipe = useMemo(
-    () => recipeLabelForFormVariant(form, seed, variantIndex),
+  const { recipe, traceCompact } = useMemo(
+    () => recipeAndTraceForFormVariant(form, seed, variantIndex),
     [form, seed, variantIndex],
   )
 
   useEffect(() => () => geo.dispose(), [geo])
 
-  // City: scale X/Z = footprint, Y = storyHeight (3.1); local Y encodes stories.
   const sx = mass.width
   const sy = LAB_STORY_HEIGHT
   const sz = mass.depth
@@ -159,106 +170,54 @@ function VariantCell({
         scale={[sx, sy, sz]}
         castShadow={false}
         receiveShadow={false}
+        onClick={(e) => {
+          e.stopPropagation()
+          onSelect()
+        }}
       />
-      <Html
-        position={[0, 0.08, plot.d * 0.5 + 1.1]}
-        center
-        className="typology-lab-html-label is-recipe"
-        style={{ pointerEvents: 'none', maxWidth: '11rem', fontSize: '10px' }}
-      >
-        {recipe}
-      </Html>
-    </group>
-  )
-}
-
-function FormRow({
-  form,
-  seed,
-  wear,
-  material,
-  z,
-  cellPitch,
-}: {
-  form: BuildingFormId
-  seed: number
-  wear: number
-  material: ReturnType<typeof createLabBuildingWearMaterial>['material']
-  z: number
-  cellPitch: number
-}) {
-  const label = BUILDING_TYPE_DEFAULTS[form].label
-  const plot = LAB_PLOT_SIZE[form]
-  const rowWidth = (TYPOLOGY_VARIANT_COUNT - 1) * cellPitch
-  const labelZ = plot.d * 0.5 + 2.4
-
-  return (
-    <group position={[0, 0, z]}>
-      {Array.from({ length: TYPOLOGY_VARIANT_COUNT }, (_, i) => (
-        <VariantCell
-          key={i}
-          form={form}
-          seed={seed}
-          variantIndex={i}
-          wear={wear}
-          material={material}
-          x={-rowWidth * 0.5 + i * cellPitch}
-          z={0}
-        />
-      ))}
-      <Html
-        position={[0, 0.05, labelZ]}
-        center
-        className="typology-lab-html-label"
-        style={{ pointerEvents: 'none' }}
-      >
-        {label}
-      </Html>
-    </group>
-  )
-}
-
-function ScaleBar({ x, z }: { x: number; z: number }) {
-  return (
-    <group position={[x, 0.05, z]}>
-      <mesh position={[5, 0, 0]}>
-        <boxGeometry args={[10, 0.1, 0.4]} />
-        <meshBasicMaterial color="#f6ebd2" />
-      </mesh>
-      <mesh position={[0, 0, 0]}>
-        <boxGeometry args={[0.25, 0.28, 0.55]} />
-        <meshBasicMaterial color="#d12e1f" />
-      </mesh>
-      <mesh position={[10, 0, 0]}>
-        <boxGeometry args={[0.25, 0.28, 0.55]} />
-        <meshBasicMaterial color="#d12e1f" />
-      </mesh>
-      <Html position={[5, 0.7, 0]} center className="typology-lab-html-label is-scale">
-        10 m
-      </Html>
+      {selected ? (
+        <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
+          <ringGeometry args={[Math.max(plot.w, plot.d) * 0.42, Math.max(plot.w, plot.d) * 0.48, 32]} />
+          <meshBasicMaterial color="#d12e1f" transparent opacity={0.85} depthWrite={false} />
+        </mesh>
+      ) : null}
+      {showLabels ? (
+        <Html
+          position={[0, 0.08, plot.d * 0.5 + 1.1]}
+          center
+          className="typology-lab-html-label is-recipe"
+          style={{ pointerEvents: 'none', maxWidth: '11rem', fontSize: '10px' }}
+        >
+          {recipe}
+          <br />
+          <span style={{ opacity: 0.75 }}>{traceCompact.slice(0, 120)}</span>
+        </Html>
+      ) : null}
     </group>
   )
 }
 
 function LabScene({
-  family,
+  form,
   seed,
   wear,
   viewMode,
+  showLabels,
+  selectedIndex,
+  onSelect,
 }: {
-  family: TypologyFamily
+  form: BuildingFormId
   seed: number
   wear: number
   viewMode: TypologyViewMode
+  showLabels: boolean
+  selectedIndex: number
+  onSelect: (i: number) => void
 }) {
-  const forms = useMemo(() => formsForFamily(family), [family])
-  const pitch = useMemo(() => maxPlotSpan(forms) * 1.5, [forms])
-  const rowPitch = useMemo(() => {
-    let maxD = 1
-    for (const f of forms) maxD = Math.max(maxD, LAB_PLOT_SIZE[f].d)
-    // Clearance below label + next row's plot: ≥ 1.5× largest footprint.
-    return Math.max(pitch, maxD * 1.5 + 6)
-  }, [forms, pitch])
+  const forms = useMemo(() => [form], [form])
+  const widest = useMemo(() => maxPlotSpan(forms), [forms])
+  /** Cell pitch ≥ 1.5× widest building. */
+  const cellPitch = useMemo(() => widest * 1.5, [widest])
 
   const matLive = useMemo(
     () => materialityForCompare(createDefaultMateriality()),
@@ -274,156 +233,97 @@ function LabScene({
 
   useEffect(() => () => bundle.material.dispose(), [bundle])
 
-  const layout = useMemo(() => {
-    const rows: Array<{
-      kind: 'family' | 'form'
-      form?: BuildingFormId
-      family?: string
-      z: number
-      x: number
-    }> = []
-    // Side/elevation: forms side-by-side along X so façades don't occlude.
-    // 3/4: forms stacked along Z.
-    if (viewMode === 'side') {
-      const blockW = (TYPOLOGY_VARIANT_COUNT - 1) * pitch + maxPlotSpan(forms) + pitch * 0.35
-      let x = 0
-      const formList: BuildingFormId[] = []
-      if (family === 'all') {
-        for (const fam of FAMILY_ORDER) {
-          formList.push(
-            ...forms.filter((f) => BUILDING_TYPE_DEFAULTS[f].family === fam),
-          )
-        }
-      } else {
-        formList.push(...forms)
-      }
-      for (const form of formList) {
-        rows.push({ kind: 'form', form, z: 0, x })
-        x += blockW
-      }
-      return { rows, depth: rowPitch, rowPitch, width: Math.max(x, blockW), mode: 'side' as const }
+  const cells = useMemo(() => {
+    const out: Array<{ i: number; x: number; z: number }> = []
+    const rowW = (GRID_COLS - 1) * cellPitch
+    const colD = (GRID_ROWS - 1) * cellPitch
+    for (let i = 0; i < TYPOLOGY_VARIANT_COUNT; i++) {
+      const col = i % GRID_COLS
+      const row = Math.floor(i / GRID_COLS)
+      out.push({
+        i,
+        x: -rowW * 0.5 + col * cellPitch,
+        z: -colD * 0.5 + row * cellPitch,
+      })
     }
+    return out
+  }, [cellPitch])
 
-    let z = 0
-    if (family === 'all') {
-      for (const fam of FAMILY_ORDER) {
-        const group = forms.filter((f) => BUILDING_TYPE_DEFAULTS[f].family === fam)
-        if (group.length === 0) continue
-        rows.push({ kind: 'family', family: fam, z, x: 0 })
-        z += 3
-        for (const form of group) {
-          rows.push({ kind: 'form', form, z, x: 0 })
-          z += rowPitch
-        }
-        z += rowPitch * 0.2
-      }
-    } else {
-      for (const form of forms) {
-        rows.push({ kind: 'form', form, z, x: 0 })
-        z += rowPitch
-      }
-    }
-    return {
-      rows,
-      depth: Math.max(z, rowPitch),
-      rowPitch,
-      width: (TYPOLOGY_VARIANT_COUNT - 1) * pitch + maxPlotSpan(forms),
-      mode: 'threeQuarter' as const,
-    }
-  }, [family, forms, rowPitch, pitch, viewMode])
+  const span = cellPitch * Math.max(GRID_COLS, GRID_ROWS)
 
   const { camera, invalidate } = useThree()
   useLayoutEffect(() => {
-    const midZ = layout.mode === 'side' ? 0 : layout.depth * 0.5 - layout.rowPitch * 0.5
-    const midX = layout.mode === 'side' ? layout.width * 0.5 - pitch : 0
-    const spanX = layout.width
-    const spanZ = Math.max(layout.depth, layout.rowPitch)
-    const span = Math.max(spanX, spanZ)
-
-    if (viewMode === 'side') {
-      // Straight-on elevation of −Z façades.
-      const dist = Math.max(40, maxPlotSpan(forms) * 2.2)
-      const tallest = Math.max(
-        ...forms.map((f) => labMassSize(f, BUILDING_TYPE_DEFAULTS[f].size.storyMax).height),
-        20,
+    if (viewMode === 'cityDistance') {
+      // Match Illustration View framing scale (field half → viewH).
+      const half = DECAY_FIELD_HALF
+      const viewH = half * 2.48
+      const dist = half * 1.85
+      const yaw = Math.PI / 4
+      const elev = (35 * Math.PI) / 180
+      camera.position.set(
+        Math.cos(elev) * Math.sin(yaw) * dist,
+        2 + Math.sin(elev) * dist,
+        Math.cos(elev) * Math.cos(yaw) * dist,
       )
-      camera.position.set(midX, tallest * 0.45, midZ - dist)
-      camera.lookAt(midX, tallest * 0.35, midZ)
+      camera.lookAt(0, 2, 0)
+      if ('zoom' in camera) {
+        const ortho = camera as typeof camera & { zoom: number }
+        // Lab canvas height ≈ window; approximate city zoom so the 4×3 reads as city-scale.
+        ortho.zoom = Math.max(0.28, 720 / Math.max(1, viewH))
+      }
+    } else if (viewMode === 'side') {
+      const dist = Math.max(40, widest * 2.2)
+      const tallest = labMassSize(form, BUILDING_TYPE_DEFAULTS[form].size.storyMax).height
+      camera.position.set(0, tallest * 0.45, -dist)
+      camera.lookAt(0, tallest * 0.35, 0)
+      if ('zoom' in camera) {
+        const ortho = camera as typeof camera & { zoom: number }
+        ortho.zoom = Math.max(2, Math.min(16, 520 / Math.max(span, 40)))
+      }
     } else {
-      const dist = span * 0.75
-      camera.position.set(dist * 0.95, dist * 0.68, midZ + dist * 0.95)
-      camera.lookAt(0, span * 0.06, midZ)
-    }
-
-    if ('zoom' in camera) {
-      const ortho = camera as typeof camera & { zoom: number }
-      // Industry: pull in so stacks / sawtooth / tanks stay readable.
-      const industryBoost = family === 'industry' ? 1.55 : 1
-      const fit =
-        (viewMode === 'side' ? 520 / Math.max(spanX, 40) : 280 / span) * industryBoost
-      ortho.zoom = Math.max(
-        1.6,
-        Math.min(viewMode === 'side' ? 16 : 18, fit),
-      )
+      const dist = span * 0.85
+      camera.position.set(dist * 0.95, dist * 0.7, dist * 0.95)
+      camera.lookAt(0, span * 0.05, 0)
+      if ('zoom' in camera) {
+        const ortho = camera as typeof camera & { zoom: number }
+        ortho.zoom = Math.max(2.2, Math.min(18, 320 / span))
+      }
     }
     camera.updateProjectionMatrix()
     invalidate()
-  }, [camera, invalidate, layout, family, seed, wear, viewMode, pitch, forms])
+  }, [camera, invalidate, viewMode, span, widest, form, seed, wear])
 
-  const groundW = layout.width + 28
-  const groundD = layout.mode === 'side' ? maxPlotSpan(forms) + 24 : layout.depth + 20
-  const midZ = layout.mode === 'side' ? 0 : layout.depth * 0.5 - layout.rowPitch * 0.5
-  const midX = layout.mode === 'side' ? layout.width * 0.5 - pitch : 0
-  const scaleX = midX - groundW * 0.42
-  const scaleZ = midZ + groundD * 0.38
+  const groundW = span + 28
+  const groundD = span + 28
 
   return (
     <>
       <color attach="background" args={['#14090e']} />
-      {/* Same sun + fill as DecayScene (New-stage illustration lighting). */}
       <hemisphereLight args={['#D8C8B8', '#B8B1B6', 0.82]} />
       <ambientLight intensity={0.44} color="#F0E8E0" />
       <directionalLight position={[8, 14, 4]} intensity={1.55} color="#FFF0D8" castShadow={false} />
       <directionalLight position={[-5, 4, -3]} intensity={0.24} color="#C8B8D8" />
 
-      <mesh
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[midX, 0, midZ]}
-        receiveShadow={false}
-      >
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow={false}>
         <planeGeometry args={[groundW, groundD]} />
         <meshBasicMaterial color={new Color('#1a0f14')} />
       </mesh>
 
-      {layout.rows.map((row, i) =>
-        row.kind === 'family' ? (
-          <Html
-            key={`fam-${row.family}-${i}`}
-            position={[
-              -((TYPOLOGY_VARIANT_COUNT - 1) * pitch) * 0.5,
-              0.1,
-              row.z + 2,
-            ]}
-            center
-            className="typology-lab-html-label is-family"
-          >
-            {row.family}
-          </Html>
-        ) : row.form ? (
-          <group key={`${row.form}-${seed}-${wear}-${viewMode}`} position={[row.x, 0, 0]}>
-            <FormRow
-              form={row.form}
-              seed={seed}
-              wear={wear}
-              material={bundle.material}
-              z={row.z}
-              cellPitch={pitch}
-            />
-          </group>
-        ) : null,
-      )}
-
-      <ScaleBar x={scaleX} z={scaleZ} />
+      {cells.map((c) => (
+        <VariantCell
+          key={`${form}-${seed}-${wear}-${c.i}`}
+          form={form}
+          seed={seed}
+          variantIndex={c.i}
+          wear={wear}
+          material={bundle.material}
+          x={c.x}
+          z={c.z}
+          showLabels={showLabels}
+          selected={selectedIndex === c.i}
+          onSelect={() => onSelect(c.i)}
+        />
+      ))}
     </>
   )
 }
@@ -431,25 +331,48 @@ function LabScene({
 export function TypologyLab({
   open,
   onClose,
-  initialFamily = 'all',
+  initialFamily = 'housing',
   initialSeed = 42,
   initialWear = 0,
+  onLabOpenChange,
 }: Props) {
-  const [family, setFamily] = useState<TypologyFamily>(initialFamily)
+  const [family, setFamily] = useState<TypologyFamily>(
+    initialFamily === 'all' ? 'housing' : initialFamily,
+  )
+  const familyForms = useMemo(() => formsForFamily(family), [family])
+  const [form, setForm] = useState<BuildingFormId>(familyForms[0] ?? 'row')
   const [seed, setSeed] = useState(initialSeed)
   const [seedDraft, setSeedDraft] = useState(String(initialSeed))
   const [wear, setWear] = useState(initialWear)
   const [viewMode, setViewMode] = useState<TypologyViewMode>('threeQuarter')
+  const [showLabels, setShowLabels] = useState(false)
+  const [selectedIndex, setSelectedIndex] = useState(0)
   const [labFps, setLabFps] = useState(0)
 
   useEffect(() => {
+    onLabOpenChange?.(open)
+  }, [open, onLabOpenChange])
+
+  useEffect(() => {
     if (!open) return
-    setFamily(initialFamily)
+    const fam = initialFamily === 'all' ? 'housing' : initialFamily
+    setFamily(fam)
+    const forms = formsForFamily(fam)
+    setForm(forms[0] ?? 'row')
     setSeed(initialSeed)
     setSeedDraft(String(initialSeed))
     setWear(initialWear)
     setViewMode('threeQuarter')
+    setShowLabels(false)
+    setSelectedIndex(0)
   }, [open, initialFamily, initialSeed, initialWear])
+
+  useEffect(() => {
+    if (!familyForms.includes(form)) {
+      setForm(familyForms[0] ?? 'row')
+      setSelectedIndex(0)
+    }
+  }, [family, familyForms, form])
 
   useEffect(() => {
     if (!open) return
@@ -469,6 +392,11 @@ export function TypologyLab({
     return () => cancelAnimationFrame(raf)
   }, [open])
 
+  const selection = useMemo(
+    () => recipeAndTraceForFormVariant(form, seed, selectedIndex),
+    [form, seed, selectedIndex],
+  )
+
   if (!open) return null
 
   const applySeed = () => {
@@ -477,6 +405,7 @@ export function TypologyLab({
   }
 
   const reseed = () => {
+    // Lab-only UI reseed — not used by city generation.
     const n = (Math.floor(Math.random() * 90000) + 1000) | 0
     setSeed(n)
     setSeedDraft(String(n))
@@ -491,14 +420,35 @@ export function TypologyLab({
           Family
           <select
             value={family}
-            onChange={(e) => setFamily(e.target.value as TypologyFamily)}
+            onChange={(e) => {
+              const f = e.target.value as TypologyFamily
+              setFamily(f === 'all' ? 'housing' : f)
+            }}
             data-testid="typology-family"
           >
-            <option value="all">All</option>
-            <option value="housing">Housing</option>
-            <option value="commerce">Commerce</option>
-            <option value="industry">Industry</option>
-            <option value="civic">Civic</option>
+            {FAMILY_ORDER.map((f) => (
+              <option key={f} value={f}>
+                {f[0]!.toUpperCase() + f.slice(1)}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label>
+          Form
+          <select
+            value={form}
+            onChange={(e) => {
+              setForm(e.target.value as BuildingFormId)
+              setSelectedIndex(0)
+            }}
+            data-testid="typology-form"
+          >
+            {familyForms.map((id) => (
+              <option key={id} value={id}>
+                {BUILDING_TYPE_DEFAULTS[id].label}
+              </option>
+            ))}
           </select>
         </label>
 
@@ -550,7 +500,25 @@ export function TypologyLab({
           >
             Side
           </button>
+          <button
+            type="button"
+            className={viewMode === 'cityDistance' ? 'is-on' : undefined}
+            onClick={() => setViewMode('cityDistance')}
+            data-testid="typology-view-city"
+          >
+            City distance
+          </button>
         </span>
+
+        <label className="typology-lab-check">
+          <input
+            type="checkbox"
+            checked={showLabels}
+            onChange={(e) => setShowLabels(e.target.checked)}
+            data-testid="typology-labels"
+          />
+          Labels
+        </label>
 
         <span className="typology-lab-fps" data-testid="typology-fps">
           {labFps > 0 ? `${labFps} fps` : '— fps'}
@@ -561,6 +529,14 @@ export function TypologyLab({
         </button>
       </div>
 
+      <div className="typology-lab-trace" data-testid="typology-trace">
+        <strong>
+          #{selectedIndex} · {BUILDING_TYPE_DEFAULTS[form].label}
+        </strong>
+        <span className="typology-lab-trace-recipe">{selection.recipe}</span>
+        <pre className="typology-lab-trace-body">{selection.traceLines}</pre>
+      </div>
+
       <div className="typology-lab-canvas">
         <Canvas
           gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
@@ -568,7 +544,15 @@ export function TypologyLab({
           frameloop="always"
         >
           <OrthographicCamera makeDefault zoom={10} near={0.1} far={4000} />
-          <LabScene family={family} seed={seed} wear={wear} viewMode={viewMode} />
+          <LabScene
+            form={form}
+            seed={seed}
+            wear={wear}
+            viewMode={viewMode}
+            showLabels={showLabels}
+            selectedIndex={selectedIndex}
+            onSelect={setSelectedIndex}
+          />
         </Canvas>
       </div>
     </div>

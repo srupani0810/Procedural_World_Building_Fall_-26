@@ -43,9 +43,11 @@ import {
 import { wallFamilyIdForBuilding, seedFromPlot } from '../buildingWearMaterial.ts'
 import {
   formatRecipeLabel,
-  sampleRecipe,
+  formatTraceLabel,
+  sampleRecipeWithTrace,
   type GrammarFormId,
 } from '../typologyGrammar.ts'
+import { formatRuleTrace } from '../typologyRules.ts'
 
 export const TYPOLOGY_FORMS: BuildingFormId[] = [
   'row',
@@ -69,6 +71,14 @@ function asGrammarForm(form: BuildingFormId): GrammarFormId {
   return form as GrammarFormId
 }
 
+function labCtx(variantIndex: number) {
+  return {
+    corner: variantIndex % 2 === 0,
+    heightField: 0.35 + (variantIndex % 6) * 0.1,
+    preferIndustrialProps: true,
+  }
+}
+
 /** Recipe caption under each lab building. */
 export function recipeLabelForFormVariant(
   form: BuildingFormId,
@@ -76,12 +86,27 @@ export function recipeLabelForFormVariant(
   variantIndex: number,
 ): string {
   const plotId = plotIdFor(form, seed, variantIndex)
-  const recipe = sampleRecipe(plotId, asGrammarForm(form), {
-    corner: variantIndex % 2 === 0,
-    heightField: 0.35 + (variantIndex % 6) * 0.1,
-    preferIndustrialProps: true,
-  })
+  const { recipe } = sampleRecipeWithTrace(plotId, asGrammarForm(form), labCtx(variantIndex))
   return formatRecipeLabel(recipe)
+}
+
+/** Recipe + rule trace for lab selection / labels. */
+export function recipeAndTraceForFormVariant(
+  form: BuildingFormId,
+  seed: number,
+  variantIndex: number,
+): { recipe: string; traceCompact: string; traceLines: string } {
+  const plotId = plotIdFor(form, seed, variantIndex)
+  const { recipe, trace } = sampleRecipeWithTrace(
+    plotId,
+    asGrammarForm(form),
+    labCtx(variantIndex),
+  )
+  return {
+    recipe: formatRecipeLabel(recipe),
+    traceCompact: formatTraceLabel(trace),
+    traceLines: formatRuleTrace(trace),
+  }
 }
 
 function industryKindOf(form: BuildingFormId): IndustryKind {

@@ -4,7 +4,15 @@
  * Deterministic. No Math.random. No new vertex attributes.
  */
 
-import { FORM_PALETTE_REV, pickFormToneIndex } from './formPalette.ts'
+import { FORM_PALETTE_REV } from './formPalette.ts'
+import {
+  allowedProps as rulesAllowedProps,
+  allowedRoofs as rulesAllowedRoofs,
+  evaluateTypologyRules,
+  formatRuleTraceCompact,
+  ruleInputsFromGrammar,
+  type RuleTraceStep,
+} from './typologyRules.ts'
 
 /** Building form ids the grammar knows. */
 export type GrammarFormId =
@@ -165,299 +173,35 @@ export const GRAMMAR_AXES: Record<
   civic: [{ name: 'kind', values: ['0', '1', '2', '3', '4', '5'] }],
 }
 
-function hash01(a: number, b = 0): number {
-  let s = (a | 0) * 374761393 + (b | 0) * 668265263
-  s = (s ^ (s >>> 13)) * 1274126177
-  s = s ^ (s >>> 16)
-  return ((s >>> 0) % 10000) / 10000
-}
-
-function pick2<T>(seed: number, a: T, b: T): T {
-  return hash01(seed, 11) < 0.5 ? a : b
-}
-
-function pick3<T>(seed: number, a: T, b: T, c: T): T {
-  const u = hash01(seed, 17)
-  if (u < 1 / 3) return a
-  if (u < 2 / 3) return b
-  return c
-}
-
-function clampStories(n: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, Math.round(n)))
-}
-
-/** Allowed props per form — hard constraints. */
+/** Allowed props per form — re-export from rules table. */
 export function allowedProps(form: GrammarFormId): ReadonlySet<PropKind> {
-  switch (form) {
-    case 'row':
-      return new Set(['chimney', 'stoop', 'porch', 'none'])
-    case 'walkup':
-      return new Set(['bayWindow', 'fireEscape', 'chimney', 'none'])
-    case 'tenement':
-      return new Set(['waterTank', 'rooftopBox', 'fireEscape', 'chimney', 'none'])
-    case 'cornerShop':
-    case 'mainBlock':
-    case 'downtownBlock':
-      return new Set(['awning', 'signboard', 'none'])
-    case 'officeTower':
-      return new Set(['none'])
-    case 'factory':
-      return new Set(['stack', 'dockDoor', 'pipeLink', 'none'])
-    case 'warehouse':
-      return new Set(['dockDoor', 'pipeLink', 'gantry', 'none'])
-    case 'heavyPlant':
-      return new Set(['stack', 'tank', 'pipeLink', 'gantry', 'none'])
-    case 'railYard':
-      return new Set(['dockDoor', 'tank', 'gantry', 'none'])
-    case 'civic':
-      return new Set(['portico', 'pediment', 'cupola', 'clockTower', 'dome', 'none'])
-  }
+  return rulesAllowedProps(form)
 }
 
-/** Roof constraints: sawtooth only factory/warehouse; setback crown only office. */
+/** Roof constraints — re-export from rules table. */
 export function allowedRoofs(form: GrammarFormId): ReadonlySet<RoofKind> {
-  switch (form) {
-    case 'row':
-      return new Set(['flatCornice', 'gableFront'])
-    case 'walkup':
-    case 'tenement':
-      return new Set(['flatCornice'])
-    case 'cornerShop':
-    case 'mainBlock':
-    case 'downtownBlock':
-      return new Set(['flatCornice'])
-    case 'officeTower':
-      return new Set(['setbackCrown', 'flatCornice', 'hip'])
-    case 'factory':
-      return new Set(['sawtooth', 'flatCornice'])
-    case 'warehouse':
-      return new Set(['flatCornice', 'sawtooth'])
-    case 'heavyPlant':
-    case 'railYard':
-      return new Set(['flatCornice'])
-    case 'civic':
-      return new Set(['flatCornice', 'hip'])
-  }
-}
-
-function filterProps(form: GrammarFormId, props: PropKind[]): PropKind[] {
-  const allow = allowedProps(form)
-  const out: PropKind[] = []
-  for (const p of props) {
-    if (p === 'none') continue
-    if (!allow.has(p)) continue
-    if (!out.includes(p)) out.push(p)
-    if (out.length >= 3) break
-  }
-  return out.length ? out : ['none']
-}
-
-function continuousFromSeed(seed: number): Pick<
-  BuildingRecipe,
-  'scaleW' | 'scaleD' | 'scaleY' | 'yawJitter'
-> {
-  return {
-    scaleW: 0.92 + hash01(seed, 101) * 0.16,
-    scaleD: 0.92 + hash01(seed, 103) * 0.16,
-    scaleY: 0.94 + hash01(seed, 105) * 0.12,
-    yawJitter: (hash01(seed, 107) * 2 - 1) * 0.04,
-  }
+  return rulesAllowedRoofs(form)
 }
 
 /**
- * Sample a recipe for one building. Discrete axes feed the archetype key;
- * scale/yaw stay continuous and out of the key.
+ * Sample a recipe for one building via typologyRules (Stage 0: same look).
+ * Discrete axes feed the archetype key; scale/yaw stay continuous.
  */
 export function sampleRecipe(
   plotId: number,
   form: GrammarFormId,
   ctx: GrammarContext = {},
 ): BuildingRecipe {
-  const seed = (plotId * 2654435761) >>> 0
-  const toneIndex = pickFormToneIndex(seed + 3) as 0 | 1 | 2
-  const cont = continuousFromSeed(seed)
-  const corner = !!ctx.corner
-  const hf = ctx.heightField ?? 0.45
-  const preferInd = !!ctx.preferIndustrialProps
+  return evaluateTypologyRules(ruleInputsFromGrammar(plotId, form, ctx)).recipe
+}
 
-  const base = {
-    form,
-    toneIndex,
-    civicKindIndex: 0,
-    ...cont,
-  }
-
-  if (form === 'row') {
-    const roof = pick2(seed, 'flatCornice', 'gableFront') as RoofKind
-    const entry = pick2(seed + 1, 'stoop', 'porch') as PropKind
-    return {
-      ...base,
-      massing: 'block',
-      storiesBand: 3,
-      roof,
-      facade: {
-        bays: pick3(seed + 2, 2, 3, 4),
-        windowPattern: 'even',
-        doorPattern: entry === 'porch' ? 'right' : 'left',
-      },
-      trim: 'corniceBand',
-      props: filterProps(form, [entry, 'chimney']),
-    }
-  }
-
-  if (form === 'walkup') {
-    const storiesBand = hf >= 0.55 ? 6 : 4
-    const front = pick2(seed, 'bayWindow', 'fireEscape') as PropKind
-    return {
-      ...base,
-      massing: corner ? 'L' : 'block',
-      storiesBand,
-      roof: 'flatCornice',
-      facade: {
-        bays: 3,
-        windowPattern: 'paired',
-        doorPattern: 'center',
-      },
-      trim: 'floorBand',
-      props: filterProps(form, [front, 'chimney']),
-    }
-  }
-
-  if (form === 'tenement') {
-    const storiesBand = hf >= 0.5 ? 6 : 4
-    const roofProp = pick2(seed, 'waterTank', 'rooftopBox') as PropKind
-    return {
-      ...base,
-      massing: corner ? 'L' : 'block',
-      storiesBand,
-      roof: 'flatCornice',
-      facade: {
-        bays: 4,
-        windowPattern: 'grid',
-        doorPattern: 'center',
-      },
-      trim: 'corniceBand',
-      props: filterProps(form, [roofProp, 'fireEscape']),
-    }
-  }
-
-  if (form === 'cornerShop' || form === 'mainBlock' || form === 'downtownBlock') {
-    const lo = form === 'cornerShop' ? 1 : form === 'mainBlock' ? 2 : 3
-    const hi = form === 'cornerShop' ? 3 : form === 'mainBlock' ? 4 : 5
-    const storiesBand = clampStories(lo + Math.floor(hf * (hi - lo + 0.99)), lo, hi)
-    return {
-      ...base,
-      massing: 'block',
-      storiesBand,
-      roof: 'flatCornice',
-      facade: {
-        bays: form === 'downtownBlock' ? 4 : 3,
-        windowPattern: 'grid',
-        doorPattern: 'center',
-      },
-      trim: 'corniceBand',
-      props: filterProps(form, ['awning', 'signboard']),
-    }
-  }
-
-  if (form === 'officeTower') {
-    const roof = pick3(seed, 'setbackCrown', 'flatCornice', 'hip') as RoofKind
-    return {
-      ...base,
-      massing: 'stepped',
-      storiesBand: clampStories(6 + Math.floor(hf * 4), 6, 10),
-      roof,
-      facade: { bays: 4, windowPattern: 'grid', doorPattern: 'center' },
-      trim: 'piers',
-      props: ['none'],
-    }
-  }
-
-  if (form === 'factory') {
-    const roof = pick2(seed, 'sawtooth', 'flatCornice') as RoofKind
-    // Bias stack on when preferIndustrialProps (city mix ≥60%).
-    const stackOn = preferInd ? hash01(seed, 9) < 0.72 : hash01(seed, 9) < 0.5
-    return {
-      ...base,
-      massing: 'block',
-      storiesBand: 2,
-      roof,
-      facade: { bays: 4, windowPattern: 'grid', doorPattern: 'center' },
-      trim: 'plinthBand',
-      props: filterProps(form, [stackOn ? 'stack' : 'none', 'dockDoor']),
-    }
-  }
-
-  if (form === 'warehouse') {
-    const massing = pick2(seed, 'block', 'wing') as MassingKind
-    const roof = pick2(seed + 2, 'flatCornice', 'sawtooth') as RoofKind
-    return {
-      ...base,
-      massing,
-      storiesBand: massing === 'wing' ? 1 : 2,
-      roof,
-      facade: { bays: 3, windowPattern: 'even', doorPattern: 'center' },
-      trim: 'plinthBand',
-      props: filterProps(form, ['dockDoor', 'pipeLink']),
-    }
-  }
-
-  if (form === 'heavyPlant') {
-    const stacks = pick2(seed, 1, 2)
-    const tankOn = preferInd ? hash01(seed, 13) < 0.7 : hash01(seed, 13) < 0.5
-    return {
-      ...base,
-      massing: 'block',
-      storiesBand: 3,
-      roof: 'flatCornice',
-      facade: { bays: 3, windowPattern: 'grid', doorPattern: 'center' },
-      trim: 'plinthBand',
-      props: filterProps(form, [
-        'stack',
-        tankOn ? 'tank' : 'none',
-        stacks === 2 ? 'pipeLink' : 'none',
-      ]),
-    }
-  }
-
-  if (form === 'railYard') {
-    const prop = pick2(seed, 'dockDoor', 'tank') as PropKind
-    return {
-      ...base,
-      massing: 'wing',
-      storiesBand: 1,
-      roof: 'flatCornice',
-      facade: { bays: 2, windowPattern: 'even', doorPattern: 'center' },
-      trim: 'plinthBand',
-      props: filterProps(form, [prop]),
-    }
-  }
-
-  // civic
-  const civicKindIndex = seed % 6
-  const civicProp: PropKind[] =
-    civicKindIndex === 0
-      ? ['portico', 'pediment', 'clockTower']
-      : civicKindIndex === 1
-        ? ['portico', 'pediment']
-        : civicKindIndex === 2
-          ? ['portico']
-          : civicKindIndex === 3
-            ? ['cupola']
-            : civicKindIndex === 4
-              ? ['portico', 'dome']
-              : ['portico', 'pediment']
-  return {
-    ...base,
-    massing: 'block',
-    storiesBand: 2 + (civicKindIndex % 2),
-    roof: 'flatCornice',
-    facade: { bays: 4, windowPattern: 'grid', doorPattern: 'center' },
-    trim: 'plinthBand',
-    props: filterProps('civic', civicProp),
-    civicKindIndex,
-  }
+/** Recipe + rule trace (lab / tooltip). */
+export function sampleRecipeWithTrace(
+  plotId: number,
+  form: GrammarFormId,
+  ctx: GrammarContext = {},
+) {
+  return evaluateTypologyRules(ruleInputsFromGrammar(plotId, form, ctx))
 }
 
 /** Discrete archetype key — continuous scale/yaw omitted. */
@@ -525,4 +269,9 @@ export function formatRecipeLabel(r: BuildingRecipe): string {
     `trim ${r.trim}`,
     `props ${props}`,
   ].join(' · ')
+}
+
+/** Compact rule-trace line for lab selection. */
+export function formatTraceLabel(trace: RuleTraceStep[]): string {
+  return formatRuleTraceCompact(trace)
 }
