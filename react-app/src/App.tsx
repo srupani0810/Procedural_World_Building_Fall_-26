@@ -27,6 +27,7 @@ import {
 } from './decay/cityPrebuild.ts'
 import {
   flushLiveRegen,
+  getLiveRegenState,
   scheduleLiveRegen,
   subscribeLiveRegen,
 } from './decay/liveRegen.ts'
@@ -251,21 +252,7 @@ function App() {
           wear: WearStats
         }
       }
-    ).__decayPatchRoads = (patch) => {
-      setDecayRoadsUi((c) => {
-        const next = { ...c, ...patch }
-        if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
-        return next
-      })
-      setDecayRoads((c) => {
-        const next = { ...c, ...patch }
-        if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
-        return next
-      })
-    }
-    ;(
-      window as unknown as { __decayGetRoads?: () => RoadNetworkParams }
-    ).__decayGetRoads = () => decayRoadsUi
+    ).__decayGetRoads = () => decayRoadsUiRef.current
     ;(
       window as unknown as { __decayGotoPhase1?: () => void }
     ).__decayGotoPhase1 = () => {
@@ -326,7 +313,6 @@ function App() {
       )
     }
     return () => {
-      delete (window as unknown as { __decayPatchRoads?: unknown }).__decayPatchRoads
       delete (window as unknown as { __decayGetRoads?: unknown }).__decayGetRoads
       delete (window as unknown as { __decayGotoPhase1?: unknown }).__decayGotoPhase1
       delete (window as unknown as { __decaySetTimelineT?: unknown }).__decaySetTimelineT
@@ -335,7 +321,7 @@ function App() {
       delete (window as unknown as { __decayClearShellClaims?: unknown }).__decayClearShellClaims
       delete (window as unknown as { __decayStackOnce?: unknown }).__decayStackOnce
     }
-  }, [decayRoads, decayTimelineT, decayStageCounts, decayWearStats, decayClaimStats])
+  }, [decayTimelineT, decayStageCounts, decayWearStats, decayClaimStats])
   const appendDecayLog = useCallback((lines: string[]) => {
     setDecayRoadLog((prev) => {
       const next = [...prev, ...lines]
@@ -595,29 +581,26 @@ function App() {
 
   const patchRoadsUi = useCallback(
     (patch: Partial<RoadNetworkParams>) => {
-      setDecayRoadsUi((c) => {
-        const next = { ...c, ...patch }
-        if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
-        return next
-      })
+      const next = { ...decayRoadsUiRef.current, ...patch }
+      if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
+      decayRoadsUiRef.current = next
+      setDecayRoadsUi(next)
       // Debounced rebuild; scene stays on committed roads until ready.
-      window.setTimeout(() => {
-        scheduleLiveRegen(
-          {
-            terrain: decayTerrain,
-            roads: { ...decayRoadsUiRef.current },
-            view: decayView,
-            buildings: decayBuildings,
-            fields: decayFields,
-            fieldRevision: decayFieldRevision,
-            resetToken: decayGraphReset,
-          },
-          {
-            debounceMs: 250,
-            onReady: (input) => setDecayRoads(input.roads),
-          },
-        )
-      }, 0)
+      scheduleLiveRegen(
+        {
+          terrain: decayTerrain,
+          roads: { ...next },
+          view: decayView,
+          buildings: decayBuildings,
+          fields: decayFields,
+          fieldRevision: decayFieldRevision,
+          resetToken: decayGraphReset,
+        },
+        {
+          debounceMs: 250,
+          onReady: (input) => setDecayRoads(input.roads),
+        },
+      )
     },
     [
       decayTerrain,
@@ -628,6 +611,20 @@ function App() {
       decayGraphReset,
     ],
   )
+
+  useEffect(() => {
+    ;(
+      window as unknown as {
+        __decayPatchRoads?: (patch: Partial<RoadNetworkParams>) => void
+        __decayGetLiveRegen?: () => ReturnType<typeof getLiveRegenState>
+      }
+    ).__decayPatchRoads = patchRoadsUi
+    ;(
+      window as unknown as {
+        __decayGetLiveRegen?: () => ReturnType<typeof getLiveRegenState>
+      }
+    ).__decayGetLiveRegen = () => getLiveRegenState()
+  }, [patchRoadsUi])
 
   const mountDecayCity = useCallback(async (s: DecayScreen) => {
     if (s === 'entry') {
