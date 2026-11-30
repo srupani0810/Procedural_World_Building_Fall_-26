@@ -1,7 +1,7 @@
 /**
  * Cell-grid LOD instanced meshes (3 bands per archetype, city-wide).
- * Band chosen per 8×8 cell — not per building. Matrices rewritten only when
- * cell bands change. Wear attrs update without rebuilding the city.
+ * Band chosen by projected screen size (perspective distance+FOV, ortho zoom).
+ * Matrices rewritten only when cell bands change. Wear attrs update separately.
  */
 
 import { useFrame } from '@react-three/fiber'
@@ -16,9 +16,12 @@ import {
 } from 'three'
 import { wallFamilyIdForBuilding } from './buildingWearMaterial.ts'
 import {
-  assignCellBands,
+  applyNearInstanceCap,
+  assignCellBandsProjected,
   cellBandsChanged,
   lodCellIndex,
+  LOD_CELL_DIV,
+  reportLodTier,
   type DetailLevel,
   type LodBand,
 } from './detailLod.ts'
@@ -51,6 +54,8 @@ function landIdx(lu: string | null | undefined): number {
   if (lu === 'backYard') return 7
   return 2
 }
+
+let meshSeq = 0
 
 export function LodArchetypeMeshes({
   places,
@@ -95,12 +100,14 @@ export function LodArchetypeMeshes({
   const dummy = useMemo(() => new Object3D(), [])
   const cap = Math.max(4, places.length)
   const lastBands = useRef<LodBand[] | null>(null)
+  const cellPxRef = useRef(new Float32Array(LOD_CELL_DIV * LOD_CELL_DIV))
   const scaleYFn = scaleY
   const bandIndexRef = useRef<{ near: number[]; mid: number[]; far: number[] }>({
     near: [],
     mid: [],
     far: [],
   })
+  const meshIdRef = useRef(`lod-${++meshSeq}`)
 
   const matrices = useMemo(() => {
     const out: Matrix4[] = new Array(places.length)
@@ -119,6 +126,27 @@ export function LodArchetypeMeshes({
   const cellOf = useMemo(() => {
     return places.map((p) => lodCellIndex(p.inst.x, p.inst.z, halfExtent))
   }, [places, halfExtent])
+
+  /** Max world height + instance count per cell (match instance Y scale). */
+  const { cellHeights, cellCounts } = useMemo(() => {
+    const n = LOD_CELL_DIV * LOD_CELL_DIV
+    const heights = new Float32Array(n)
+    const counts = new Float32Array(n)
+    for (let i = 0; i < places.length; i++) {
+      const { inst } = places[i]!
+      const cell = cellOf[i]!
+      const sy = scaleYFn
+        ? scaleYFn(inst)
+        : Math.max(inst.storyHeight || 0, inst.stories || 0, 1.2)
+      const h = Math.max(sy, 1.2)
+      if (h > heights[cell]!) heights[cell] = h
+      counts[cell]! += 1
+    }
+    for (let i = 0; i < n; i++) {
+      if (heights[i]! < 0.1) heights[i] = 4
+    }
+    return { cellHeights: heights, cellCounts: counts }
+  }, [places, cellOf, scaleYFn])
 
   const writeWearAttrs = (
     mesh: InstancedMesh,
@@ -197,14 +225,20 @@ export function LodArchetypeMeshes({
     writeWearAttrs(near, ni)
     writeWearAttrs(mid, mi)
     writeWearAttrs(far, fi)
+    reportLodTier(meshIdRef.current, {
+      near: ni.length,
+      mid: mi.length,
+      far: fi.length,
+    })
   }
 
   useLayoutEffect(() => {
     lastBands.current = null
-    const midFill: LodBand[] = new Array(64).fill('mid')
+    // Start mid so first frame isn’t all far boxes before useFrame runs.
+    const midFill: LodBand[] = new Array(LOD_CELL_DIV * LOD_CELL_DIV).fill('mid')
     applyBands(midFill)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matrices, cellOf, detailLevel, wearMaterial])
+  }, [matrices, cellOf, detailLevel, wearMaterial, cellHeights])
 
   // Wear-only refresh — reuse last band assignment.
   useLayoutEffect(() => {
@@ -220,15 +254,31 @@ export function LodArchetypeMeshes({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wearRevision, wearOf, stageOf, reclaimLitOf, claimBandsOf, wearMaterial])
 
-  useFrame(({ camera }) => {
-    const bands = assignCellBands(
-      camera.position.x,
-      camera.position.z,
+  useFrame(({ camera, size }) => {
+    // Hysteresis uses pre-cap bands so the soft near-cap cannot fight the threshold.
+    const raw = assignCellBandsProjected({
+      camera,
+      canvasHeight: size.height,
       halfExtent,
       detailLevel,
-    )
-    if (!cellBandsChanged(lastBands.current, bands)) return
-    lastBands.current = bands
+      cellHeights,
+      cellCounts,
+      prevBands: lastBands.current,
+      outPx: cellPxRef.current,
+    })
+    if (!cellBandsChanged(lastBands.current, raw)) {
+      const { near, mid, far } = bandIndexRef.current
+      reportLodTier(meshIdRef.current, {
+        near: near.length,
+        mid: mid.length,
+        far: far.length,
+      })
+      return
+    }
+    lastBands.current = raw.slice() as LodBand[]
+    const bands = raw.slice() as LodBand[]
+    // Soft near-cap: demote smallest projected near cells if this mesh alone is huge.
+    applyNearInstanceCap(bands, cellPxRef.current, cellCounts)
     applyBands(bands)
   })
 
@@ -265,7 +315,6 @@ export function LodArchetypeMeshes({
         args={[geoFar, mat, cap]}
         frustumCulled={false}
         raycast={() => null}
-        // Illustration ortho sits far out — far LOD is most of the city, so it must cast.
         castShadow={castShadows}
         receiveShadow={false}
       >

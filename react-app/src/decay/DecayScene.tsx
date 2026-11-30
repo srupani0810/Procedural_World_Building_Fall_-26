@@ -64,6 +64,9 @@ function DecayViewApi() {
       residentialFocusOrFallback,
       commerceFocusOrFallback,
       cornerShopFocusOrFallback,
+      /** True when Illustration ortho is the active R3F default camera. */
+      isIllustration: !!(camera as { isOrthographicCamera?: boolean })
+        .isOrthographicCamera,
     }
     return () => {
       delete (window as unknown as { __decayView?: unknown }).__decayView

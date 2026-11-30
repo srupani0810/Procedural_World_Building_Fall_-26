@@ -284,6 +284,14 @@ export function DecayDebugPanel({
               }
             />
             <Row
+              k="LOD near / mid / far"
+              v={
+                perf
+                  ? `${perf.lodNear} / ${perf.lodMid} / ${perf.lodFar}`
+                  : '—'
+              }
+            />
+            <Row
               k="Attrs max"
               v={perf ? perf.maxAttrs : '—'}
               warn={!!perf && perf.maxAttrs > 12}

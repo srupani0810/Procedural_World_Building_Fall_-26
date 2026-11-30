@@ -7,6 +7,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useRef } from 'react'
 import { Vector3, type InstancedMesh, type Material } from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
+import { getLodTierCounts } from '../detailLod.ts'
 import {
   DEBUG_TICK_MS,
   isDebugRuntimeEnabled,
@@ -80,6 +81,7 @@ export function DebugPerfProbe() {
     const info = gl.info
     const { visibleInstances, visibleMeshes, maxAttrs, attrLines } =
       countVisibleBuildingInstances(scene)
+    const lod = getLodTierCounts()
     recordPerf({
       drawCalls: info.render.calls,
       triangles: info.render.triangles,
@@ -89,6 +91,9 @@ export function DebugPerfProbe() {
       visibleMeshes,
       maxAttrs,
       attrLines,
+      lodNear: lod.near,
+      lodMid: lod.mid,
+      lodFar: lod.far,
       camPos: [camera.position.x, camera.position.y, camera.position.z],
       camDir: [_dir.x, _dir.y, _dir.z],
       orbitEnabled: orbit ? orbit.enabled : null,

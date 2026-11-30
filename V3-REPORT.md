@@ -1,4 +1,66 @@
-# STAGE 3 READY
+# LOD FIX READY
+
+**Branch:** `typology-v3`  
+**Hard rules:** attrs 12 · draws < 250 · FPS ≥ 60 · archetypes ≤ 120
+
+## LOD bug — diagnosis
+
+| Check | Finding |
+| --- | --- |
+| How near/mid/far chosen | `LodArchetypeMesh` assigned cells via **camera XZ distance** (`assignCellBands` / `classifyLod`). Ortho zoom does not move the camera, so zoom-in kept cells in the far band → detail **dropped** to boxes. |
+| Perspective vs Illustration | Same distance bands in both views. Perspective dolly could promote LOD; Illustration ortho zoom could not. |
+| Screen-space size? | **No** (before fix). Choice ignored `camera.zoom`, FOV, and projected height. |
+| Shader distance fade | **None** found in wear / façade shaders (no `uDist` / distance smoothstep fade on windows/trim). |
+| Culling / AABB | No separate detail-mesh culling; far band simply swaps to box geos. Zoom did not hide mid/near by frustum alone — the band never promoted. |
+
+**Root cause:** LOD was distance-based. In Illustration View, zoom changes `OrthographicCamera.zoom` only, so projected size grew while LOD stayed far.
+
+## LOD fix
+
+| Constant | Value |
+| --- | --- |
+| `LOD_NEAR_PX` | **18** (enter near when projected height ≥ 18 CSS px) |
+| `LOD_MID_PX` | **8** |
+| `LOD_HYSTERESIS_PX` | **2.5** (leave tier only after falling below threshold − hyst) |
+| `LOD_NEAR_INSTANCE_CAP` | **900** (demote smallest near cells to mid if over cap) |
+
+- Perspective: projected px from world height, distance, FOV, canvas height.
+- Orthographic: projected px from world height × `zoom` / frustum (`(top−bottom)/zoom`).
+- Same thresholds both views; hysteresis asymmetric (easy to gain detail when zooming in).
+- Debug → Performance: **LOD near / mid / far** live counts.
+
+## LOD verify
+
+| View / zoom | near | mid | far | Notes |
+| --- | ---: | ---: | ---: | --- |
+| Ill full plate | 0 | 1 | 4785 | boxes |
+| Ill half | 0 | 1222 | 3564 | mid rises |
+| Ill quarter | 1144 | 3399 | 243 | near engages; detail ↑ only |
+| 3D far (y≈340) | 0 | 636 | 4150 | perspective |
+| 3D near (dist≈55) | 852 | 1664 | 2270 | near ↑; FPS **~71–80**; draws **105** |
+
+Monotonic detail (ill): mid+near only increases as zoom tightens. Cap not hit hard (near 852 ≤ 900).
+
+| # | Check | Result |
+| ---: | --- | --- |
+| 1 | Build | **pass** |
+| 2 | Budgets closest zoom | **pass** — draws **105** · FPS **≥71** · attrs **12** · archetypes **114** |
+| 3 | Debug LOD readout | **pass** — e.g. `852 / 1664 / 2270` |
+| 4 | Decay still at timeline | **pass** — Abandoned / Reclaimed labels present |
+| 5 | Claim mode at closest | **pass** — Claim mode `is-active` |
+| 6 | Welcome flows | **pass** — Watch · 48s / Skip to Phase 2 (smoke) |
+
+### Screenshots
+
+- `react-app/public/typology-v3/lod-ill-full.png`
+- `react-app/public/typology-v3/lod-ill-half.png`
+- `react-app/public/typology-v3/lod-ill-quarter.png`
+- `react-app/public/typology-v3/lod-3d-far.png`
+- `react-app/public/typology-v3/lod-3d-near.png`
+
+---
+
+# STAGE 3 READY (prior)
 
 **Branch:** `typology-v3`  
 **Hard rules:** attrs 12 · draws < 250 · FPS ≥ 60 · archetypes ≤ 120

@@ -64,6 +64,10 @@ export type PerfSample = {
   /** Max WebGL attribute slots bound on wear building materials. */
   maxAttrs: number
   attrLines: { label: string; count: number }[]
+  /** LOD tier instance counts (near / mid / far). */
+  lodNear: number
+  lodMid: number
+  lodFar: number
   camPos: [number, number, number]
   camDir: [number, number, number]
   orbitEnabled: boolean | null
@@ -264,6 +268,9 @@ export function recordPerf(sample: Omit<PerfSample, 'fps' | 'frameAvgMs' | 'fram
     visibleMeshes: sample.visibleMeshes ?? 0,
     maxAttrs: sample.maxAttrs ?? 0,
     attrLines: sample.attrLines ?? [],
+    lodNear: sample.lodNear ?? 0,
+    lodMid: sample.lodMid ?? 0,
+    lodFar: sample.lodFar ?? 0,
     camPos: sample.camPos,
     camDir: sample.camDir,
     orbitEnabled: sample.orbitEnabled,

@@ -1,18 +1,77 @@
 /**
- * Building detail LOD — cell grid bands (not per-building).
- * Near / mid / far by distance to cell center. Detail level scales thresholds.
+ * Building detail LOD — cell grid bands by projected screen size (not camera
+ * XZ distance). Ortho zoom and perspective dolly both promote detail.
  * Deterministic; no Math.random.
  */
+
+import type { Camera } from 'three'
+import { OrthographicCamera, PerspectiveCamera } from 'three'
 
 export type DetailLevel = 'low' | 'medium' | 'high'
 
 export type LodBand = 'near' | 'mid' | 'far'
 
-/** Settled Stage 1A bands (Medium). Low shortens; High extends. */
+export type LodTierCounts = { near: number; mid: number; far: number }
+
+/** Near LOD when a cell’s representative height projects ≥ this many CSS pixels. */
+export const LOD_NEAR_PX = 18
+/** Mid LOD when projected height ≥ this (and below near). */
+export const LOD_MID_PX = 8
+/** Hysteresis band so cells don’t flicker at the threshold. */
+export const LOD_HYSTERESIS_PX = 2.5
+/**
+ * Soft cap on near-band instances (city-wide across all LodArchetypeMeshes).
+ * Excess smallest projected cells demote to mid so FPS stays ≥ 60.
+ */
+/** Soft cap — demote smallest near cells if a single mesh exceeds this. */
+export const LOD_NEAR_INSTANCE_CAP = 900
+
+/** 8×8 cells over [−half, half]². */
+export const LOD_CELL_DIV = 8
+
+/** @deprecated distance thresholds — kept for any external callers; unused by LOD. */
 export function lodBands(level: DetailLevel): { near: number; mid: number } {
   if (level === 'low') return { near: 25, mid: 80 }
   if (level === 'high') return { near: 70, mid: 180 }
   return { near: 45, mid: 130 }
+}
+
+/** Pixel thresholds; High pulls near sooner, Low delays it. */
+export function lodPxThresholds(level: DetailLevel): {
+  near: number
+  mid: number
+} {
+  if (level === 'low') return { near: 36, mid: 14 }
+  if (level === 'high') return { near: 18, mid: 8 }
+  return { near: LOD_NEAR_PX, mid: LOD_MID_PX }
+}
+
+/**
+ * Projected height in CSS pixels.
+ * Perspective: distance + FOV. Orthographic: camera.zoom × frustum (drei pixel frustum).
+ */
+export function projectedHeightPx(
+  camera: Camera,
+  worldHeight: number,
+  dist3: number,
+  canvasHeight: number,
+): number {
+  const h = Math.max(0.05, worldHeight)
+  if ((camera as OrthographicCamera).isOrthographicCamera) {
+    const cam = camera as OrthographicCamera
+    // drei OrthographicCamera: top/bottom ≈ ±canvasHeight/2; zoom scales.
+    // visibleWorldH = (top - bottom) / zoom → screenPx = worldH * zoom
+    // (when top-bottom ≈ canvasHeight). Fallback via frustum if zoom unset.
+    const frustumH = Math.abs(cam.top - cam.bottom) / Math.max(1e-6, cam.zoom)
+    if (frustumH > 1e-6 && Number.isFinite(frustumH)) {
+      return (h / frustumH) * Math.max(1, canvasHeight)
+    }
+    return h * Math.max(0.01, cam.zoom)
+  }
+  const cam = camera as PerspectiveCamera
+  const fov = ((cam.fov || 50) * Math.PI) / 180
+  const dist = Math.max(0.25, dist3)
+  return (h * Math.max(1, canvasHeight)) / (2 * dist * Math.tan(fov * 0.5))
 }
 
 export function classifyLod(
@@ -25,8 +84,33 @@ export function classifyLod(
   return 'far'
 }
 
-/** 8×8 cells over [−half, half]². */
-export const LOD_CELL_DIV = 8
+/**
+ * Classify by projected px with hysteresis from the previous band.
+ * Enter a higher tier at the threshold; leave only after falling below threshold − hyst
+ * (avoids flicker without making it hard to gain detail when zooming in).
+ */
+export function classifyLodByPx(
+  px: number,
+  nearPx: number,
+  midPx: number,
+  prev: LodBand | null,
+  hyst = LOD_HYSTERESIS_PX,
+): LodBand {
+  if (prev === 'near') {
+    if (px >= nearPx - hyst) return 'near'
+    if (px >= midPx - hyst) return 'mid'
+    return 'far'
+  }
+  if (prev === 'mid') {
+    if (px >= nearPx) return 'near'
+    if (px >= midPx - hyst) return 'mid'
+    return 'far'
+  }
+  // prev far or null — enter at the named thresholds
+  if (px >= nearPx) return 'near'
+  if (px >= midPx) return 'mid'
+  return 'far'
+}
 
 export function lodCellIndex(
   x: number,
@@ -57,9 +141,50 @@ export function lodCellCenter(
   }
 }
 
+export type AssignBandsOpts = {
+  camera: Camera
+  canvasHeight: number
+  halfExtent: number
+  detailLevel: DetailLevel
+  /** Max world-space height of buildings in each cell (length div²). */
+  cellHeights: ArrayLike<number>
+  /** Instance counts per cell — used for near-cap demotion. */
+  cellCounts?: ArrayLike<number>
+  prevBands: LodBand[] | null
+  /** Projected px scratch (length div²) — filled for callers / demotion. */
+  outPx?: Float32Array
+  div?: number
+}
+
 /**
- * Assign each cell a band from camera xz → cell center.
+ * Assign each cell a band from projected building height on screen.
  * Returns a length-div² array of LodBand.
+ */
+export function assignCellBandsProjected(opts: AssignBandsOpts): LodBand[] {
+  const div = opts.div ?? LOD_CELL_DIV
+  const { near: nearPx, mid: midPx } = lodPxThresholds(opts.detailLevel)
+  const cam = opts.camera
+  const camX = cam.position.x
+  const camY = cam.position.y
+  const camZ = cam.position.z
+  const out: LodBand[] = new Array(div * div)
+  const pxOut = opts.outPx ?? new Float32Array(div * div)
+
+  for (let i = 0; i < div * div; i++) {
+    const c = lodCellCenter(i, opts.halfExtent, div)
+    const worldH = Math.max(1.2, opts.cellHeights[i] || 3)
+    const dist3 = Math.hypot(c.x - camX, worldH * 0.5 - camY, c.z - camZ)
+    const px = projectedHeightPx(cam, worldH, dist3, opts.canvasHeight)
+    pxOut[i] = px
+    const prev = opts.prevBands?.[i] ?? null
+    out[i] = classifyLodByPx(px, nearPx, midPx, prev)
+  }
+  return out
+}
+
+/**
+ * Legacy distance-based bands (camera xz). Prefer assignCellBandsProjected.
+ * Kept so older call sites / tests still compile.
  */
 export function assignCellBands(
   camX: number,
@@ -78,9 +203,72 @@ export function assignCellBands(
   return out
 }
 
+/**
+ * Demote smallest-projected near cells until instance count ≤ cap.
+ * Mutates `bands` in place. Returns how many instances were demoted.
+ */
+export function applyNearInstanceCap(
+  bands: LodBand[],
+  cellPx: ArrayLike<number>,
+  cellCounts: ArrayLike<number>,
+  cap = LOD_NEAR_INSTANCE_CAP,
+): number {
+  let nearN = 0
+  const nearCells: number[] = []
+  for (let i = 0; i < bands.length; i++) {
+    if (bands[i] !== 'near') continue
+    nearN += cellCounts[i] || 0
+    nearCells.push(i)
+  }
+  if (nearN <= cap) return 0
+  nearCells.sort((a, b) => (cellPx[a] || 0) - (cellPx[b] || 0))
+  let demoted = 0
+  for (const i of nearCells) {
+    if (nearN <= cap) break
+    const n = cellCounts[i] || 0
+    bands[i] = 'mid'
+    nearN -= n
+    demoted += n
+  }
+  return demoted
+}
+
 /** True if band arrays differ. */
 export function cellBandsChanged(a: LodBand[] | null, b: LodBand[]): boolean {
   if (!a || a.length !== b.length) return true
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return true
   return false
+}
+
+/* ── City-wide LOD tier counters (Debug → Performance) ─────────────────── */
+/** Stored on window so HMR / dynamic import share one map with LodArchetypeMesh. */
+
+type LodWindow = Window & {
+  __decayLodContrib?: Map<string, LodTierCounts>
+}
+
+function lodContribMap(): Map<string, LodTierCounts> {
+  const w = window as LodWindow
+  if (!w.__decayLodContrib) w.__decayLodContrib = new Map()
+  return w.__decayLodContrib
+}
+
+export function reportLodTier(id: string, counts: LodTierCounts): void {
+  lodContribMap().set(id, counts)
+}
+
+export function getLodTierCounts(): LodTierCounts {
+  let near = 0
+  let mid = 0
+  let far = 0
+  for (const c of lodContribMap().values()) {
+    near += c.near
+    mid += c.mid
+    far += c.far
+  }
+  return { near, mid, far }
+}
+
+export function clearLodTier(): void {
+  lodContribMap().clear()
 }
