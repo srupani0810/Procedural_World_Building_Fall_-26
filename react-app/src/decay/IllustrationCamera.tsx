@@ -50,9 +50,9 @@ export function IllustrationCamera({
       cam.lookAt(0, TARGET_Y, 0)
       cam.near = 0.5
       cam.far = 5000
-      // Visible world height ≈ field diameter + margin.
-      const viewH = half * 2.2
-      cam.zoom = Math.max(0.35, size.height / Math.max(1, viewH))
+      // Zoom out so the whole built field fills the frame with a little margin.
+      const viewH = half * 2.85
+      cam.zoom = Math.max(0.28, size.height / Math.max(1, viewH))
       cam.updateProjectionMatrix()
       if (c) {
         c.target.set(0, TARGET_Y, 0)

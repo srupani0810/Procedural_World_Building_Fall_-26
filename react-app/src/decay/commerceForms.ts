@@ -439,7 +439,7 @@ export type CommerceSite = {
  */
 export function assignCommerceKinds(
   sites: CommerceSite[],
-  towerCount = 4,
+  towerCount = 2,
 ): { byId: Map<number, CommerceKind>; counts: CommerceCounts; summary: string } {
   const byId = new Map<number, CommerceKind>()
   const counts = emptyCommerceCounts()

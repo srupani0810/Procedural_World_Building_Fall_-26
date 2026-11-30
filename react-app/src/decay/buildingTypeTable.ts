@@ -441,9 +441,9 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     partsKit: true,
     todos: [],
     size: {
-      // Stage C2: center peak 5–8; edge downtown can sit at 4.
-      storyMin: 4,
-      storyMax: 8,
+      // Illustration: low dense plate — ~60% of prior peak (was 4–8).
+      storyMin: 3,
+      storyMax: 5,
       widthMult: 0.96,
       depthMult: 0.92,
       minWidth: 5,
@@ -498,8 +498,9 @@ export const BUILDING_TYPE_DEFAULTS: Record<BuildingFormId, BuildingTypeParams> 
     partsKit: true,
     todos: [],
     size: {
-      storyMin: 8,
-      storyMax: 12,
+      // Illustration: ~60% of prior 8–12 peak so towers no longer dominate.
+      storyMin: 5,
+      storyMax: 7,
       widthMult: 0.72,
       depthMult: 0.72,
       minWidth: 6,

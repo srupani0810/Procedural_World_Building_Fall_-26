@@ -171,7 +171,8 @@ export const defaultDecayView: DecayViewParams = {
   centerStrength: 0.55,
   districtSize: 0.5,
   heightRange: 0.55,
-  towerCount: 4,
+  /** Illustration plate: fewer tall towers so the district reads low and dense. */
+  towerCount: 2,
   weightHousing: 1,
   weightIndustry: 1,
   weightCommerce: 1,
