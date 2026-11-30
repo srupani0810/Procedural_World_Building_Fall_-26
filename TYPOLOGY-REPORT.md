@@ -12,7 +12,7 @@
 - **Archetype table:** Part 1 below — **total 114**
 - **Regeneration times (warm caches, after hook fix):** Spacing 14 / 28 / 20 → **~9.3 / 9.1 / 14.8 s** prebuild (`last.ms`); Angle 40 / 5 / 25 → **~12.2 / 14.7 / 14.8 s**. **Misses &lt;3 s target.** Cause: full road-graph + morph + building seed rebuild on `spacing` / `angleDeg` (cache miss every distinct value); chunked prebuild still spends multi-second slices when swapping the city. RAF worst during those runs **~0.7–1.2 s** (also over **250 ms**). Same path for other generation sliders that change `decayCityGenKey` / morph key.
 - **Performance:** Idle 3D ~**160** draw calls, **~996k** tris, **~121 FPS**; Illustration View ~**250** draws (at budget), **~1.12M** tris. Attrs **12**. 3D at dense angles earlier touched **~250–252** draws — borderline.
-- **Final commit:** see tip of `typology-proc` after Part 6 commit (this file updated in that commit).
+- **Final commit:** `d81f498`
 
 ---
 
@@ -26,7 +26,7 @@
 | Part 3: mix/layout | done | `8a32848` | housing 55/35/10; industry preferIndustrialProps |
 | Part 4: regenerate on sliders | done | `94d8fcc` + Part 6 App fix | liveRegen debounce 250ms + ensureCityPrebuild; fixed `__decayPatchRoads` race |
 | Part 5: Typology lab | done | `94d8fcc` | 12 variants + recipe labels |
-| Part 6: checks + screenshots | done | (this commit) | build OK; shots in `react-app/public/typology-proc/` |
+| Part 6: checks + screenshots | done | `d81f498` | build OK; shots in `react-app/public/typology-proc/` |
 
 ## Part 1 — archetype axes (count = product)
 
