@@ -65,7 +65,7 @@ Same plotId + form + context twice → byte-identical recipes. (Plot-spacing cha
 
 | Stage | Status | Commit | Notes |
 | --- | --- | --- | --- |
-| 0 Lab + typologyRules | done | (this commit) | look unchanged; lab judgeable |
+| 0 Lab + typologyRules | done | `f5950d0` | look unchanged; lab judgeable |
 | 1 City mix from rules | pending | | wait for continue |
 | 2 Housing | pending | | |
 | 3 Commerce | pending | | |
