@@ -651,12 +651,13 @@ function parcelFrontage(p: RawParcel): number {
 }
 
 /** Depth ≈ area / frontage (rejects thin spines). */
-function parcelDepth(p: RawParcel): number {
+function _parcelDepth(p: RawParcel): number {
   const front = Math.max(parcelFrontage(p), longestEdge(p.ring) * 0.5)
   const area = Math.abs(signedArea(p.ring))
   if (front < 1e-6) return 0
   return area / front
 }
+void _parcelDepth
 
 function parcelMeetsNewMin(p: RawParcel): boolean {
   if (p.open) return true

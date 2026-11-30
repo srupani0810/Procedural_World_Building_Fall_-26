@@ -30,6 +30,14 @@
   }
 }
 
+/* Phase 2 handoff — Claim controls pulse with no tutorial card. */
+.decay-claim-pulse {
+  outline: 2px solid #e5321f !important;
+  outline-offset: 2px;
+  animation: decay-tutorial-pulse 1.4s ease-in-out infinite;
+  box-shadow: 0 0 0 1px rgba(229, 50, 31, 0.45);
+}
+
 .decay-tutorial-card {
   position: fixed;
   z-index: 41;
@@ -75,6 +83,14 @@
   letter-spacing: 0.02em;
   /* #8F1D14 on #F0E4C8 ≥ 4.5:1 */
   color: #8f1d14;
+}
+
+.decay-tutorial-hint {
+  margin: 0 0 10px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #8f1d14;
+  opacity: 0.85;
 }
 
 .decay-tutorial-actions {

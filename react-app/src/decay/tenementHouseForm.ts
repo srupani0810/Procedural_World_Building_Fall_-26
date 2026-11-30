@@ -1,13 +1,14 @@
 /**
- * DECAY tenement — parts kit merged into one mesh per archetype + LOD.
- * 4–6 stories, flat roof, fire escape, side notch / corner chamfer.
- * Deterministic; no Math.random.
+ * DECAY tenement — parts kit + LOD.
+ * Discrete sets: stories(2) × tone(3) × roofProp(2) = 12.
+ * Roof prop: water tank OR rooftop mech box.
+ * Near / mid / far. No Math.random. No wallHex jitter in keys.
  */
 
 import { BufferGeometry } from 'three'
 import { getBuildingType } from './buildingTypeTable.ts'
 import { HOUSE_BEFORE } from './housePalette.ts'
-import { FORM_PALETTE_REV, jitterHexValue, pickFormToneIndex } from './formPalette.ts'
+import { FORM_PALETTE_REV, pickFormToneIndex } from './formPalette.ts'
 import {
   mergeParts,
   partBaseBand,
@@ -29,21 +30,19 @@ import {
   partWallMass,
   partWaterTank,
   partWindow,
-  pickIndex,
 } from './houseParts.ts'
 
+export type TenementRoofProp = 'tank' | 'box'
+
 export type TenementVariant = {
-  stories: 4 | 5 | 6
+  stories: 4 | 6
   bodyToneIndex: number
   wallHex: string
   doorColorIndex: number
   trimToneIndex: number
-  /** Window rhythm: single columns / paired / bay stack. */
   rhythm: 'single' | 'paired' | 'bay'
   hasChimney: boolean
-  hasTank: boolean
-  hasMech: boolean
-  /** Deep lot → side light notch. */
+  roofProp: TenementRoofProp
   deepNotch: boolean
   corner: boolean
   cornerTreat: 'chamfer' | 'bay'
@@ -73,60 +72,38 @@ export function tenementVariantFromSeed(
 ): TenementVariant {
   const t = getBuildingType('tenement')
   const seed = plotId * 23 + Math.floor(rim * 100)
-  const stories = (
-    baseStories >= t.size.storyMax
-      ? t.size.storyMax
-      : baseStories >= 5
-        ? 5
-        : t.size.storyMin
-  ) as 4 | 5 | 6
+  const stories = (baseStories >= 5 ? 6 : 4) as 4 | 6
   const bodyToneIndex = pickFormToneIndex(seed + 3)
-  const wallHex = jitterHexValue(
-    t.colors.wallTones[bodyToneIndex] ?? t.colors.wall,
-    seed + 3,
-  )
-  const doorColorIndex = pickIndex(seed + 7, Math.max(1, t.colors.doorTones.length))
-  const trimToneIndex = pickIndex(seed + 9, 3)
-  const rhythmPick = pickIndex(seed + 11 + (plotId % 7), 3)
-  const rhythm: TenementVariant['rhythm'] =
-    rhythmPick === 0 ? 'single' : rhythmPick === 1 ? 'paired' : 'bay'
-  const hasChimney = pickIndex(seed + 13, 3) !== 0
-  const hasTank = t.entrance.waterTank && pickIndex(seed + 15, 2) === 0
-  const hasMech = !hasTank && pickIndex(seed + 17, 3) === 0
-  const deepNotch = depthCue > 0.55
-  const cornerTreat: 'chamfer' | 'bay' = pickIndex(seed + 19, 2) === 0 ? 'chamfer' : 'bay'
-  const cornerSide: -1 | 1 = pickIndex(seed + 21, 2) === 0 ? -1 : 1
-  const fireEscapeSide: -1 | 1 = pickIndex(seed + 25, 2) === 0 ? -1 : 1
+  const wallHex = t.colors.wallTones[bodyToneIndex] ?? t.colors.wall
+  const roofProp: TenementRoofProp = seed % 2 === 0 ? 'tank' : 'box'
+  void plotId
+  void corner
+  void depthCue
   return {
     stories,
     bodyToneIndex,
     wallHex,
-    doorColorIndex,
-    trimToneIndex,
-    rhythm,
-    hasChimney,
-    hasTank,
-    hasMech,
-    deepNotch,
-    corner,
-    cornerTreat,
-    cornerSide,
-    fireEscapeSide,
+    doorColorIndex: 0,
+    trimToneIndex: 0,
+    rhythm: 'paired',
+    hasChimney: true,
+    roofProp,
+    deepNotch: false,
+    corner: false,
+    cornerTreat: 'chamfer' as const,
+    cornerSide: 1 as -1 | 1,
+    fireEscapeSide: 1 as -1 | 1,
   }
 }
 
-/** Key includes tank / FE so props stay tied to the variant that owns them. */
+/** Cap: stories(2) × tone(3) × roofProp(2) = 12. */
 export function tenementArchetypeKey(v: TenementVariant): string {
   return [
     FORM_PALETTE_REV,
     'tenement',
     `s${v.stories}`,
     `b${v.bodyToneIndex}`,
-    v.wallHex,
-    v.rhythm,
-    v.corner ? 'c' : 'm',
-    v.hasTank ? 'tank' : v.hasMech ? 'mech' : 'bare',
-    v.fireEscapeSide < 0 ? 'feL' : 'feR',
+    `p${v.roofProp === 'tank' ? 't' : 'x'}`,
   ].join('|')
 }
 
@@ -144,10 +121,9 @@ function frontWindows(v: TenementVariant, trimHex: string): BufferGeometry[] {
   const t = getBuildingType('tenement')
   const out: BufferGeometry[] = []
   const cols = columnXs(t.windows.columns || 4, 0.14)
-  const w = t.windows.sizeW || 0.12
-  const h = t.windows.sizeH || 0.2
+  const w = t.windows.sizeW || 0.18
+  const h = t.windows.sizeH || 0.28
   const opts = windowOpts(trimHex)
-  // Never place a window on the extreme corner columns when chamfer/bay/notch claims that edge.
   const skipCornerX =
     v.corner && v.cornerTreat === 'bay'
       ? v.cornerSide < 0
@@ -158,7 +134,6 @@ function frontWindows(v: TenementVariant, trimHex: string): BufferGeometry[] {
   for (let s = 1; s <= v.stories; s++) {
     const y = s - 0.42
     if (s === 1) {
-      // Ground: leave center clear for door; side windows only.
       for (const x of cols) {
         if (Math.abs(x) < 0.12) continue
         if (skipCornerX != null && Math.abs(x - skipCornerX) < 1e-6) continue
@@ -216,8 +191,8 @@ export function buildTenementHouseGeometry(v: TenementVariant): BufferGeometry {
   parts.push(...partFlatRoofCornice(stories, t.roof.parapetHeight || 0.16))
 
   if (v.hasChimney) parts.push(partChimney(stories, 1))
-  if (v.hasTank) parts.push(...partWaterTank(stories))
-  if (v.hasMech) parts.push(partMechBox(stories, v.bodyToneIndex + stories))
+  if (v.roofProp === 'tank') parts.push(...partWaterTank(stories))
+  if (v.roofProp === 'box') parts.push(partMechBox(stories, v.bodyToneIndex + stories))
 
   if (t.entrance.stoopSteps > 0) parts.push(...partStoop(t.entrance.doorOffset))
   parts.push(...partDoorWithTransom(t.entrance.doorOffset, doorHex, trimHex))
@@ -248,11 +223,11 @@ export function buildTenementHouseGeometry(v: TenementVariant): BufferGeometry {
   return mergeParts(parts)
 }
 
-/** Mid LOD — strip windows + cream bands + cornice (no fire escape / micro parts). */
+/** Mid LOD — no roof props / fire escape / micro parts. */
 export function buildTenementMidGeometry(v: TenementVariant): BufferGeometry {
   const t = getBuildingType('tenement')
-  const body = v.wallHex || t.colors.wallTones[v.bodyToneIndex] || t.colors.wall
-  return mergeParts(partMidFacade(v.stories, body, { flatRoof: true }))
+  const wall = v.wallHex || t.colors.wallTones[v.bodyToneIndex] || t.colors.wall
+  return mergeParts(partMidFacade(v.stories, wall, { flatRoof: true }))
 }
 
 /** Far LOD — wall + slate roof cap. */

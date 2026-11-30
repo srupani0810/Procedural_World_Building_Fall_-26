@@ -4,7 +4,7 @@
  */
 
 import type { RoadNetworkParams } from './params.ts'
-import type { RoadEdge, RoadGraph, RoadNode } from './roadGraph.ts'
+import type { RoadEdge, RoadGraph } from './roadGraph.ts'
 
 function nodeAt(graph: RoadGraph, id: number) {
   return graph.nodes.find((n) => n.id === id)

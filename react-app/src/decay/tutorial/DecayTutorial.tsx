@@ -2,11 +2,12 @@
  * DECAY walkthrough tutorial — overlay only. Never blocks the 3D view.
  * Styles live in DecayTutorial.css so unrelated restores cannot remove them.
  *
- * Guided: timeline-tied cards (once per run) → Phase 2 manual steps.
- * Phase2 direct: 5 manual cards on the emptied city.
+ * Guided: all 8 cards before the timeline plays. Done/Skip starts playback.
+ * Phase2 direct: 5 Next/Back/Done cards on the emptied city.
  */
 
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -15,9 +16,6 @@ import {
   type CSSProperties,
 } from 'react'
 import {
-  GUIDED_PHASE2_START,
-  GUIDED_STEPS,
-  guidedTimelineIndexAt,
   stepsForFlow,
   type TutorialFlow,
   type TutorialStep,
@@ -33,6 +31,7 @@ export {
 } from './tutorialSteps.ts'
 
 const LEGACY_STORAGE_KEY = 'decay-tutorial-seen'
+const NEXT_LOCK_MS = 280
 
 function clearLegacyTutorialFlags() {
   try {
@@ -53,7 +52,7 @@ type Rect = { top: number; left: number; width: number; height: number }
 const LEFT_PANEL_CLEAR = 292
 const RIGHT_PANEL_CLEAR = 304
 const CARD_W = 340
-const CARD_H_EST = 220
+const CARD_H_EST = 240
 const PAD = 14
 
 function targetRect(tour: string | null): Rect | null {
@@ -159,113 +158,51 @@ function cardStyle(
   }
 }
 
+function isTypingTarget(t: EventTarget | null): boolean {
+  if (!(t instanceof HTMLElement)) return false
+  const tag = t.tagName
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    t.isContentEditable
+  )
+}
+
 type DecayTutorialProps = {
   open: boolean
   flow: TutorialFlow
-  timelineT?: number
-  timelinePlaying?: boolean
-  /** True after guided 48s → Phase 2 fade finishes. */
-  phase2Ready?: boolean
   onClose: (reason: 'skip' | 'done') => void
-  onTogglePause?: () => void
-  /** Fired once when guided timeline reaches 48s. */
-  onGuidedReachEnd?: () => void
 }
 
-export function DecayTutorial({
-  open,
-  flow,
-  timelineT = 0,
-  timelinePlaying = false,
-  phase2Ready = false,
-  onClose,
-  onTogglePause,
-  onGuidedReachEnd,
-}: DecayTutorialProps) {
+export function DecayTutorial({ open, flow, onClose }: DecayTutorialProps) {
   const steps = stepsForFlow(flow)
   const [index, setIndex] = useState(0)
   const [rect, setRect] = useState<Rect | null>(null)
   const [targetGaveUp, setTargetGaveUp] = useState(false)
-  /** Step ids already shown this run — scrubbing back does not re-fire. */
-  const shownRef = useRef<Set<string>>(new Set())
-  const reachedEndRef = useRef(false)
+  const nextLockRef = useRef(0)
   const cardRef = useRef<HTMLDivElement>(null)
 
-  const guided = flow === 'guided'
-  const inPhase2Manual = guided && index >= GUIDED_PHASE2_START
   const step = steps[index] ?? steps[0]!
   const last = index >= steps.length - 1
-  const showPause = guided && !inPhase2Manual && !phase2Ready
 
   useEffect(() => {
     clearLegacyTutorialFlags()
   }, [])
+
+  useEffect(() => () => clearLegacyTutorialFlags(), [])
 
   useEffect(() => {
     if (!open) {
       setIndex(0)
       setRect(null)
       setTargetGaveUp(false)
-      shownRef.current = new Set()
-      reachedEndRef.current = false
       return
     }
-    // Fresh open / remount via key — start at step 0 and mark it shown.
-    shownRef.current = new Set()
-    reachedEndRef.current = false
-    if (guided) {
-      const i = guidedTimelineIndexAt(timelineT)
-      setIndex(i)
-      const s = GUIDED_STEPS[i]
-      if (s) shownRef.current.add(s.id)
-    } else {
-      setIndex(0)
-      const s = steps[0]
-      if (s) shownRef.current.add(s.id)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on open/flow remount
+    setIndex(0)
+    setRect(null)
+    setTargetGaveUp(false)
   }, [open, flow])
-
-  // Guided: advance timeline-tied cards once when t crosses each atTime.
-  useEffect(() => {
-    if (!open || !guided || phase2Ready) return
-    if (inPhase2Manual) return
-    try {
-      const targetIdx = guidedTimelineIndexAt(timelineT)
-      for (let i = 0; i <= targetIdx; i++) {
-        const s = GUIDED_STEPS[i]
-        if (!s || s.atTime == null) continue
-        if (!shownRef.current.has(s.id)) {
-          shownRef.current.add(s.id)
-          setIndex(i)
-        }
-      }
-      // Keep visible card as the latest shown timeline step.
-      let latest = 0
-      for (let i = 0; i <= targetIdx; i++) {
-        const s = GUIDED_STEPS[i]
-        if (s && shownRef.current.has(s.id)) latest = i
-      }
-      setIndex((cur) => (cur < GUIDED_PHASE2_START ? latest : cur))
-
-      if (timelineT >= 48 - 1e-3 && !reachedEndRef.current) {
-        reachedEndRef.current = true
-        onGuidedReachEnd?.()
-      }
-    } catch {
-      /* never throw */
-    }
-  }, [open, guided, timelineT, phase2Ready, inPhase2Manual, onGuidedReachEnd])
-
-  // After Phase 2 transition, enter manual steps at 6/8.
-  useEffect(() => {
-    if (!open || !guided || !phase2Ready) return
-    if (index < GUIDED_PHASE2_START) {
-      setIndex(GUIDED_PHASE2_START)
-      const s = GUIDED_STEPS[GUIDED_PHASE2_START]
-      if (s) shownRef.current.add(s.id)
-    }
-  }, [open, guided, phase2Ready, index])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -324,35 +261,52 @@ export function DecayTutorial({
     }
   }, [open, step.target, index])
 
+  const goNext = useCallback(() => {
+    const now = performance.now()
+    if (now < nextLockRef.current) return
+    nextLockRef.current = now + NEXT_LOCK_MS
+    if (last) {
+      onClose('done')
+      return
+    }
+    setIndex((i) => Math.min(i + 1, steps.length - 1))
+  }, [last, onClose, steps.length])
+
+  const goBack = useCallback(() => {
+    const now = performance.now()
+    if (now < nextLockRef.current) return
+    nextLockRef.current = now + NEXT_LOCK_MS
+    setIndex((i) => Math.max(0, i - 1))
+  }, [])
+
+  const skip = useCallback(() => {
+    onClose('skip')
+  }, [onClose])
+
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target)) return
       if (e.key === 'Escape') {
         e.preventDefault()
-        onClose('skip')
+        skip()
         return
       }
-      const manual = !guided || inPhase2Manual
-      if (!manual) return
       if (e.key === 'ArrowRight' || e.key === 'Enter') {
         e.preventDefault()
-        if (last) onClose('done')
-        else setIndex((i) => Math.min(i + 1, steps.length - 1))
+        goNext()
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault()
-        const min = guided ? GUIDED_PHASE2_START : 0
-        setIndex((i) => Math.max(min, i - 1))
+        goBack()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, last, onClose, guided, inPhase2Manual, steps.length])
+  }, [open, goNext, goBack, skip])
 
   useEffect(() => {
     if (open) cardRef.current?.focus()
   }, [open, index])
-
-  useEffect(() => () => clearLegacyTutorialFlags(), [])
 
   const style = useMemo(() => {
     try {
@@ -362,9 +316,9 @@ export function DecayTutorial({
     } catch {
       return cardStyle(step.placement, null, true)
     }
-  }, [step.placement, step.target, rect, targetGaveUp])
+  }, [step, rect, targetGaveUp])
+
   const highlight = step.target && rect && !targetGaveUp ? rect : null
-  const manualNav = !guided || inPhase2Manual
 
   if (!open) return null
 
@@ -397,45 +351,22 @@ export function DecayTutorial({
         <h2 className="decay-tutorial-title">{step.title}</h2>
         <p className="decay-tutorial-body">{step.body}</p>
         <div className="decay-tutorial-actions">
-          {showPause ? (
-            <button
-              type="button"
-              className="decay-tutorial-btn decay-tutorial-btn-back"
-              onClick={() => onTogglePause?.()}
-            >
-              {timelinePlaying ? 'Pause' : 'Resume'}
-            </button>
-          ) : null}
-          {manualNav ? (
-            <>
-              <button
-                type="button"
-                className="decay-tutorial-btn decay-tutorial-btn-back"
-                disabled={guided ? index <= GUIDED_PHASE2_START : index === 0}
-                onClick={() => {
-                  const min = guided ? GUIDED_PHASE2_START : 0
-                  setIndex((i) => Math.max(min, i - 1))
-                }}
-              >
-                Back
-              </button>
-              <button
-                type="button"
-                className="decay-tutorial-btn decay-tutorial-btn-next"
-                onClick={() => {
-                  if (last) onClose('done')
-                  else setIndex((i) => Math.min(i + 1, steps.length - 1))
-                }}
-              >
-                {last ? 'Done' : 'Next'}
-              </button>
-            </>
-          ) : null}
           <button
             type="button"
-            className="decay-tutorial-skip"
-            onClick={() => onClose('skip')}
+            className="decay-tutorial-btn decay-tutorial-btn-back"
+            disabled={index <= 0}
+            onClick={goBack}
           >
+            Back
+          </button>
+          <button
+            type="button"
+            className="decay-tutorial-btn decay-tutorial-btn-next"
+            onClick={goNext}
+          >
+            {last ? 'Done' : 'Next'}
+          </button>
+          <button type="button" className="decay-tutorial-skip" onClick={skip}>
             Skip tutorial
           </button>
         </div>

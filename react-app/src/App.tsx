@@ -29,7 +29,9 @@ import { BuildingLab, type LabPage } from './decay/lab/BuildingLab.tsx'
 import { TypologyCheckApp } from './decay/TypologyCheck.tsx'
 import { readDebugEnabled, writeDebugEnabled } from './decay/debug/debugPrefs.ts'
 import { DecayDebugPanel } from './decay/debug/DecayDebugPanel.tsx'
+import { TypologyLab } from './decay/typologyLab/TypologyLab.tsx'
 import {
+  clearPerfSample,
   recordJumpDebug,
   recordKeysDown,
   setDebugRuntimeEnabled,
@@ -381,8 +383,6 @@ function App() {
   /** City canvas mounts on first Enter/Watch and stays until Leave DECAY (reuse on Exit field). */
   const [decayCityLive, setDecayCityLive] = useState(false)
   const [decayTutorialOpen, setDecayTutorialOpen] = useState(false)
-<<<<<<< Updated upstream
-=======
   /** Bumps so DecayTutorial remounts at step 1 on every Enter / Replay. */
   const [decayTutorialEpoch, setDecayTutorialEpoch] = useState(0)
   /** Enter queued a walkthrough — open only after the loading overlay is fully gone. */
@@ -390,18 +390,46 @@ function App() {
   const [decayTutorialFlow, setDecayTutorialFlow] = useState<TutorialFlow>('guided')
   const [decayTutorialPhase2Ready, setDecayTutorialPhase2Ready] = useState(false)
   const [decayTutorialFading, setDecayTutorialFading] = useState(false)
+  /** Pulse Claim mode / Claim by rule after Phase 2 handoff (no card). */
+  const [decayClaimPulse, setDecayClaimPulse] = useState(false)
   /** Pending welcome action while city mounts. */
   const decayWelcomeIntent = useRef<'guided' | 'phase2' | 'phase2Silent' | null>(null)
->>>>>>> Stashed changes
+  /** Watch-timeline session: at 48s hand off to Phase 2 (even after Skip). */
+  const decayGuidedSession = useRef(false)
+  const decayPhase2Handoff = useRef(false)
   const [decayLoading, setDecayLoading] = useState(false)
   const [decayLoadingFade, setDecayLoadingFade] = useState(false)
   const decayEnterLock = useRef(false)
 
-<<<<<<< Updated upstream
-=======
+  const startPhase2Handoff = useCallback(() => {
+    if (decayPhase2Handoff.current) return
+    decayPhase2Handoff.current = true
+    decayGuidedSession.current = false
+    setDecayTimelinePlaying(false)
+    setDecayTimelineT(DECAY_INTRO_DURATION)
+    setDecayTutorialOpen(false)
+    setDecayTutorialQueued(false)
+    setDecayTutorialFading(true)
+    window.setTimeout(() => {
+      setDecayScreen('phase2')
+      setDecayTutorialFading(false)
+      setDecayTutorialPhase2Ready(true)
+      setDecayClaimPulse(true)
+      window.setTimeout(() => setDecayClaimPulse(false), 10000)
+    }, 1500)
+  }, [])
+
+  // Guided timeline end → Phase 2 fade (no card). Cards already finished up front.
+  useEffect(() => {
+    if (mode !== 'decay' || decayScreen !== 'phase1') return
+    if (!decayGuidedSession.current || decayPhase2Handoff.current) return
+    if (decayTutorialOpen) return
+    if (decayTimelineT < DECAY_INTRO_DURATION - 1e-3) return
+    startPhase2Handoff()
+  }, [mode, decayScreen, decayTimelineT, decayTutorialOpen, startPhase2Handoff])
+
   const openDecayTutorial = useCallback(
-    (flow: TutorialFlow = decayTutorialFlow, opts?: { pauseGuided?: boolean }) => {
-      const pauseGuided = opts?.pauseGuided !== false
+    (flow: TutorialFlow = decayTutorialFlow) => {
       setDecayTutorialFlow(flow)
       setDecayTutorialPhase2Ready(
         flow === 'phase2Direct' || decayScreen === 'phase2',
@@ -413,8 +441,8 @@ function App() {
         setDecayTutorialQueued(false)
         setDecayTutorialEpoch((n) => n + 1)
         setDecayTutorialOpen(true)
-        // Reopen mid-timeline pauses; first guided start keeps autoplay.
-        if (pauseGuided && flow === 'guided' && decayScreen === 'phase1') {
+        // Mid-timeline reopen: pause until the cards close.
+        if (flow === 'guided' && decayScreen === 'phase1') {
           setDecayTimelinePlaying(false)
         }
       }
@@ -428,14 +456,31 @@ function App() {
     ],
   )
 
-  const toggleDecayTutorial = useCallback(() => {
-    if (decayTutorialOpen || decayTutorialQueued) {
+  const closeDecayTutorial = useCallback(
+    (_reason?: 'skip' | 'done') => {
       setDecayTutorialOpen(false)
       setDecayTutorialQueued(false)
+      // Guided: Done / Skip / toggle-close all start or resume the timeline.
+      if (decayTutorialFlow === 'guided' && decayScreen === 'phase1') {
+        setDecayTimelinePlaying(true)
+      }
+    },
+    [decayTutorialFlow, decayScreen],
+  )
+
+  const toggleDecayTutorial = useCallback(() => {
+    if (decayTutorialOpen || decayTutorialQueued) {
+      closeDecayTutorial('skip')
       return
     }
     openDecayTutorial(decayTutorialFlow)
-  }, [decayTutorialOpen, decayTutorialQueued, openDecayTutorial, decayTutorialFlow])
+  }, [
+    decayTutorialOpen,
+    decayTutorialQueued,
+    openDecayTutorial,
+    closeDecayTutorial,
+    decayTutorialFlow,
+  ])
 
   /** Apply welcome intent once the city is showing (after loading overlay). */
   const applyWelcomeIntent = useCallback(() => {
@@ -444,7 +489,10 @@ function App() {
     if (decayLoading || decayLoadingFade || !decayCityLive) return
     if (intent === 'guided') {
       setDecayTimelineT(0)
-      setDecayTimelinePlaying(true)
+      setDecayTimelinePlaying(false)
+      decayGuidedSession.current = true
+      decayPhase2Handoff.current = false
+      setDecayClaimPulse(false)
       setDecayTutorialFlow('guided')
       setDecayTutorialPhase2Ready(false)
       setDecayTutorialFading(false)
@@ -452,6 +500,9 @@ function App() {
       setDecayTutorialOpen(true)
       setDecayTutorialQueued(false)
     } else if (intent === 'phase2') {
+      decayGuidedSession.current = false
+      decayPhase2Handoff.current = false
+      setDecayClaimPulse(false)
       setDecayTimelineT(DECAY_INTRO_DURATION)
       setDecayTimelinePlaying(false)
       setDecayTutorialFlow('phase2Direct')
@@ -466,11 +517,11 @@ function App() {
       setDecayTutorialOpen(false)
       setDecayTutorialQueued(false)
       setDecayTutorialFading(false)
+      setDecayClaimPulse(false)
     }
     decayWelcomeIntent.current = null
   }, [decayLoading, decayLoadingFade, decayCityLive])
 
->>>>>>> Stashed changes
   const decayPrebuildInput = useMemo<CityPrebuildInput>(
     () => ({
       terrain: decayTerrain,
@@ -539,8 +590,6 @@ function App() {
       setDecayLoadingFade(false)
     }, 420)
   }, [decayLoading])
-<<<<<<< Updated upstream
-=======
 
   // Open queued tutorial / apply welcome intent once the field is showing.
   useEffect(() => {
@@ -588,7 +637,6 @@ function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [mode, openDecayTutorial, decayTutorialFlow])
->>>>>>> Stashed changes
   const [decayViewTab, setDecayViewTab] = useState<DecayViewTab>('3d')
   const [decayLabPage, setDecayLabPage] = useState<LabPage>(() => {
     try {
@@ -608,6 +656,12 @@ function App() {
   }, [])
   /** Debug mode — off by default; persisted. When false, no debug systems mount. */
   const [decayDebug, setDecayDebug] = useState(() => readDebugEnabled())
+  /** Typology lab overlay — opened from Debug; reuses form builders only. */
+  const [decayTypologyLab, setDecayTypologyLab] = useState(false)
+  useEffect(() => {
+    document.body.classList.toggle('typology-lab-open', decayTypologyLab)
+    return () => document.body.classList.remove('typology-lab-open')
+  }, [decayTypologyLab])
   /** Lab Apply bumps this so city row meshes rebuild without remorphing. */
   const [decayRowMeshRevision, setDecayRowMeshRevision] = useState(0)
   const setDecayDebugPersist = useCallback((on: boolean) => {
@@ -856,7 +910,7 @@ function App() {
               onRowMeshRebuild={() => setDecayRowMeshRevision((n) => n + 1)}
               onApplyMateriality={setDecayMateriality}
             />
-          ) : (
+          ) : decayTypologyLab ? null : (
             <DecayScene
               terrain={decayTerrain}
               view={decayView}
@@ -893,7 +947,7 @@ function App() {
               onAbandonedUnclaimed={setDecayAbandonedUnclaimed}
               onStageSeries={setDecayStageSeries}
               claims={decayClaims}
-              claimEnabled={false}
+              claimEnabled={decayClaimMode}
               onClaim={onDecayClaim}
               shellClaims={decayShellClaims}
               claimMode={decayClaimMode}
@@ -974,7 +1028,19 @@ function App() {
           onBuildings={(patch) => setDecayBuildings((c) => ({ ...c, ...patch }))}
           onAppendLog={appendDecayLog}
           onTimelineT={setDecayTimelineT}
-          onTimelinePlaying={setDecayTimelinePlaying}
+          onTimelinePlaying={(playing) => {
+            // Cards hold the timeline paused — Play cannot unpause while tutorial is open.
+            if (
+              playing &&
+              decayTutorialOpen &&
+              decayTutorialFlow === 'guided' &&
+              decayScreen === 'phase1'
+            ) {
+              setDecayTimelinePlaying(false)
+              return
+            }
+            setDecayTimelinePlaying(playing)
+          }}
           onAbsenceClock={(patch) => setDecayAbsenceClock((c) => ({ ...c, ...patch }))}
           onResetField={(kind) => {
             setDecayFields((maps) => resetField(maps, kind, decayTerrain))
@@ -1014,15 +1080,15 @@ function App() {
           }}
           onLeaveApp={() => {
             setDecayTutorialOpen(false)
-<<<<<<< Updated upstream
-=======
             setDecayTutorialQueued(false)
             setDecayTutorialFading(false)
             setDecayTutorialPhase2Ready(false)
+            setDecayClaimPulse(false)
             decayWelcomeIntent.current = null
+            decayGuidedSession.current = false
+            decayPhase2Handoff.current = false
             setDecayTimelinePlaying(false)
             setDecayTimelineT(0)
->>>>>>> Stashed changes
             setDecayCityLive(false)
             setDecayLoading(false)
             setDecayLoadingFade(false)
@@ -1030,31 +1096,18 @@ function App() {
             handleMode('3d')
           }}
           tutorialOpen={decayTutorialOpen}
-<<<<<<< Updated upstream
-          onTutorialOpen={() => setDecayTutorialOpen(true)}
-          onTutorialClose={() => setDecayTutorialOpen(false)}
-=======
           tutorialEpoch={decayTutorialEpoch}
           tutorialFlow={decayTutorialFlow}
           tutorialPhase2Ready={decayTutorialPhase2Ready}
           tutorialFading={decayTutorialFading}
+          claimPulse={decayClaimPulse}
           onTutorialOpen={() => openDecayTutorial(decayTutorialFlow)}
           onTutorialToggle={toggleDecayTutorial}
-          onTutorialPauseToggle={() =>
-            setDecayTimelinePlaying((p) => !p)
-          }
-          onGuidedReachEnd={() => {
-            setDecayTimelinePlaying(false)
-            setDecayTimelineT(DECAY_INTRO_DURATION)
-            setDecayTutorialFading(true)
-            window.setTimeout(() => {
-              setDecayScreen('phase2')
-              setDecayTutorialFading(false)
-              setDecayTutorialPhase2Ready(true)
-            }, 1500)
-          }}
           onWatchTimeline={() => {
             decayWelcomeIntent.current = 'guided'
+            decayGuidedSession.current = true
+            decayPhase2Handoff.current = false
+            setDecayClaimPulse(false)
             setDecayTimelineT(0)
             setDecayTimelinePlaying(false)
             setDecayTutorialFlow('guided')
@@ -1064,6 +1117,9 @@ function App() {
           }}
           onSkipToPhase2={() => {
             decayWelcomeIntent.current = 'phase2'
+            decayGuidedSession.current = false
+            decayPhase2Handoff.current = false
+            setDecayClaimPulse(false)
             setDecayTimelineT(DECAY_INTRO_DURATION)
             setDecayTimelinePlaying(false)
             setDecayTutorialFlow('phase2Direct')
@@ -1073,6 +1129,9 @@ function App() {
           }}
           onSkipTutorialDirect={() => {
             decayWelcomeIntent.current = 'phase2Silent'
+            decayGuidedSession.current = false
+            decayPhase2Handoff.current = false
+            setDecayClaimPulse(false)
             setDecayTimelineT(DECAY_INTRO_DURATION)
             setDecayTimelinePlaying(false)
             setDecayTutorialOpen(false)
@@ -1080,17 +1139,15 @@ function App() {
             setDecayTutorialFading(false)
             void mountDecayCity('phase2')
           }}
-          onTutorialClose={() => {
-            setDecayTutorialOpen(false)
-            setDecayTutorialQueued(false)
-            // Skip leaves the simulation where it is (guided keeps playing if already playing).
-          }}
->>>>>>> Stashed changes
+          onTutorialClose={closeDecayTutorial}
           onWelcomeTitleReady={onDecayTitleReady}
         />
       ) : null}
       {mode === 'decay' && (decayLoading || decayLoadingFade) ? (
         <DecayLoadingOverlay visible={decayLoading} fading={decayLoadingFade} />
+      ) : null}
+      {mode === 'decay' ? (
+        <TypologyLab open={decayTypologyLab} onClose={() => setDecayTypologyLab(false)} />
       ) : null}
       {mode === 'decay' && decayDebug ? (
         <DecayDebugPanel
@@ -1102,6 +1159,16 @@ function App() {
           claimStats={decayClaimStats}
           era={decayMateriality.wear}
           hover={decayBuildingHover.info}
+          typologyLabOpen={decayTypologyLab}
+          onOpenTypologyLab={() => {
+            setDecayTimelinePlaying(false)
+            clearPerfSample()
+            setDecayTypologyLab(true)
+          }}
+          onCloseTypologyLab={() => {
+            clearPerfSample()
+            setDecayTypologyLab(false)
+          }}
         />
       ) : null}
       {mode === 'decay' ? null : (

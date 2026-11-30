@@ -35,8 +35,6 @@ import {
   RAMP_LAV,
   RAMP_SLATE,
   trimBaseHex,
-  wallBaseHex,
-  wallFamilyFromForm,
 } from './decayPalette.ts'
 import { HOUSE_BEFORE } from './housePalette.ts'
 import {
@@ -89,19 +87,19 @@ export const TYPOLOGY_SPEC: Record<
     wall: RAMP_BRICK.base,
     trim: RAMP_CREAM.base,
     roof: RAMP_SLATE.base,
-    glass: RAMP_GLASS.base,
+    glass: '#E8D4C0',
   },
   walkup: {
     wall: RAMP_BRICK.light,
     trim: RAMP_CREAM.base,
     roof: RAMP_SLATE.base,
-    glass: RAMP_GLASS.base,
+    glass: '#E8D4C0',
   },
   tenement: {
     wall: RAMP_BRICK_DEEP.base,
     trim: RAMP_CREAM.base,
     roof: RAMP_SLATE.base,
-    glass: RAMP_GLASS.base,
+    glass: '#E8D4C0',
   },
   cornerShop: {
     wall: RAMP_CREAM.base,
@@ -152,9 +150,9 @@ export const TYPOLOGY_SPEC: Record<
     glass: RAMP_GLASS.base,
   },
   civic: {
-    wall: RAMP_CREAM.base,
-    trim: RAMP_CREAM.base,
-    roof: RAMP_SLATE.base,
+    wall: '#D9C3B0',
+    trim: '#EBD8B4',
+    roof: '#B8A8C0',
     glass: RAMP_GLASS.base,
   },
 }
@@ -182,10 +180,14 @@ export function geosForForm(form: BuildingFormId): {
   if (form === 'row') {
     const v = {
       ...rowVariantFromSeed(plotId, 0, 3, 3, false),
+      bodyToneIndex: 0 as const,
       wallHex: HOUSE_BEFORE.brick,
     }
-    const g = rowHouseGeometryCached(v)
-    return { near: g, mid: g, far: g }
+    return {
+      near: rowHouseGeometryCached(v, 'near'),
+      mid: rowHouseGeometryCached(v, 'mid'),
+      far: rowHouseGeometryCached(v, 'far'),
+    }
   }
   if (form === 'walkup') {
     const v = { ...walkupVariantFromSeed(plotId, 0.4, false, 5), bodyToneIndex: 0 }
@@ -231,6 +233,7 @@ export function geosForForm(form: BuildingFormId): {
           : floors,
       floors,
       brickToneIndex: 0,
+      wallHex: t.colors.wallTones[0] ?? t.colors.wall,
       awningToneIndex: 0,
     }
     return {
@@ -243,8 +246,11 @@ export function geosForForm(form: BuildingFormId): {
     ...industryVariantFromSeed(plotId, industryKindOf(form), 2),
     bodyToneIndex: 0,
   }
-  const g = industryGeometryCached(iv)
-  return { near: g, mid: g, far: g }
+  return {
+    near: industryGeometryCached(iv, 'near'),
+    mid: industryGeometryCached(iv, 'mid'),
+    far: industryGeometryCached(iv, 'far'),
+  }
 }
 
 function attachWearAttrs(

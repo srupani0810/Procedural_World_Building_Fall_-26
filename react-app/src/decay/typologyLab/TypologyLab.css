@@ -1,0 +1,137 @@
+/* Typology lab — debug grid of seeded form variants. */
+
+body.typology-lab-open .decay-shell {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.typology-lab {
+  position: absolute;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  background: #0c080a;
+  color: #f6ebd2;
+  font-family: 'Space Mono', ui-monospace, monospace;
+  pointer-events: auto;
+}
+
+.typology-lab-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #2b1a24;
+  background: #14090e;
+  z-index: 2;
+}
+
+.typology-lab-title {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #d12e1f;
+}
+
+.typology-lab-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #cbb9a8;
+}
+
+.typology-lab-bar input[type='number'],
+.typology-lab-bar select {
+  width: 88px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid #3a2a32;
+  background: #1a0f14;
+  color: #f6ebd2;
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.typology-lab-bar select {
+  width: auto;
+  min-width: 110px;
+}
+
+.typology-lab-bar button {
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid #d12e1f;
+  background: transparent;
+  color: #d12e1f;
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.typology-lab-bar button:hover {
+  background: color-mix(in srgb, #d12e1f 18%, transparent);
+}
+
+.typology-lab-bar button.is-primary {
+  background: #d12e1f;
+  color: #f6ebd2;
+}
+
+.typology-lab-stage {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.typology-lab-stage button {
+  min-width: 28px;
+  padding: 0 6px;
+}
+
+.typology-lab-stage button.is-on {
+  background: #d12e1f;
+  color: #f6ebd2;
+}
+
+.typology-lab-canvas {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+}
+
+.typology-lab-html-label {
+  font-family: 'Space Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f6ebd2;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 2px #14090e;
+}
+
+.typology-lab-html-label.is-family {
+  color: #d12e1f;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+}
+
+.typology-lab-html-label.is-scale {
+  color: #f6ebd2;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.typology-lab-fps {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: #9a8a96;
+}

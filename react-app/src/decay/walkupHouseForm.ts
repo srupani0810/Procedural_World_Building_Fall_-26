@@ -1,7 +1,8 @@
 /**
  * DECAY walk-up apartment — parts kit merged into one mesh per archetype.
- * 4–6 stories, flat roof, centered entrance, fire escape, LOD bands.
- * Does not touch row-house forms. No Math.random.
+ * Discrete sets: stories(2) × tone(3) × front(2) = 12.
+ * Front: bay window stack OR fire escape (not both).
+ * Near / mid / far LOD. No Math.random. No wallHex jitter in keys.
  */
 
 import { BufferGeometry } from 'three'
@@ -26,30 +27,28 @@ import {
   partStoneBandAt,
   partWallMass,
   partWindow,
-  pickIndex,
 } from './houseParts.ts'
-import { FORM_PALETTE_REV, jitterHexValue, pickFormToneIndex } from './formPalette.ts'
+import { FORM_PALETTE_REV, pickFormToneIndex } from './formPalette.ts'
+
+export type WalkupFront = 'bay' | 'fireEscape'
 
 export type WalkupVariant = {
-  stories: 4 | 5 | 6
+  /** 4 or 6 — two story bands for the archetype key. */
+  stories: 4 | 6
   bodyToneIndex: number
-  /** Jittered wall hex (tone + ±6% value). */
   wallHex: string
   doorColorIndex: number
-  /** Stacked bay windows on the front. */
-  hasBay: boolean
-  /** Chimney on roof. */
+  /** Bay stack vs fire escape on the front. */
+  front: WalkupFront
   hasChimney: boolean
   corner: boolean
-  /** Side for corner openings. */
   cornerSide: -1 | 1
   fireEscapeSide: -1 | 1
 }
 
 /**
  * Deterministic walk-up variant.
- * Stories / bay lean taller and more bays toward the center (low rim).
- * Position along the block = plotId; distance to center = rim.
+ * Stories quantized to 4|6; front feature from seed.
  */
 export function walkupVariantFromSeed(
   plotId: number,
@@ -59,55 +58,34 @@ export function walkupVariantFromSeed(
 ): WalkupVariant {
   const t = getBuildingType('walkup')
   const seed = plotId * 19 + Math.floor(rim * 100)
-  const stories = (
-    baseStories >= t.size.storyMax
-      ? t.size.storyMax
-      : baseStories >= 5
-        ? 5
-        : t.size.storyMin
-  ) as 4 | 5 | 6
+  // Two story bands (was 3) so front×2 still fits ≤12 with tone×3.
+  const stories = (baseStories >= 5 ? 6 : 4) as 4 | 6
   const bodyToneIndex = pickFormToneIndex(seed + 3)
   const tones = t.colors.wallTones
-  const wallHex = jitterHexValue(
-    tones[bodyToneIndex] ?? t.colors.wall,
-    seed + 3,
-  )
-  const doorColorIndex = pickIndex(
-    seed + 7,
-    Math.max(1, t.colors.doorTones.length),
-  )
-  const bayChance = rim < 0.35 ? 2 : rim < 0.5 ? 3 : 5
-  const hasBay =
-    t.windows.bayAllowed &&
-    pickIndex(seed + 11 + (plotId % 5), bayChance) === 0
-  const hasChimney =
-    t.entrance.chimneyCount > 0 && pickIndex(seed + 13, 3) !== 0
-  const cornerSide: -1 | 1 = pickIndex(seed + 17, 2) === 0 ? -1 : 1
-  const fireEscapeSide: -1 | 1 = pickIndex(seed + 29, 2) === 0 ? -1 : 1
+  const wallHex = tones[bodyToneIndex] ?? t.colors.wall
+  const front: WalkupFront = seed % 2 === 0 ? 'bay' : 'fireEscape'
+  void corner
   return {
     stories,
     bodyToneIndex,
     wallHex,
-    doorColorIndex,
-    hasBay,
-    hasChimney,
-    corner,
-    cornerSide,
-    fireEscapeSide,
+    doorColorIndex: 0,
+    front,
+    hasChimney: t.entrance.chimneyCount > 0,
+    corner: false,
+    cornerSide: 1 as -1 | 1,
+    fireEscapeSide: 1 as -1 | 1,
   }
 }
 
-/** Key includes FE side so fire escapes stay on the owning façade. */
+/** Cap: stories(2) × tone(3) × front(2) = 12. */
 export function walkupArchetypeKey(v: WalkupVariant): string {
   return [
     FORM_PALETTE_REV,
     'walkup',
     `s${v.stories}`,
     `b${v.bodyToneIndex}`,
-    v.wallHex,
-    v.hasBay ? 'bay' : 'flat',
-    v.corner ? 'c' : 'm',
-    v.fireEscapeSide < 0 ? 'feL' : 'feR',
+    `f${v.front === 'bay' ? 'b' : 'e'}`,
   ].join('|')
 }
 
@@ -126,8 +104,8 @@ function evenWindowGrid(stories: number, hasBay: boolean): BufferGeometry[] {
   const t = getBuildingType('walkup')
   const out: BufferGeometry[] = []
   const cols = columnXs(t.windows.columns || 3)
-  const w = t.windows.sizeW || 0.14
-  const h = t.windows.sizeH || 0.22
+  const w = t.windows.sizeW || 0.2
+  const h = t.windows.sizeH || 0.3
   const opts = {
     frameDepth: t.windows.frameDepth || 0.02,
     sillDepth: t.windows.sillDepth || 0.05,
@@ -163,6 +141,7 @@ export function buildWalkupHouseGeometry(v: WalkupVariant): BufferGeometry {
   const stories = v.stories
   const body = v.wallHex || t.colors.wallTones[v.bodyToneIndex] || t.colors.wall
   const doorHex = t.colors.doorTones[v.doorColorIndex] ?? t.colors.doorTones[0]!
+  const hasBay = v.front === 'bay'
 
   parts.push(partWallMass(stories, body))
   parts.push(partBaseBand(HOUSE_BEFORE.stone))
@@ -176,7 +155,7 @@ export function buildWalkupHouseGeometry(v: WalkupVariant): BufferGeometry {
   parts.push(...partDoorWithTransom(t.entrance.doorOffset, doorHex))
   parts.push(partEntranceCanopy())
 
-  if (t.windows.implemented) parts.push(...evenWindowGrid(stories, v.hasBay))
+  if (t.windows.implemented) parts.push(...evenWindowGrid(stories, hasBay))
 
   if (v.corner) {
     const side = v.cornerSide
@@ -187,7 +166,7 @@ export function buildWalkupHouseGeometry(v: WalkupVariant): BufferGeometry {
     }
   }
 
-  if (t.entrance.fireEscape) {
+  if (v.front === 'fireEscape' && t.entrance.fireEscape) {
     parts.push(...partFireEscape(stories, v.fireEscapeSide))
   }
 
@@ -215,7 +194,7 @@ const farCache = new Map<string, BufferGeometry>()
 
 export function walkupHouseGeometryCached(
   v: WalkupVariant,
-  band: 'near' | 'mid' | 'far' = 'near',
+  band: 'near' | 'mid' | 'far',
 ): BufferGeometry {
   const key = walkupArchetypeKey(v)
   const cache = band === 'near' ? nearCache : band === 'mid' ? midCache : farCache

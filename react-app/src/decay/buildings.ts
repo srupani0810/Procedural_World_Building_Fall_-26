@@ -25,7 +25,6 @@ import type { PlotCityFields } from './cityFields.ts'
 import {
   applyShaftCapToStories,
   beginHeightCapAudit,
-  storiesFromFormFields,
   takeHeightCapAudit,
   type HeightCapAuditEntry,
 } from './formHeight.ts'
@@ -37,6 +36,10 @@ import {
   type IndustrySite,
   emptyIndustryCounts,
 } from './industryForms.ts'
+import {
+  civicVariantFromSeed,
+  type CivicKind,
+} from './civicForms.ts'
 import {
   isGroundOnly,
   plotMainProximity,
@@ -102,6 +105,8 @@ export type BuildingInstance = {
   industryKind?: IndustryKind
   /** Commerce low-rise subtype. */
   commerceKind?: CommerceKind
+  /** Civic subtype (town hall / library / …). */
+  civicKind?: CivicKind
   /** Row unit index / count for variant + detail mesh. */
   unitIndex?: number
   unitCount?: number
@@ -435,19 +440,13 @@ export function applyLandUseMassing(
   }
 
   if (lu.use === 'civic') {
-    // No tall tower — mid block from centrality × Height field (table: civic).
+    // Seeded subtype; stories fixed per kind so civic stays at 6 archetypes.
     const t = getBuildingType('civic')
+    const v = civicVariantFromSeed(inst.plotId)
     base.width = Math.max(t.size.minWidth, inst.width * t.size.widthMult)
     base.depth = Math.max(t.size.minDepth, inst.depth * t.size.depthMult)
-    base.stories = storiesFromFormFields('civic', {
-      heightField: inst.heightField,
-      centrality: c,
-      heightRange: hr,
-      plotId: inst.plotId,
-      width: base.width,
-      depth: base.depth,
-      storyHeight: inst.storyHeight,
-    })
+    base.stories = v.stories
+    base.civicKind = v.kind
     out.push(base)
     return out
   }

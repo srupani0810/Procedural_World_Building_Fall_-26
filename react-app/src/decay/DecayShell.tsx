@@ -54,16 +54,10 @@ import { DECAY_STAGE } from './params.ts'
 import { DecayWelcome } from './DecayWelcome.tsx'
 import {
   DecayTutorial,
-<<<<<<< Updated upstream
-  readTutorialSeen,
-  TutorialReplayChip,
-} from './DecayTutorial.tsx'
-=======
   TutorialReplayChip,
   type TutorialFlow,
 } from './tutorial/index.ts'
 import './tutorial/DecayTutorial.css'
->>>>>>> Stashed changes
 import { minBuildableSpacing, regularStreetVariation } from './streetVariation.ts'
 
 type FoldProps = {
@@ -255,17 +249,14 @@ export function DecayShell({
   onClaimByRule,
   claimStats,
   tutorialOpen = false,
-<<<<<<< Updated upstream
-=======
   tutorialEpoch = 0,
   tutorialFlow = 'guided' as TutorialFlow,
-  tutorialPhase2Ready = false,
+  tutorialPhase2Ready: _tutorialPhase2Ready = false,
   tutorialFading = false,
->>>>>>> Stashed changes
+  claimPulse = false,
   onTutorialOpen,
+  onTutorialToggle,
   onTutorialClose,
-  onTutorialPauseToggle,
-  onGuidedReachEnd,
   onWatchTimeline,
   onSkipToPhase2,
   onSkipTutorialDirect,
@@ -314,8 +305,6 @@ export function DecayShell({
   onClaimByRule?: () => void
   claimStats?: ClaimStats
   tutorialOpen?: boolean
-<<<<<<< Updated upstream
-=======
   /** Remount key so each Enter / Replay starts at step 1. */
   tutorialEpoch?: number
   tutorialFlow?: TutorialFlow
@@ -323,11 +312,12 @@ export function DecayShell({
   tutorialPhase2Ready?: boolean
   /** 1.5s fade overlay during guided Phase 2 handoff. */
   tutorialFading?: boolean
->>>>>>> Stashed changes
+  /** Pulse Claim mode / Claim by rule after Phase 2 handoff (no card). */
+  claimPulse?: boolean
   onTutorialOpen?: () => void
+  /** Top-bar TUTORIAL — open at step 1, or close if already open. */
+  onTutorialToggle?: () => void
   onTutorialClose?: (reason: 'skip' | 'done') => void
-  onTutorialPauseToggle?: () => void
-  onGuidedReachEnd?: () => void
   onWatchTimeline?: () => void
   onSkipToPhase2?: () => void
   /** Phase 2, no tutorial cards. */
@@ -335,7 +325,7 @@ export function DecayShell({
   /** After title sequence (~6s) or skip — safe to idle-warm the city cache. */
   onWelcomeTitleReady?: () => void
 }) {
-  const [tutorialSeen, setTutorialSeen] = useState(() => readTutorialSeen())
+  const [tutorialSeen, setTutorialSeen] = useState(false)
   const [logFilter, setLogFilter] = useState<DecayLogFilter>('all')
   const filteredLog = useMemo(() => filterLog(roadLog, logFilter), [roadLog, logFilter])
   const fieldTab = buildings.activeField
@@ -403,6 +393,17 @@ export function DecayShell({
           >
             Jump In
           </button>
+          <button
+            type="button"
+            role="tab"
+            className={`decay-tutorial-tab${tutorialOpen ? ' is-active' : ''}`}
+            aria-selected={tutorialOpen}
+            aria-label="Tutorial"
+            title="Tutorial (?)"
+            onClick={() => onTutorialToggle?.()}
+          >
+            TUTORIAL
+          </button>
           <div className="decay-lab-tab-wrap" ref={labMenuRef}>
             <button
               type="button"
@@ -464,12 +465,17 @@ export function DecayShell({
               <button
                 type="button"
                 data-tour="claim-mode"
-                className={claimMode ? 'is-active' : undefined}
+                className={`${claimMode ? 'is-active' : ''}${claimPulse ? ' decay-claim-pulse' : ''}`.trim() || undefined}
                 onClick={() => onClaimMode?.(!claimMode)}
               >
                 Claim mode
               </button>
-              <button type="button" data-tour="claim-by-rule" onClick={() => onClaimByRule?.()}>
+              <button
+                type="button"
+                data-tour="claim-by-rule"
+                className={claimPulse ? 'decay-claim-pulse' : undefined}
+                onClick={() => onClaimByRule?.()}
+              >
                 Claim by rule
               </button>
               {claimStats ? (
@@ -509,22 +515,9 @@ export function DecayShell({
 
       {screen === 'entry' ? (
         <DecayWelcome
-<<<<<<< Updated upstream
-          onEnterField={() => {
-            onScreen('phase1')
-            if (!readTutorialSeen()) onTutorialOpen?.()
-            else setTutorialSeen(true)
-          }}
-          onWatchTimeline={() => {
-            onScreen('phase1')
-            onTimelinePlaying(true)
-          }}
-          onSkipTutorial={() => onScreen('roads')}
-=======
           onWatchTimeline={() => onWatchTimeline?.()}
           onSkipToPhase2={() => onSkipToPhase2?.()}
           onSkipTutorial={() => onSkipTutorialDirect?.()}
->>>>>>> Stashed changes
           onTitleReady={onWelcomeTitleReady}
         />
       ) : null}
@@ -532,6 +525,7 @@ export function DecayShell({
       {screen === 'phase1' && viewTab !== 'lab' ? (
         <>
           <aside className="decay-left" aria-label="Timeline">
+            <div data-tour="timeline-panel">
             <Fold title="Timeline" defaultOpen>
               <p className="decay-panel-kicker" data-tour="phase1-label">
                 Phase 1 · Timeline intro · {timelineT.toFixed(1)}s / {INTRO_DURATION}s
@@ -594,6 +588,8 @@ export function DecayShell({
                   data-tour="timeline-play"
                   onClick={() => {
                     if (timelineT >= INTRO_DURATION) onTimelineT(0)
+                    // While a tutorial card is waiting, Play cannot unpause —
+                    // parent keeps playing=false so this stays on "Play".
                     onTimelinePlaying(!timelinePlaying)
                   }}
                 >
@@ -625,6 +621,7 @@ export function DecayShell({
                 Skip to Phase 2
               </button>
             </Fold>
+            </div>
             <div data-tour="absence-clock">
             <Fold title="Absence Clock" defaultOpen>
               <p className="decay-hint">
@@ -2109,17 +2106,9 @@ export function DecayShell({
       ) : null}
 
       <DecayTutorial
-<<<<<<< Updated upstream
-=======
         key={`${tutorialEpoch}-${tutorialFlow}`}
->>>>>>> Stashed changes
         open={tutorialOpen && screen !== 'entry'}
         flow={tutorialFlow}
-        timelineT={timelineT}
-        timelinePlaying={timelinePlaying}
-        phase2Ready={tutorialPhase2Ready}
-        onTogglePause={onTutorialPauseToggle}
-        onGuidedReachEnd={onGuidedReachEnd}
         onClose={(reason) => {
           setTutorialSeen(true)
           onTutorialClose?.(reason)

@@ -10,7 +10,11 @@ import { getBuildingType } from './buildingTypeTable.ts'
 import { COMMERCE_BEFORE } from './commercePalette.ts'
 import { storiesFromField, storiesFromFormFields } from './formHeight.ts'
 import type { BuildingFormId } from './buildingTypeTable.ts'
-import { FORM_PALETTE_REV, jitterHexValue, pickFormToneIndex } from './formPalette.ts'
+import {
+  FORM_PALETTE_REV,
+  pickFormToneIndex,
+  quantizeStoryBands,
+} from './formPalette.ts'
 import {
   COM_FLUSH,
   COM_MIN,
@@ -68,18 +72,14 @@ export function commerceVariantFromSeed(
   const typeId = corner ? 'cornerShop' : 'mainBlock'
   const t = getBuildingType(typeId)
   const brickToneIndex = pickFormToneIndex(seed + 3)
-  const wallHex = jitterHexValue(
-    t.colors.wallTones[brickToneIndex] ?? t.colors.wall,
-    seed + 3,
-  )
-  const awningToneIndex = pickIndex(
-    seed + 7,
-    Math.max(1, t.colors.awningTones.length),
-  )
+  const wallHex = t.colors.wallTones[brickToneIndex] ?? t.colors.wall
+  const awningToneIndex = 0
   if (corner) {
-    const floors = storiesFromField(
-      { min: t.size.storyMin, max: t.size.storyMax },
-      heightField,
+    const floors = quantizeStoryBands(
+      storiesFromField({ min: t.size.storyMin, max: t.size.storyMax }, heightField),
+      t.size.storyMin,
+      t.size.storyMax,
+      3,
     )
     return {
       kind: 'cornerShop',
@@ -91,9 +91,11 @@ export function commerceVariantFromSeed(
     }
   }
 
-  const floors = storiesFromField(
-    { min: t.size.storyMin, max: t.size.storyMax },
-    heightField,
+  const floors = quantizeStoryBands(
+    storiesFromField({ min: t.size.storyMin, max: t.size.storyMax }, heightField),
+    t.size.storyMin,
+    t.size.storyMax,
+    3,
   )
   // Ground floor reads 1.3H when floors ≥ 2; single-story block stays 1H.
   const heightH = floors <= 1 ? 1 : 1.3 + (floors - 1)
@@ -107,7 +109,7 @@ export function commerceVariantFromSeed(
   }
 }
 
-/** Compact key — fewer LOD draw calls. */
+/** Cap: kind × floors(≤3 bands) × tone(3). No wallHex jitter in the key. */
 export function commerceArchetypeKey(v: CommerceVariant): string {
   return [
     FORM_PALETTE_REV,
@@ -115,7 +117,6 @@ export function commerceArchetypeKey(v: CommerceVariant): string {
     v.kind,
     `f${v.floors}`,
     `b${v.brickToneIndex}`,
-    v.wallHex ?? '',
   ].join('|')
 }
 
@@ -138,24 +139,29 @@ export function commerceVariantFromInstance(
     const seed = plotId * 29 + Math.floor(rim * 80)
     const t = getBuildingType('officeTower')
     const brickToneIndex = pickFormToneIndex(seed + 3)
+    const floors = quantizeStoryBands(
+      Math.max(t.size.storyMin, Math.round(stories)),
+      t.size.storyMin,
+      t.size.storyMax,
+      3,
+    )
     return {
       kind: 'officeTower',
-      heightH: Math.max(t.size.storyMin, Math.round(stories)),
-      floors: Math.max(t.size.storyMin, Math.round(stories)),
+      heightH: floors,
+      floors,
       brickToneIndex,
-      wallHex: jitterHexValue(
-        t.colors.wallTones[brickToneIndex] ?? t.colors.wall,
-        seed + 3,
-      ),
+      wallHex: t.colors.wallTones[brickToneIndex] ?? t.colors.wall,
       awningToneIndex: 0,
     }
   }
   if (kind === 'downtownBlock') {
     const seed = plotId * 29 + Math.floor(rim * 80)
     const t = getBuildingType('downtownBlock')
-    const floors = Math.max(
+    const floors = quantizeStoryBands(
+      Math.round(stories),
       t.size.storyMin,
-      Math.min(t.size.storyMax, Math.round(stories)),
+      t.size.storyMax,
+      3,
     )
     const brickToneIndex = pickFormToneIndex(seed + 3)
     return {
@@ -163,11 +169,8 @@ export function commerceVariantFromInstance(
       heightH: floors <= 1 ? 1 : 1.3 + (floors - 1),
       floors,
       brickToneIndex,
-      wallHex: jitterHexValue(
-        t.colors.wallTones[brickToneIndex] ?? t.colors.wall,
-        seed + 3,
-      ),
-      awningToneIndex: pickIndex(seed + 7, Math.max(1, t.colors.awningTones.length)),
+      wallHex: t.colors.wallTones[brickToneIndex] ?? t.colors.wall,
+      awningToneIndex: 0,
     }
   }
   return commerceVariantFromSeed(plotId, rim, kind === 'cornerShop', heightField)

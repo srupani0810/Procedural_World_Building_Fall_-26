@@ -233,6 +233,12 @@ export function pushFrameMs(ms: number): void {
   if (frameMs.length > FRAME_CAP) frameMs.shift()
 }
 
+/** Clear stale city renderer stats (e.g. while Typology lab has unmounted the city). */
+export function clearPerfSample(): void {
+  perf = null
+  frameMs.length = 0
+}
+
 export function recordPerf(sample: Omit<PerfSample, 'fps' | 'frameAvgMs' | 'frameWorstMs'> & {
   fps?: number
 }): void {

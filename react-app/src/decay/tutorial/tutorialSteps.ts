@@ -2,8 +2,8 @@
  * DECAY walkthrough steps — data only.
  * Kept separate so chrome restores cannot wipe the sequence.
  *
- * Guided (Watch the timeline): 8 cards — 5 timeline-tied + 3 Phase 2.
- * Phase2 direct (Skip to Phase 2): 5 cards, no timeline.
+ * Guided (Watch the timeline): 8 cards shown before the timeline plays.
+ * Phase2 direct (Skip to Phase 2): 5 cards on the emptied city.
  */
 
 export type TutorialFlow = 'guided' | 'phase2Direct'
@@ -15,14 +15,9 @@ export type TutorialStep = {
   /** data-tour value; null = no highlight */
   target: string | null
   placement: 'left' | 'right' | 'top' | 'bottom' | 'lower-left'
-  /**
-   * Guided timeline: appear once when timelineT crosses this second.
-   * Undefined = manual Next (Phase 2 segment / phase2Direct).
-   */
-  atTime?: number
 }
 
-/** Flow 1 — Watch the timeline · 48s (counter N / 8). */
+/** Flow 1 — Watch the timeline · 48s (counter N / 8). All before playback. */
 export const GUIDED_STEPS: TutorialStep[] = [
   {
     id: 'grown',
@@ -30,7 +25,6 @@ export const GUIDED_STEPS: TutorialStep[] = [
     body: 'Roads, plots and buildings come from one seed.',
     target: null,
     placement: 'lower-left',
-    atTime: 0,
   },
   {
     id: 'stages',
@@ -38,7 +32,6 @@ export const GUIDED_STEPS: TutorialStep[] = [
     body: 'New, settled, abandoned, reclaimed.',
     target: 'stage-chart',
     placement: 'top',
-    atTime: 6,
   },
   {
     id: 'absence',
@@ -46,7 +39,6 @@ export const GUIDED_STEPS: TutorialStep[] = [
     body: 'Nothing explodes. Industry and the outer plots empty first.',
     target: 'absence-clock',
     placement: 'right',
-    atTime: 16,
   },
   {
     id: 'shells',
@@ -54,19 +46,17 @@ export const GUIDED_STEPS: TutorialStep[] = [
     body: 'Shells stay. Late stages stain, board and open them.',
     target: 'stage-label',
     placement: 'right',
-    atTime: 30,
   },
   {
-    id: 'empty',
-    title: 'The city is empty. Now it\'s yours.',
-    body: 'Absence finished its work. What remains is still standing — ready for a second use.',
-    target: null,
-    placement: 'lower-left',
-    atTime: 46,
+    id: 'timeline',
+    title: 'The timeline.',
+    body: 'Press Done and the city plays through 48 seconds, from new to abandoned to reclaimed. Then Phase 2 begins.',
+    target: 'timeline-panel',
+    placement: 'right',
   },
   {
     id: 'phase2',
-    title: 'Phase 2, adoption.',
+    title: 'Phase 2: adoption.',
     body: 'The city is empty. Someone moves back in. You decide how.',
     target: 'phase2-label',
     placement: 'right',
@@ -132,16 +122,3 @@ export const DECAY_TUTORIAL_STEPS = GUIDED_STEPS
 export function stepsForFlow(flow: TutorialFlow): TutorialStep[] {
   return flow === 'phase2Direct' ? PHASE2_DIRECT_STEPS : GUIDED_STEPS
 }
-
-/** First guided step index whose atTime <= t (and has atTime). */
-export function guidedTimelineIndexAt(t: number): number {
-  let idx = 0
-  for (let i = 0; i < GUIDED_STEPS.length; i++) {
-    const at = GUIDED_STEPS[i]!.atTime
-    if (at == null) break
-    if (t + 1e-4 >= at) idx = i
-  }
-  return idx
-}
-
-export const GUIDED_PHASE2_START = GUIDED_STEPS.findIndex((s) => s.atTime == null)
