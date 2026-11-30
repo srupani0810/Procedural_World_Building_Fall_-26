@@ -1,3 +1,35 @@
+# STAGE 7 READY
+
+**Branch:** `typology-v3` (not merged) · tip after Stage 7 commit  
+**Hard rules:** attrs 12 · draws < 250 · FPS ≥ 60 · archetypes ≤ 120  
+**Palette rev:** `n5-h5c`  
+**Dev server:** `http://127.0.0.1:5173/`
+
+## Stage 7 — integration checklist
+
+| # | Item | Result |
+| ---: | --- | --- |
+| 1 | Performance | **PASS** — before quarter **16,474,324** tris / avg **12.0** ms / worst **17.6** ms / draws **99** / FPS **83**; after view-radius cull + near-only shadows + mid-disk demote: Ill full tris **1,208,044** draws **60** FPS **120** avg **8.33** ms worst **9.3** ms; Ill half **2,161,876** / **67** / **120** / **8.31** / **9.4**; Ill quarter **2,292,616** / **68** / **120** / **8.33** / **9.4**; 3D near **1,464,942** / **64** / **120** / **8.34** / **9.3**. Lab FPS Housing/Commerce/Industry/Civic all **120** (Industry was 15 after Stage 4). LOD shots differ (ill full/half/quarter MAD ≈51–55; 3D far/near MAD ≈60). |
+| 2 | Decay vs main @ 48 s | **PASS** — stage counts N **407** · S **1019** · A **1249** · R **787**. Ill + 3D t00/t24/t48 differ; 3D violet cue **0% → 12.5%** at t48; maroon rises on Illustration. Compared with `main` @ `78952f3` (`decay-main-ill-t00/t24/t48.png`). |
+| 3 | Palettes / land-use colors | **PASS** — commerce walls only `#7FA3B8` `#6A8DA3` `#4F7388` `#A9C1CC` + cream trim `#EBD9B4` + slate/rust roofs; housing brick / walk-up ochre / tenement stone; industry dark brick + ochre/rust tanks; civic stone/cream/lavender. No grey/black shadow hexes in `FORM_PALETTES`. |
+| 4 | Integration | **PASS** — seeds **42** vs **7** rebuild different (housing focus / inventory). Welcome: Watch **8**/8 cards; Skip to Phase 2 **5**/5. Claim by rule **0 → 48**. Regenerate city is a manual button + overlay (sliders draft-only; 3 spacing/angle runs; double-press blocked). Determinism `ok=true, compared=72`. Budgets draws **<250**, attrs **12**, archetypes **120**. `npm run build` pass; `npm run preview` (:4173) loads with no console errors. |
+
+### Perf fix (attempt 2)
+
+- `detailLod.ts`: frustum + ortho/persp **view-radius** cull (`culled` band); near/mid kits limited to plate-center disks.
+- `LodArchetypeMesh.tsx`: mid/far **no** shadow casts; near shadows off when ortho zoom ≥ 4; mid soft-cap.
+- `App.tsx` / `DecayShell.tsx`: **Regenerate city** manual button + progress overlay; `patchRoadsUi` no longer auto-rebuilds.
+
+### Screenshots
+
+- `lod-ill-full.png` · `lod-ill-half.png` · `lod-ill-quarter.png` · `lod-3d-far.png` · `lod-3d-near.png`
+- `decay-v3-ill-t00.png` · `decay-v3-ill-t24.png` · `decay-v3-ill-t48.png`
+- `decay-v3-3d-t00.png` · `decay-v3-3d-t24.png` · `decay-v3-3d-t48.png`
+- `decay-main-ill-t00.png` · `decay-main-ill-t24.png` · `decay-main-ill-t48.png`
+- `final-welcome.png` · `final-ill-t00.png` · `final-ill-t24.png` · `final-ill-t48.png` · `final-3d-t00.png` · `final-3d-t48.png` · `final-claim.png` · `final-lab-industry.png` · `final-lab-civic.png`
+
+---
+
 # STAGE 5 READY
 
 **Branch:** `typology-v3`  

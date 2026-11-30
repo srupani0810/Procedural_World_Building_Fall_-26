@@ -364,6 +364,23 @@ export function DecayShell({
 
   return (
     <div className="decay-shell" data-screen={screen}>
+      {regenerating ? (
+        <div
+          className="decay-regen-overlay"
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+        >
+          <div className="decay-regen-card">
+            <p className="decay-regen-title">Regenerating city</p>
+            <p className="decay-regen-label">{regenLabel || 'Building the next city…'}</p>
+            <div className="decay-regen-bar" aria-hidden>
+              <span className="decay-regen-bar-fill" />
+            </div>
+            <p className="decay-hint">Previous city stays visible until this finishes.</p>
+          </div>
+        </div>
+      ) : null}
       <div className="decay-top-left">
         <BrandMark />
         <div className="decay-exit">
@@ -873,11 +890,6 @@ export function DecayShell({
                 Angle turns the whole grid. Lattice / tier stride rebuilds the graph; morphology
                 sliders update plots only.
               </p>
-              {regenerating ? (
-                <p className="decay-hint" role="status" aria-live="polite">
-                  {regenLabel || 'Regenerating…'}
-                </p>
-              ) : null}
               <Slider
                 label="Spacing"
                 value={roads.spacing}
@@ -886,11 +898,10 @@ export function DecayShell({
                 step={1}
                 display={`${roads.spacing.toFixed(0)} (min ${minBuildableSpacing(roads)})`}
                 onChange={(spacing) => onRoads({ spacing })}
-                onCommit={() => onRoadsCommit?.()}
               />
               <p className="decay-hint">
                 Base spacing. Districts multiply it (clamped to min {minBuildableSpacing(roads)} so
-                plots stay buildable).
+                plots stay buildable). Does not rebuild until Regenerate city.
               </p>
               <Slider
                 label="Angle"
@@ -900,8 +911,22 @@ export function DecayShell({
                 step={1}
                 display={`${Math.round(roads.angleDeg)}°`}
                 onChange={(angleDeg) => onRoads({ angleDeg })}
-                onCommit={() => onRoadsCommit?.()}
               />
+              <p className="decay-hint">
+                Angle turns the whole grid. Press Regenerate city to apply Spacing / Angle /
+                morphology drafts; the live city stays until the new one is ready.
+              </p>
+              <button
+                type="button"
+                className="decay-btn"
+                disabled={regenerating || !onRoadsCommit}
+                onClick={() => {
+                  if (regenerating) return
+                  onRoadsCommit?.()
+                }}
+              >
+                {regenerating ? regenLabel || 'Regenerating…' : 'Regenerate city'}
+              </button>
               <label className="decay-check">
                 <span>Diagonal roads</span>
                 <input

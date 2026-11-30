@@ -1,15 +1,22 @@
 /**
  * Building detail LOD — cell grid bands by projected screen size (not camera
  * XZ distance). Ortho zoom and perspective dolly both promote detail.
- * Deterministic; no Math.random.
+ * Out-of-frustum cells are culled (not drawn). Deterministic; no Math.random.
  */
 
 import type { Camera } from 'three'
-import { OrthographicCamera, PerspectiveCamera } from 'three'
+import {
+  Box3,
+  Frustum,
+  Matrix4,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Vector3,
+} from 'three'
 
 export type DetailLevel = 'low' | 'medium' | 'high'
 
-export type LodBand = 'near' | 'mid' | 'far'
+export type LodBand = 'near' | 'mid' | 'far' | 'culled'
 
 export type LodTierCounts = { near: number; mid: number; far: number }
 
@@ -25,6 +32,8 @@ export const LOD_HYSTERESIS_PX = 2.5
  */
 /** Soft cap — demote smallest near cells if a single mesh exceeds this. */
 export const LOD_NEAR_INSTANCE_CAP = 900
+/** Soft cap — demote smallest mid cells to far if a single mesh exceeds this. */
+export const LOD_MID_INSTANCE_CAP = 420
 
 /** 8×8 cells over [−half, half]². */
 export const LOD_CELL_DIV = 8
@@ -156,8 +165,44 @@ export type AssignBandsOpts = {
   div?: number
 }
 
+const _frustum = new Frustum()
+const _projScreen = new Matrix4()
+const _cellBox = new Box3()
+const _cellMin = new Vector3()
+const _cellMax = new Vector3()
+const _lookDir = new Vector3()
+
+/**
+ * True when the cell’s world AABB intersects the camera frustum.
+ * Margin expands the cell so edge buildings don’t pop.
+ */
+export function cellInFrustum(
+  camera: Camera,
+  cell: number,
+  halfExtent: number,
+  cellHeight: number,
+  div = LOD_CELL_DIV,
+  margin = 1.15,
+): boolean {
+  camera.updateMatrixWorld()
+  _projScreen.multiplyMatrices(
+    camera.projectionMatrix,
+    camera.matrixWorldInverse,
+  )
+  _frustum.setFromProjectionMatrix(_projScreen)
+  const c = lodCellCenter(cell, halfExtent, div)
+  const cellW = (Math.max(1, halfExtent) * 2) / div
+  const half = (cellW * 0.5) * margin
+  const h = Math.max(1.2, cellHeight)
+  _cellMin.set(c.x - half, -0.5, c.z - half)
+  _cellMax.set(c.x + half, h + 1, c.z + half)
+  _cellBox.set(_cellMin, _cellMax)
+  return _frustum.intersectsBox(_cellBox)
+}
+
 /**
  * Assign each cell a band from projected building height on screen.
+ * Cells outside the camera frustum are `'culled'` (not drawn).
  * Returns a length-div² array of LodBand.
  */
 export function assignCellBandsProjected(opts: AssignBandsOpts): LodBand[] {
@@ -170,14 +215,74 @@ export function assignCellBandsProjected(opts: AssignBandsOpts): LodBand[] {
   const out: LodBand[] = new Array(div * div)
   const pxOut = opts.outPx ?? new Float32Array(div * div)
 
+  cam.updateMatrixWorld()
+  _projScreen.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
+  _frustum.setFromProjectionMatrix(_projScreen)
+  const cellW = (Math.max(1, opts.halfExtent) * 2) / div
+  const half = cellW * 0.5 * 1.15
+
+  // Plate focus + view radius. Ortho isometric frustums stay wide on XZ even
+  // when zoomed; a disk around the look-at keeps mid/close from drawing the
+  // whole city. Perspective uses the same disk from distance×FOV.
+  let focusX = camX
+  let focusZ = camZ
+  let viewRadius = Number.POSITIVE_INFINITY
+  cam.getWorldDirection(_lookDir)
+  if (Math.abs(_lookDir.y) > 1e-4) {
+    const t = -camY / _lookDir.y
+    if (t > 0 && Number.isFinite(t)) {
+      focusX = camX + _lookDir.x * t
+      focusZ = camZ + _lookDir.z * t
+    }
+  }
+  if ((cam as OrthographicCamera).isOrthographicCamera) {
+    const ocam = cam as OrthographicCamera
+    const viewH = Math.abs(ocam.top - ocam.bottom) / Math.max(1e-6, ocam.zoom)
+    const viewW = Math.abs(ocam.right - ocam.left) / Math.max(1e-6, ocam.zoom)
+    // Half-diagonal of the visible plate (+ one cell). Tight enough that
+    // quarter-zoom drops off-screen far boxes.
+    viewRadius = 0.5 * Math.hypot(viewW, viewH) + cellW
+  } else {
+    const pcam = cam as PerspectiveCamera
+    const fov = ((pcam.fov || 50) * Math.PI) / 180
+    const dist = Math.max(8, Math.hypot(camX - focusX, camY, camZ - focusZ))
+    const viewH = 2 * dist * Math.tan(fov * 0.5)
+    const viewW = viewH * Math.max(0.5, (pcam as PerspectiveCamera & { aspect?: number }).aspect || 1.4)
+    viewRadius = 0.55 * Math.hypot(viewW, viewH) + cellW
+  }
+
   for (let i = 0; i < div * div; i++) {
     const c = lodCellCenter(i, opts.halfExtent, div)
     const worldH = Math.max(1.2, opts.cellHeights[i] || 3)
+    // View-disk first (cheap) — primary cull for isometric ortho.
+    if (Math.hypot(c.x - focusX, c.z - focusZ) > viewRadius) {
+      pxOut[i] = 0
+      out[i] = 'culled'
+      continue
+    }
+    _cellMin.set(c.x - half, -0.5, c.z - half)
+    _cellMax.set(c.x + half, worldH + 1, c.z + half)
+    _cellBox.set(_cellMin, _cellMax)
+    if (!_frustum.intersectsBox(_cellBox)) {
+      pxOut[i] = 0
+      out[i] = 'culled'
+      continue
+    }
     const dist3 = Math.hypot(c.x - camX, worldH * 0.5 - camY, c.z - camZ)
     const px = projectedHeightPx(cam, worldH, dist3, opts.canvasHeight)
     pxOut[i] = px
     const prev = opts.prevBands?.[i] ?? null
-    out[i] = classifyLodByPx(px, nearPx, midPx, prev)
+    // Culled → treat as far for hysteresis so re-entry uses enter thresholds.
+    const prevBand = prev === 'culled' ? null : prev
+    let band = classifyLodByPx(px, nearPx, midPx, prevBand)
+    // Keep near/mid kits in the plate center; ring of the view disk stays far
+    // boxes so quarter-zoom triangle counts stay under budget.
+    const distFocus = Math.hypot(c.x - focusX, c.z - focusZ)
+    const nearDisk = viewRadius * 0.4
+    const midDisk = viewRadius * 0.55
+    if (band === 'near' && distFocus > nearDisk) band = distFocus > midDisk ? 'far' : 'mid'
+    else if (band === 'mid' && distFocus > midDisk) band = 'far'
+    out[i] = band
   }
   return out
 }
@@ -228,6 +333,36 @@ export function applyNearInstanceCap(
     const n = cellCounts[i] || 0
     bands[i] = 'mid'
     nearN -= n
+    demoted += n
+  }
+  return demoted
+}
+
+/**
+ * Demote smallest-projected mid cells to far until instance count ≤ cap.
+ * Keeps on-screen near detail; trims mid kit cost at quarter zoom.
+ */
+export function applyMidInstanceCap(
+  bands: LodBand[],
+  cellPx: ArrayLike<number>,
+  cellCounts: ArrayLike<number>,
+  cap = LOD_MID_INSTANCE_CAP,
+): number {
+  let midN = 0
+  const midCells: number[] = []
+  for (let i = 0; i < bands.length; i++) {
+    if (bands[i] !== 'mid') continue
+    midN += cellCounts[i] || 0
+    midCells.push(i)
+  }
+  if (midN <= cap) return 0
+  midCells.sort((a, b) => (cellPx[a] || 0) - (cellPx[b] || 0))
+  let demoted = 0
+  for (const i of midCells) {
+    if (midN <= cap) break
+    const n = cellCounts[i] || 0
+    bands[i] = 'far'
+    midN -= n
     demoted += n
   }
   return demoted

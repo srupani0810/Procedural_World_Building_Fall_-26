@@ -28,7 +28,6 @@ import {
 import {
   flushLiveRegen,
   getLiveRegenState,
-  scheduleLiveRegen,
   subscribeLiveRegen,
 } from './decay/liveRegen.ts'
 import { BuildingLab, type LabPage } from './decay/lab/BuildingLab.tsx'
@@ -555,6 +554,7 @@ function App() {
   }), [])
 
   const commitRoadsFromUi = useCallback(() => {
+    if (getLiveRegenState().regenerating) return
     const next = decayRoadsUiRef.current
     flushLiveRegen(
       {
@@ -579,38 +579,13 @@ function App() {
     decayGraphReset,
   ])
 
-  const patchRoadsUi = useCallback(
-    (patch: Partial<RoadNetworkParams>) => {
-      const next = { ...decayRoadsUiRef.current, ...patch }
-      if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
-      decayRoadsUiRef.current = next
-      setDecayRoadsUi(next)
-      // Debounced rebuild; scene stays on committed roads until ready.
-      scheduleLiveRegen(
-        {
-          terrain: decayTerrain,
-          roads: { ...next },
-          view: decayView,
-          buildings: decayBuildings,
-          fields: decayFields,
-          fieldRevision: decayFieldRevision,
-          resetToken: decayGraphReset,
-        },
-        {
-          debounceMs: 250,
-          onReady: (input) => setDecayRoads(input.roads),
-        },
-      )
-    },
-    [
-      decayTerrain,
-      decayView,
-      decayBuildings,
-      decayFields,
-      decayFieldRevision,
-      decayGraphReset,
-    ],
-  )
+  const patchRoadsUi = useCallback((patch: Partial<RoadNetworkParams>) => {
+    const next = { ...decayRoadsUiRef.current, ...patch }
+    if (patch.plotCutter !== undefined) writePlotCutter(patch.plotCutter)
+    decayRoadsUiRef.current = next
+    setDecayRoadsUi(next)
+    // Draft only — city rebuilds when the user presses Regenerate city.
+  }, [])
 
   useEffect(() => {
     ;(

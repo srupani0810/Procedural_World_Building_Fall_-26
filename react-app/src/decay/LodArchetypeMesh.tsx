@@ -16,6 +16,7 @@ import {
 } from 'three'
 import { wallFamilyIdForBuilding } from './buildingWearMaterial.ts'
 import {
+  applyMidInstanceCap,
   applyNearInstanceCap,
   assignCellBandsProjected,
   cellBandsChanged,
@@ -200,6 +201,8 @@ export function LodArchetypeMeshes({
     const fi: number[] = []
     for (let i = 0; i < places.length; i++) {
       const band = bands[cellOf[i]!] ?? 'far'
+      // Frustum-culled cells are omitted from every band (not drawn).
+      if (band === 'culled') continue
       const m = matrices[i]!
       if (band === 'near') {
         near.setMatrixAt(ni.length, m)
@@ -255,6 +258,16 @@ export function LodArchetypeMeshes({
   }, [wearRevision, wearOf, stageOf, reclaimLitOf, claimBandsOf, wearMaterial])
 
   useFrame(({ camera, size }) => {
+    // At tight ortho zoom, skip near-band shadow casts — color pass already has
+    // the detail; the shadow map was pushing quarter-zoom over 2.5M tris.
+    const nearMesh = nearRef.current
+    if (nearMesh) {
+      const orthoZoom = (camera as { isOrthographicCamera?: boolean; zoom?: number })
+        .isOrthographicCamera
+        ? (camera as { zoom: number }).zoom
+        : 0
+      nearMesh.castShadow = !!castShadows && orthoZoom < 4
+    }
     // Hysteresis uses pre-cap bands so the soft near-cap cannot fight the threshold.
     const raw = assignCellBandsProjected({
       camera,
@@ -279,6 +292,7 @@ export function LodArchetypeMeshes({
     const bands = raw.slice() as LodBand[]
     // Soft near-cap: demote smallest projected near cells if this mesh alone is huge.
     applyNearInstanceCap(bands, cellPxRef.current, cellCounts)
+    applyMidInstanceCap(bands, cellPxRef.current, cellCounts)
     applyBands(bands)
   })
 
@@ -291,6 +305,7 @@ export function LodArchetypeMeshes({
         args={[geoNear, mat, cap]}
         frustumCulled={false}
         raycast={() => null}
+        /* Only near-band casts — shadow pass must not redraw mid/far detail. */
         castShadow={castShadows}
         receiveShadow={false}
       >
@@ -303,7 +318,7 @@ export function LodArchetypeMeshes({
         args={[geoMid, mat, cap]}
         frustumCulled={false}
         raycast={() => null}
-        castShadow={castShadows}
+        castShadow={false}
         receiveShadow={false}
       >
         {!wearMaterial ? (
@@ -315,7 +330,7 @@ export function LodArchetypeMeshes({
         args={[geoFar, mat, cap]}
         frustumCulled={false}
         raycast={() => null}
-        castShadow={castShadows}
+        castShadow={false}
         receiveShadow={false}
       >
         {!wearMaterial ? (
