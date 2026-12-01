@@ -1,6 +1,6 @@
 /**
  * Film-style DECAY title sequence — HTML/CSS overlay only.
- * No 3D work; still is a static pre-rendered street frame pair with CSS crossfade.
+ * No 3D work; still is a static pre-rendered skyline frame pair with CSS crossfade.
  *
  * Button 1: Watch the timeline · 48s (guided tutorial).
  * Button 2: Skip to Phase 2 (emptied city + 5-card tutorial).
@@ -10,8 +10,8 @@
 import { useEffect, useState } from 'react'
 import { DECAY_STAGE } from './params.ts'
 
-const STREET_0S = '/welcome/street-v3-0s.jpg'
-const STREET_48S = '/welcome/street-v3-48s.jpg'
+const SKYLINE_0S = '/welcome/skyline-0s.jpg'
+const SKYLINE_48S = '/welcome/skyline-48s.jpg'
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => {
@@ -84,9 +84,9 @@ export function DecayWelcome({
       const img = new Image()
       img.decoding = 'async'
       img.onload = () => {
-        if (!cancelled) setDecayFrameSrc(STREET_48S)
+        if (!cancelled) setDecayFrameSrc(SKYLINE_48S)
       }
-      img.src = STREET_48S
+      img.src = SKYLINE_48S
     }
     const ric = (
       window as Window & {
@@ -133,7 +133,7 @@ export function DecayWelcome({
       <div className="decay-welcome-still" aria-hidden>
         <img
           className="decay-welcome-still-img decay-welcome-still-base"
-          src={STREET_0S}
+          src={SKYLINE_0S}
           alt=""
           decoding="async"
           fetchPriority="high"
