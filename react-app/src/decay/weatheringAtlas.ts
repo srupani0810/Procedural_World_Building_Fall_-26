@@ -1,6 +1,6 @@
 /**
  * Procedural weathering noise atlas — one 256×256 DataTexture, no image files.
- * Channels: R fbm · G ridged cracks · B voronoi cells · A vertical streak.
+ * Channels: R fbm · G ridged cracks · B voronoi cells · A soft isotropic blotch.
  * Deterministic (fixed hash; no Math.random). Generated once at startup.
  * Cel pass: channels are posterized when baked; mipmaps + anisotropy for stable orbit.
  */
@@ -16,7 +16,7 @@ import {
 
 export const WEATHERING_ATLAS_SIZE = 256
 /** Bump when bake layout changes so HMR rebuilds the cached texture. */
-export const WEATHERING_ATLAS_VERSION = 3
+export const WEATHERING_ATLAS_VERSION = 4
 
 /** Fixed hash → 0–1 (no Math.random). */
 function hash2(x: number, y: number, salt: number): number {
@@ -95,14 +95,9 @@ function voronoi(x: number, y: number, salt: number): number {
   return Math.max(0, Math.min(1, minD))
 }
 
-/**
- * Vertical streak field — ~4× lower X frequency than v1 (cel strips, not hairlines).
- * Posterized to 3 tones when baked.
- */
-function streak(x: number, y: number, salt: number): number {
-  const sx = fbm(x * 1.5, y * 0.35, salt, 3)
-  const drip = valueNoise(x * 3.5, Math.floor(y * 2.0) * 0.5, salt + 5)
-  return Math.max(0, Math.min(1, sx * 0.7 + drip * 0.3))
+/** Soft isotropic blotch (replaces vertical streak — no column hairlines). */
+function blotchIso(x: number, y: number, salt: number): number {
+  return fbm(x * 0.9, y * 0.9, salt, 3)
 }
 
 /** Quantize continuous noise to 0 / mid / 1 for cel sampling. */
@@ -117,7 +112,7 @@ let cachedVersion = -1
 
 /**
  * Build (once) the weathering atlas.
- * R = fbm, G = ridged cracks, B = voronoi, A = vertical streak — all posterized.
+ * R = fbm, G = ridged cracks, B = voronoi, A = isotropic blotch — all posterized.
  */
 export function getWeatheringAtlas(): DataTexture {
   if (cached && cachedVersion === WEATHERING_ATLAS_VERSION) return cached
@@ -136,7 +131,7 @@ export function getWeatheringAtlas(): DataTexture {
       const r = posterize3(fbm(u, v, 11, 4), 0.4, 0.65)
       const g = posterize3(ridged(u * 1.2, v * 1.2, 29, 3), 0.45, 0.72)
       const b = posterize3(voronoi(u * 0.9, v * 0.9, 47), 0.35, 0.6)
-      const a = posterize3(streak(u, v, 67), 0.48, 0.72)
+      const a = posterize3(blotchIso(u, v, 67), 0.48, 0.72)
       const i = (y * n + x) * 4
       data[i] = Math.round(r * 255)
       data[i + 1] = Math.round(g * 255)

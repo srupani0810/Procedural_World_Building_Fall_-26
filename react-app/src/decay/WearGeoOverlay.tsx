@@ -20,7 +20,7 @@ import {
   type BuildingVacateProfile,
 } from './timeline.ts'
 import { yearsFromWear, mechanismAmt } from './weatheringYears.ts'
-import { MOSS_MID, RUST_STREAK, MEADOW_GROUND } from './decayPalette.ts'
+import { MOSS_MID, MEADOW_GROUND } from './decayPalette.ts'
 
 const MAX_BOARD = 2400
 const MAX_ROOF = 800
@@ -28,7 +28,6 @@ const MAX_ROOF = 800
 const MAX_RUBBLE = 12000
 
 const COL_BOARD = new Color('#C99A6B')
-const COL_RUST = new Color(RUST_STREAK)
 const COL_MOSS = new Color(MOSS_MID)
 const COL_MEADOW = new Color(MEADOW_GROUND)
 const COL_ROOF = new Color('#3A4468')
@@ -150,32 +149,8 @@ export function WearGeoOverlay({
       const housing = b.landUse === 'housing'
       const abandonedPlus = stage === 'abandoned' || stage === 'reclaimed'
 
-      // Abandoned+: vertical rust streaks under sills / on industry stacks (trim geo).
-      if (abandonedPlus && stage !== 'reclaimed' && bi < MAX_BOARD && !housing) {
-        const nStreak = industry
-          ? Math.min(4, 2 + Math.floor(seedFromPlot(b.plotId + 11) * 2.5))
-          : seedFromPlot(b.plotId + 11) > 0.55
-            ? 1
-            : 0
-        for (let k = 0; k < nStreak && bi < MAX_BOARD; k++) {
-          const along = (seedFromPlot(b.plotId * 19 + k) - 0.5) * 0.7
-          const story = 0.12 + seedFromPlot(b.plotId + k * 7) * 0.45
-          const w = worldFromLocal(
-            b,
-            face.x * 0.99 + (fail === 1 || fail === 3 ? 0 : along),
-            story - 0.5,
-            face.z * 0.99 + (fail === 0 || fail === 2 ? 0 : along),
-          )
-          const streakH = h * (industry ? 0.28 : 0.16)
-          dummy.position.set(w.x, w.y - streakH * 0.25, w.z)
-          dummy.rotation.set(0, b.yaw + face.yaw, 0)
-          dummy.scale.set(0.045, streakH, 0.04)
-          dummy.updateMatrix()
-          board.setMatrixAt(bi, dummy.matrix)
-          board.setColorAt(bi, COL_RUST)
-          bi++
-        }
-      }
+      // Vertical rust-streak quads removed (hairlines on dark-red / cream towers).
+      // Moisture / rust reads from the wear shader blotches instead.
 
       // Boarded windows — abandoned stage; skip claimed bands.
       if (stage === 'abandoned' && bi < MAX_BOARD) {
@@ -206,24 +181,25 @@ export function WearGeoOverlay({
       const ivyAmt = abandonedPlus ? mechanismAmt(years, 'ivy') : 0
       const saplingAmt = abandonedPlus ? mechanismAmt(years, 'saplings') : 0
 
-      // Ivy columns (15y+) — stage-gated; height ∝ absence age; industry leads.
+      // Ivy as low wide blotch pads (not thin vertical columns — hairlines).
       if (ivyAmt > 0.15 && bi < MAX_BOARD && !housing) {
         const ivyN = Math.min(
-          3,
-          1 + Math.floor(seedFromPlot(b.plotId + 29) * (1 + ivyAmt * 2)),
+          2,
+          1 + Math.floor(seedFromPlot(b.plotId + 29) * (1 + ivyAmt)),
         )
         for (let k = 0; k < ivyN && bi < MAX_BOARD; k++) {
-          const along = (seedFromPlot(b.plotId * 23 + k) - 0.5) * 0.6
+          const along = (seedFromPlot(b.plotId * 23 + k) - 0.5) * 0.55
           const w = worldFromLocal(
             b,
             face.x * 0.95 + (fail === 1 || fail === 3 ? 0 : along),
             -0.42,
             face.z * 0.95 + (fail === 0 || fail === 2 ? 0 : along),
           )
-          const ivyH = h * (0.15 + ivyAmt * 0.55)
-          dummy.position.set(w.x, b.floorY + ivyH * 0.5, w.z)
+          const ivyH = h * (0.06 + ivyAmt * 0.12)
+          const ivyW = Math.min(b.width, b.depth) * (0.18 + ivyAmt * 0.12)
+          dummy.position.set(w.x, b.floorY + ivyH * 0.45, w.z)
           dummy.rotation.set(0, b.yaw + face.yaw, 0)
-          dummy.scale.set(0.08, ivyH, 0.05)
+          dummy.scale.set(ivyW, ivyH, 0.06)
           dummy.updateMatrix()
           board.setMatrixAt(bi, dummy.matrix)
           board.setColorAt(bi, COL_MOSS)
