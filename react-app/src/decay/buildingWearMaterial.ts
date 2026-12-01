@@ -268,16 +268,22 @@ float celStrip(float d, float halfW) {
   float aa = max(fwidth(d) * 1.35, 0.01);
   return 1.0 - smoothstep(halfW - aa, halfW + aa, abs(d));
 }
-// Pattern period in screen px < 3 → fade to mean (fwidth / dFdx).
+// Fade to mean only when pattern period is truly sub-pixel (< ~1.5 screen px).
 float aaFadeAmt(float coord) {
-  return smoothstep(0.33, 1.0, fwidth(coord) * 3.0);
+  float periodPx = 1.0 / max(fwidth(coord), 1e-5);
+  return 1.0 - smoothstep(1.0, 1.5, periodPx);
 }
 float aaPattern(float pattern, float avg, float coord) {
   return mix(pattern, avg, aaFadeAmt(coord));
 }
-// Quantise 0–1 hash to 8 steps (world-stable, camera-independent).
-float toneJitter8(float h) {
-  return floor(clamp(h, 0.0, 0.999) * 8.0) / 7.0;
+// Skip AA mean-mix when the pattern is still readable (>= 2 screen px).
+float aaPatternIfSubPx(float pattern, float avg, float coord) {
+  float periodPx = 1.0 / max(fwidth(coord), 1e-5);
+  return periodPx >= 2.0 ? pattern : aaPattern(pattern, avg, coord);
+}
+// Quantise 0–1 hash to 16 steps (world-stable; finer than 8-step flatten).
+float toneJitter16(float h) {
+  return floor(clamp(h, 0.0, 0.999) * 16.0) / 15.0;
 }
 
 // Claim warm-window emissive (set in color_fragment; consumed in emissive_fragment).
@@ -365,9 +371,9 @@ float creamWall = step(2.5, vMatId) * (1.0 - step(3.5, vMatId));
 
 // Kit: baked Before vertex colors. City boxes / far shells: wall-family tone.
 vec3 vertBase = diffuseColor.rgb * vBakeColor;
-// Brick-family boxes: 8-step world hash picks clean new-wall vs aged base (not reclaimed deep).
+// Brick-family boxes: 16-step world hash picks clean new-wall vs aged base (not reclaimed deep).
 float isBrick0 = 1.0 - step(0.5, vMatId);
-float seed8 = toneJitter8(vSeed);
+float seed8 = toneJitter16(vSeed);
 // Clean New = light ramp only (never deepTone / reclaimed oxblood base).
 vec3 newWallTone = lightTone;
 vec3 agedBoxTone = mix(baseTone, lightTone, isBrick0 * step(0.5, seed8));
@@ -375,14 +381,13 @@ vec3 boxTone = mix(newWallTone, agedBoxTone, wearAlive);
 vec3 col = mix(boxTone, vertBase, step(0.5, uUseVertexBase));
 col *= 1.0 + 0.0 * uEra;
 
-// Continuous LOD detail fade from projected building height (px) + uniform.
-// Far / far-mid → 0: flat wall+roof+stage tint only (no stripes/grain/rims).
+// Far-tier flatten only: full detail when projected height >= 60 px; fade below ~14 px.
 float projectedBuildingPx = 1.0 / max(fwidth(relY), 1e-5);
-// Fade sub-pixel facade detail earlier so far/mid-far stay flat wall+roof.
-float screenDetail = smoothstep(10.0, 36.0, projectedBuildingPx);
+float screenDetail = smoothstep(14.0, 60.0, projectedBuildingPx);
 float detailFade = clamp(uWeatherDetail, 0.0, 1.0) * screenDetail;
-float midGate = smoothstep(0.12, 0.38, detailFade);
-float nearGate = smoothstep(0.62, 0.88, detailFade);
+// Hard gates (pre-fade style): mid on once past far band; near when clearly large.
+float midGate = step(0.2, detailFade);
+float nearGate = step(0.7, detailFade);
 float farOnly = 1.0 - midGate;
 
 // City boxes: slate roof, storyboard trim, lilac glass (no new attrs).
@@ -405,18 +410,20 @@ if (uIllustration > 0.5) {
 }
 float winAlong0 = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
 float winCell0Raw = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong0 * 1.55 + seed8) - 0.5));
-float winCell0 = aaPattern(winCell0Raw, 0.55, winAlong0 * 1.55);
+// Keep window bands when >= 2 px; only mean-mix true sub-pixel stripes.
+float winCell0 = aaPatternIfSubPx(winCell0Raw, 0.55, winAlong0 * 1.55);
 float winBand0 = smoothstep(0.12, 0.28, relY) * (1.0 - smoothstep(0.72, 0.92, relY));
-float winMask0 = face * winBand0 * winCell0 * midGate;
+// Facade bay windows stay on whenever we are not in the far band.
+float winMask0 = face * winBand0 * winCell0 * max(midGate, step(60.0, projectedBuildingPx));
 col = mix(col, uGlassSoft, isBox * winMask0 * (1.0 - step(1.5, stage)) * 0.85);
 
-// Large-scale blotches — off at New and far; fade when sub-pixel.
-float blotch = aaPattern(
+// Large-scale blotches — off at New and far; fade only when truly sub-pixel.
+float blotch = aaPatternIfSubPx(
   celTone3(decayValueNoise(vWorld.xz * 0.12 + vSeed * 3.1), 0.4, 0.68),
   0.55,
   vWorld.x * 0.12 + vWorld.z * 0.12
 ) * wearAlive * midGate;
-float blotch2 = aaPattern(
+float blotch2 = aaPatternIfSubPx(
   celTone3(decayValueNoise(vWorld.xz * 0.22 + vSeed * 7.7), 0.42, 0.7),
   0.55,
   vWorld.x * 0.22 + vWorld.z * 0.22
@@ -462,12 +469,12 @@ float alongFace = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
 // Per-building hash from instance world xz + aSeed (plot proxy). No new attrs.
 // (GLSL ES 1.0: no nested functions — inline hash.)
 // Few base hashes; derive the rest (cheaper than 14× sin per fragment).
-float bh0 = toneJitter8(fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 0.11, vec2(127.1, 311.7))) * 43758.5453));
-float bh1 = toneJitter8(fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 1.73, vec2(127.1, 311.7))) * 43758.5453));
-float bh2 = toneJitter8(fract(bh0 * 17.13 + bh1 * 9.71));
-float bh3 = toneJitter8(fract(bh1 * 13.27 + bh0 * 5.93));
-float bh4 = toneJitter8(fract(bh0 * 23.01 + 0.37));
-float bh5 = toneJitter8(fract(bh1 * 19.47 + 0.61));
+float bh0 = toneJitter16(fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 0.11, vec2(127.1, 311.7))) * 43758.5453));
+float bh1 = toneJitter16(fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 1.73, vec2(127.1, 311.7))) * 43758.5453));
+float bh2 = toneJitter16(fract(bh0 * 17.13 + bh1 * 9.71));
+float bh3 = toneJitter16(fract(bh1 * 13.27 + bh0 * 5.93));
+float bh4 = toneJitter16(fract(bh0 * 23.01 + 0.37));
+float bh5 = toneJitter16(fract(bh1 * 19.47 + 0.61));
 float bhSideA = fract(bh2 + side * 0.17);
 float bhSideB = fract(bh3 + side * 0.29);
 float bhMoss = fract(bh0 * 11.0 + 0.19);
@@ -488,7 +495,9 @@ weatherUv.x = mix(weatherUv.x, 1.0 - weatherUv.x, step(0.5, bh3));
 weatherUv += vec2(side * 0.07 + bhSideA * 0.35, bhSideB * 0.25);
 // Single atlas tap (mipmapped texture2D — no textureLod). Fade when sub-pixel.
 vec4 weather = texture2D(uWeatherAtlas, weatherUv);
-float atlasAa = smoothstep(0.5, 1.0, fwidth(weatherUv.x) + fwidth(weatherUv.y));
+// Atlas AA only when UV period is < ~1.5 px (keep mid/near weathering readable).
+float atlasPeriodPx = 1.0 / max(fwidth(weatherUv.x) + fwidth(weatherUv.y), 1e-5);
+float atlasAa = 1.0 - smoothstep(1.0, 1.5, atlasPeriodPx);
 float fbmW = mix(celTone3(weather.r, 0.35, 0.65), 0.55, atlasAa);
 float crackW = mix(celTone3(weather.g, 0.4, 0.7), 0.55, atlasAa);
 float cellW = mix(celTone3(weather.b, 0.35, 0.62), 0.55, atlasAa);
@@ -559,7 +568,7 @@ pDamp /= pSum; pLeak /= pSum; pRust /= pSum; pPeel /= pSum; pStruct /= pSum; pCl
 float facadeWear = mix(
   0.35,
   1.0,
-  aaPattern(
+  aaPatternIfSubPx(
     celTone3(decayValueNoise(vWorld.xz * 0.05 + side * 2.1 + vSeed * 1.7 + bh0), 0.38, 0.62),
     0.55,
     vWorld.x * 0.05 + vWorld.z * 0.05
@@ -609,7 +618,7 @@ float winCell = 0.0;
 float winMask = 0.0;
 vec3 rustCol = max(mix(rustBleed, mix(uRustBase, uRustDeep, 0.4), 0.35), uDeepPlaster * 0.85);
 
-if (midGate > 0.02) {
+if (midGate > 0.5) {
 
 // Soot under cornices / stacks — flat band (2 tones).
 float sootBand = max(celStep(relY, 0.86) * (1.0 - celStep(relY, 0.97)), isIndBrick * face * 0.35);
@@ -636,8 +645,10 @@ col = mix(col, mix(col, saltCol, 0.9), saltBand * saltTone * failGate * midGate 
 float winFreq = mix(1.25, 1.85, bh4);
 float winIdx = floor(fract(winAlong * winFreq + vSeed + bh0) * 6.0);
 float winHash = fract(sin((vSeed * 45.1 + winIdx * 19.7 + bh1 * 11.0) * 43758.5453));
-float winHalf = max(0.22, fwidth(winAlong * winFreq) * 2.0);
-winCell = aaPattern(
+// Original 0.22 half-width; only widen for true sub-pixel stripes.
+float winPeriodPx = 1.0 / max(fwidth(winAlong * winFreq), 1e-5);
+float winHalf = winPeriodPx >= 2.0 ? 0.22 : max(0.22, fwidth(winAlong * winFreq) * 2.0);
+winCell = aaPatternIfSubPx(
   celStrip(fract(winAlong * winFreq + vSeed + bh2) - 0.5, winHalf),
   0.5,
   winAlong * winFreq
@@ -703,12 +714,12 @@ float dripAnchor = max(
   max(parapetBand * step(0.4, bh3), max(dripGutter * step(0.35, bh2), stackBase))
 );
 float streakLen = mix(0.14, 0.42, bh1);
-// Never thinner than ~2 screen pixels (fwidth ≈ 1 px in streakU space).
-float px2 = max(fwidth(streakU) * 2.0, 0.02);
-float halfW = max(mix(0.045, 0.09, bh2), px2);
-float coreW = max(halfW * 0.45, px2 * 0.55);
+// Restore original stripe widths; only suppress when streak period is < 1.5 px.
+float halfW = mix(0.035, 0.07, bh2);
+float coreW = halfW * 0.45;
 float cx = streakSlot - (1.0 - coverCap * 0.5);
-float streakFade = smoothstep(0.5, 1.0, fwidth(streakU));
+float streakPeriodPx = 1.0 / max(fwidth(streakU), 1e-5);
+float streakFade = 1.0 - smoothstep(1.0, 1.5, streakPeriodPx);
 float edgeStrip = activeCol * dripAnchor * celStrip(cx, halfW) * (1.0 - streakFade);
 float coreStrip = activeCol * dripAnchor * celStrip(cx, coreW) * (1.0 - streakFade);
 float anchorY = max(max(0.2 * step(0.01, sillBand), 0.85 * step(0.01, parapetBand)), max(0.94 * step(0.01, dripGutter), 0.08 * step(0.01, stackBase)));
@@ -920,7 +931,7 @@ if (uGrunge > 0.5) {
   // Rust umber + sparse bright accents.
   vec3 rustU = vec3(0.478, 0.247, 0.133); // #7A3F22
   vec3 rustB = vec3(0.647, 0.322, 0.165); // #A5522A
-  float rustPick = aaPattern(
+  float rustPick = aaPatternIfSubPx(
     step(0.72, fract(vSeed * 17.1 + alongFace * 0.3)),
     0.35,
     alongFace * 0.3
