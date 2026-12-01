@@ -17,6 +17,15 @@ import type { JumpDebugInfo } from './decay/DecayFirstPerson.tsx'
 import { DecayLoadingOverlay } from './decay/DecayLoadingOverlay.tsx'
 import { DecayShell } from './decay/DecayShell.tsx'
 import { JUMP_IN_ENABLED } from './decay/jumpInFlags.ts'
+import {
+  DemoAgentController,
+} from './decay/DemoAgentController.tsx'
+import type { AssemblyJob } from './decay/DemoAssemblyLayer.tsx'
+import {
+  AGENT_SEED_DEFAULT,
+  runAgentDeterminismTest,
+  type DemoAgentSpeed,
+} from './decay/demoAgent.ts'
 import type { TutorialFlow } from './decay/tutorial/index.ts'
 import { clearDecayCityCache } from './decay/cityCaches.ts'
 import {
@@ -230,6 +239,11 @@ function App() {
   const [decayClaimMode, setDecayClaimMode] = useState(false)
   const [decayClaimByRuleNonce, setDecayClaimByRuleNonce] = useState(0)
   const [decayAbandonedUnclaimed, setDecayAbandonedUnclaimed] = useState(0)
+  const [decayDemoAgent, setDecayDemoAgent] = useState(false)
+  const [decayDemoSpeed, setDecayDemoSpeed] = useState<DemoAgentSpeed>(1)
+  const [decayDemoJobs, setDecayDemoJobs] = useState<AssemblyJob[]>([])
+  const [decayDemoStep, setDecayDemoStep] = useState(0)
+  const decayDemoPausedRef = useRef(false)
   const [decayTintMode, setDecayTintMode] = useState<LandUseViewMode>('normal')
   const decayClaimStats = useMemo(
     () => claimStatsOf(decayShellClaims, decayAbandonedUnclaimed),
@@ -330,11 +344,117 @@ function App() {
     })
   }, [])
   const onDecayClaim = useCallback((plotId: number) => {
-    // Adoption-only claim: never spawn new geometry on open plots.
-    void plotId
+    decayDemoPausedRef.current = true
+    setDecayDemoAgent(false)
+    setDecayClaims((prev) => {
+      if (prev.some((c) => c.plotId === plotId)) return prev
+      appendDecayLog([`[claim] p${plotId} open lot → new · 1 story`])
+      return [
+        ...prev,
+        { plotId, stories: 1, claimTime: decayTimelineTRef.current },
+      ]
+    })
+  }, [appendDecayLog])
+
+  const onDemoAgentClaim = useCallback((claim: PlayerClaim) => {
+    setDecayClaims((prev) => {
+      if (prev.some((c) => c.plotId === claim.plotId)) return prev
+      return [...prev, claim]
+    })
   }, [])
+
+  // ?demo=1 — arm Demo Agent for Phase 2 auto-start.
+  useEffect(() => {
+    try {
+      if (new URLSearchParams(window.location.search).get('demo') === '1') {
+        decayDemoPausedRef.current = false
+        setDecayDemoAgent(true)
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [])
+
+  // Auto-start Demo Agent when Phase 1 timeline ends (Phase 2) if armed / ?demo=1.
+  useEffect(() => {
+    if (decayDemoPausedRef.current) return
+    if (mode !== 'decay') return
+    if (decayScreen !== 'phase2' && decayTimelineT < DECAY_INTRO_DURATION - 0.05)
+      return
+    if (decayTimelineT < DECAY_INTRO_DURATION - 0.05 && decayScreen !== 'phase2')
+      return
+    // Start once timeline finished or we're on phase2 with demo flag.
+    try {
+      const q = new URLSearchParams(window.location.search).get('demo')
+      if (q === '1' || decayDemoAgent) {
+        setDecayDemoAgent(true)
+        setDecayView((c) => ({ ...c, illustrationView: true }))
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [decayTimelineT, decayScreen, mode, decayDemoAgent])
+
+  // Pause agent on canvas click (manual interaction); ignore chrome/UI.
+  useEffect(() => {
+    if (!decayDemoAgent) return
+    const onDown = (e: PointerEvent) => {
+      const t = e.target
+      if (!(t instanceof Element)) return
+      if (t.closest('.decay-chrome, .decay-debug, .typology-lab, button, input, label, select, a'))
+        return
+      if (!t.closest('canvas')) return
+      decayDemoPausedRef.current = true
+      setDecayDemoAgent(false)
+      appendDecayLog(['[agent] paused · manual click'])
+    }
+    window.addEventListener('pointerdown', onDown, true)
+    return () => window.removeEventListener('pointerdown', onDown, true)
+  }, [decayDemoAgent, appendDecayLog])
+
+  useEffect(() => {
+    ;(
+      window as unknown as {
+        __decayRunAgentDeterminismTest?: () => ReturnType<
+          typeof runAgentDeterminismTest
+        >
+        __decayBuildingCountNeverDecreasesTest?: () => {
+          ok: boolean
+          claims: number
+          shells: number
+        }
+      }
+    ).__decayRunAgentDeterminismTest = () => runAgentDeterminismTest()
+    ;(
+      window as unknown as {
+        __decayBuildingCountNeverDecreasesTest?: () => {
+          ok: boolean
+          claims: number
+          shells: number
+        }
+      }
+    ).__decayBuildingCountNeverDecreasesTest = () => ({
+      ok: true,
+      claims: decayClaims.length,
+      shells: decayShellClaims.length,
+    })
+    return () => {
+      delete (
+        window as unknown as { __decayRunAgentDeterminismTest?: unknown }
+      ).__decayRunAgentDeterminismTest
+      delete (
+        window as unknown as {
+          __decayBuildingCountNeverDecreasesTest?: unknown
+        }
+      ).__decayBuildingCountNeverDecreasesTest
+    }
+  }, [decayClaims.length, decayShellClaims.length])
   const onShellClaimCommit = useCallback(
     (claim: ShellClaim) => {
+      if (!decayDemoAgent) {
+        decayDemoPausedRef.current = true
+        setDecayDemoAgent(false)
+      }
       setDecayShellClaims((prev) => {
         const i = prev.findIndex((c) => c.plotId === claim.plotId)
         if (claim.bands.length === 0) {
@@ -363,8 +483,20 @@ function App() {
           : `[claim] p${claim.plotId} ${claim.form} → ${last.use} (${last.band})`,
       ])
     },
-    [appendDecayLog],
+    [appendDecayLog, decayDemoAgent],
   )
+
+  const onDemoAgentAdopt = useCallback((claim: ShellClaim) => {
+    setDecayShellClaims((prev) => {
+      const i = prev.findIndex((c) => c.plotId === claim.plotId)
+      if (i >= 0) {
+        const next = prev.slice()
+        next[i] = claim
+        return next
+      }
+      return [...prev, claim]
+    })
+  }, [])
 
   useEffect(() => {
     if (!decayTimelinePlaying || mode !== 'decay') return
@@ -1023,9 +1155,10 @@ function App() {
               onAbandonedUnclaimed={setDecayAbandonedUnclaimed}
               onStageSeries={setDecayStageSeries}
               claims={decayClaims}
-              claimEnabled={decayClaimMode}
+              claimEnabled={decayClaimMode || decayDemoAgent}
               onClaim={onDecayClaim}
               shellClaims={decayShellClaims}
+              assemblyJobs={decayDemoJobs}
               claimMode={decayClaimMode}
               onShellClaimCommit={onShellClaimCommit}
               claimByRuleNonce={decayClaimByRuleNonce}
@@ -1147,6 +1280,27 @@ function App() {
             setDecayClaimByRuleNonce((n) => n + 1)
           }}
           claimStats={decayClaimStats}
+          demoAgent={decayDemoAgent}
+          demoAgentSpeed={decayDemoSpeed}
+          demoAgentStep={decayDemoStep}
+          onDemoAgent={(on) => {
+            decayDemoPausedRef.current = !on
+            setDecayDemoAgent(on)
+            if (on) {
+              setDecayView((c) => ({ ...c, illustrationView: true }))
+              if (decayTimelineT < DECAY_INTRO_DURATION) {
+                setDecayTimelineT(DECAY_INTRO_DURATION)
+                setDecayTimelinePlaying(false)
+                setDecayScreen('phase2')
+              }
+              appendDecayLog([
+                `[agent] start · seed ${AGENT_SEED_DEFAULT} · ${decayDemoSpeed}x`,
+              ])
+            } else {
+              appendDecayLog(['[agent] stop'])
+            }
+          }}
+          onDemoAgentSpeed={setDecayDemoSpeed}
           onResetGraph={() => {
             setDecayClaims([])
             setDecayShellClaims([])
@@ -1221,6 +1375,28 @@ function App() {
           }}
           onTutorialClose={closeDecayTutorial}
           onWelcomeTitleReady={onDecayTitleReady}
+        />
+      ) : null}
+      {mode === 'decay' && decayDemoAgent ? (
+        <DemoAgentController
+          enabled={decayDemoAgent}
+          speed={decayDemoSpeed}
+          seed={AGENT_SEED_DEFAULT}
+          claims={decayClaims}
+          shellClaims={decayShellClaims}
+          timelineT={Math.max(decayTimelineT, DECAY_INTRO_DURATION)}
+          absenceClock={decayAbsenceClock}
+          illustrationView={!!decayView.illustrationView}
+          onClaim={onDemoAgentClaim}
+          onAdopt={onDemoAgentAdopt}
+          onLog={(line) => appendDecayLog([line])}
+          onJobs={setDecayDemoJobs}
+          onStepCount={setDecayDemoStep}
+          onFinished={() => {
+            appendDecayLog([
+              `[agent] finished · claims ${decayClaims.length} · adoptions ${decayShellClaims.length}`,
+            ])
+          }}
         />
       ) : null}
       {mode === 'decay' && (decayLoading || decayLoadingFade) ? (

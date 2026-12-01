@@ -39,6 +39,7 @@ import {
   type LandUseViewMode,
 } from './landUse.ts'
 import { JUMP_IN_ENABLED } from './jumpInFlags.ts'
+import type { DemoAgentSpeed } from './demoAgent.ts'
 import type {
   BuildingParams,
   DecayLogFilter,
@@ -249,6 +250,11 @@ export function DecayShell({
   onClaimMode,
   onClaimByRule,
   claimStats,
+  demoAgent = false,
+  demoAgentSpeed = 1,
+  demoAgentStep = 0,
+  onDemoAgent,
+  onDemoAgentSpeed,
   tutorialOpen = false,
   tutorialEpoch = 0,
   tutorialFlow = 'guided' as TutorialFlow,
@@ -313,6 +319,11 @@ export function DecayShell({
   onClaimMode?: (on: boolean) => void
   onClaimByRule?: () => void
   claimStats?: ClaimStats
+  demoAgent?: boolean
+  demoAgentSpeed?: DemoAgentSpeed
+  demoAgentStep?: number
+  onDemoAgent?: (on: boolean) => void
+  onDemoAgentSpeed?: (s: DemoAgentSpeed) => void
   tutorialOpen?: boolean
   /** Remount key so each Enter / Replay starts at step 1. */
   tutorialEpoch?: number
@@ -478,6 +489,42 @@ export function DecayShell({
                 >
                   Claim by rule
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  data-tour="demo-agent"
+                  className={demoAgent ? 'is-active' : undefined}
+                  aria-selected={!!demoAgent}
+                  onClick={() => onDemoAgent?.(!demoAgent)}
+                  title="Demo agent — auto claim / adopt (AGENT_PICK_LOT)"
+                >
+                  Demo agent
+                </button>
+                {demoAgent ? (
+                  <>
+                    <button
+                      type="button"
+                      role="tab"
+                      onClick={() => onDemoAgent?.(false)}
+                    >
+                      Stop
+                    </button>
+                    {([1, 2, 4] as DemoAgentSpeed[]).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        role="tab"
+                        className={demoAgentSpeed === s ? 'is-active' : undefined}
+                        onClick={() => onDemoAgentSpeed?.(s)}
+                      >
+                        {s}x
+                      </button>
+                    ))}
+                    <span className="decay-demo-step" aria-live="polite">
+                      {demoAgentStep}/18
+                    </span>
+                  </>
+                ) : null}
               </>
             ) : null}
           </div>

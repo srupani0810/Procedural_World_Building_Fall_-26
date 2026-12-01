@@ -5,7 +5,7 @@
  */
 
 import { OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
-import { useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useLayoutEffect, useRef, useState, useEffect } from 'react'
 import type { OrthographicCamera as OrthoCam, PerspectiveCamera as PerspCam } from 'three'
 import { DECAY_FIELD_HALF } from './params.ts'
@@ -59,8 +59,81 @@ export function setIllustrationFrame(
   const tx = kind === 'city' ? 0 : (target?.x ?? frameState.tx)
   const tz = kind === 'city' ? 0 : (target?.z ?? frameState.tz)
   frameState = { kind, tx, tz, rev: frameState.rev + 1 }
+  // Cancel any in-flight agent ease so audits/snaps stay exact.
+  focusAnim = null
   notifyFrame()
   return frameState
+}
+
+/** Smooth Illustration focus for Demo Agent director (ease in/out). */
+type FocusAnim = {
+  fromX: number
+  fromZ: number
+  toX: number
+  toZ: number
+  fromKind: IllustrationFrameKind
+  toKind: IllustrationFrameKind
+  t0: number
+  dur: number
+}
+let focusAnim: FocusAnim | null = null
+
+function easeInOutCubic(t: number): number {
+  const u = Math.max(0, Math.min(1, t))
+  return u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2
+}
+
+/**
+ * Ease pan/zoom to a lot. Default ~1.1s move; caller holds ~1.5s before next.
+ */
+export function easeIllustrationFocus(
+  target: { x: number; z: number },
+  kind: IllustrationFrameKind = 'mid',
+  durationMs = 1100,
+): void {
+  focusAnim = {
+    fromX: frameState.tx,
+    fromZ: frameState.tz,
+    toX: target.x,
+    toZ: target.z,
+    fromKind: frameState.kind,
+    toKind: kind,
+    t0: performance.now(),
+    dur: Math.max(200, durationMs),
+  }
+}
+
+/** Tick smooth focus — call from R3F useFrame while Demo Agent runs. */
+export function tickIllustrationFocusAnim(now = performance.now()): boolean {
+  if (!focusAnim) return false
+  const u = easeInOutCubic((now - focusAnim.t0) / focusAnim.dur)
+  const tx = focusAnim.fromX + (focusAnim.toX - focusAnim.fromX) * u
+  const tz = focusAnim.fromZ + (focusAnim.toZ - focusAnim.fromZ) * u
+  const nextKind =
+    focusAnim.fromKind === focusAnim.toKind
+      ? focusAnim.toKind
+      : u < 0.45
+        ? focusAnim.fromKind
+        : focusAnim.toKind
+  frameState = {
+    kind: nextKind,
+    tx,
+    tz,
+    rev: frameState.rev + 1,
+  }
+  notifyFrame()
+  if (u >= 1) {
+    frameState = {
+      kind: focusAnim.toKind,
+      tx: focusAnim.toX,
+      tz: focusAnim.toZ,
+      rev: frameState.rev + 1,
+    }
+    focusAnim = null
+    notifyFrame()
+    return false
+  }
+  return true
 }
 
 /** Prefer published housing focus; else a ring offset away from downtown. */
@@ -171,6 +244,10 @@ export function IllustrationCamera({
       frameListeners.delete(onFrame)
     }
   }, [])
+
+  useFrame(() => {
+    if (illustration) tickIllustrationFocusAnim()
+  })
 
   const kind = frameState.kind
   const dist = half * 1.85 * DIST_SCALE[kind]

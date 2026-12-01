@@ -26,7 +26,9 @@ import {
   lookupHover,
   type BuildingFormCensus,
   type BuildingHoverInfo,
+  type BuildingInstance,
 } from './buildings.ts'
+import type { PlotCityFields } from './cityFields.ts'
 import {
   decaySeedBuildKey,
   peekSeedBuildCache,
@@ -746,6 +748,23 @@ export function BuildingLayer({
           .sort((a, b) => a.plotId - b.plotId)
         const tooSmall = built.tooSmallPlots
         ;(
+          window as unknown as {
+            __decayAgentWorld?: {
+              plots: MorphPlot[]
+              shells: BuildingInstance[]
+              landUseById?: ReadonlyMap<number, PlotLandUse>
+              cityFieldsById?: ReadonlyMap<number, PlotCityFields>
+            }
+          }
+        ).__decayAgentWorld = {
+          plots,
+          shells: built.instances.filter(
+            (b) => b.part !== 'accent' && b.part !== 'unit',
+          ),
+          landUseById,
+          cityFieldsById,
+        }
+        ;(
           window as unknown as { __decayBuildingInventory?: unknown }
         ).__decayBuildingInventory = {
           count: items.length,
@@ -953,6 +972,17 @@ export function BuildingLayer({
     for (const c of claims) m.set(c.plotId, claimVacateProfile(c))
     return m
   }, [seedVacateProfiles, claims])
+  useEffect(() => {
+    const w = (
+      window as unknown as { __decayAgentWorld?: Record<string, unknown> }
+    ).__decayAgentWorld
+    if (w) w.vacateById = vacateById
+    ;(
+      window as unknown as {
+        __decayVacateById?: typeof vacateById
+      }
+    ).__decayVacateById = vacateById
+  }, [vacateById])
   const vacateByIdRef = useRef(vacateById)
   vacateByIdRef.current = vacateById
   const clockRef = useRef(absenceClock)
