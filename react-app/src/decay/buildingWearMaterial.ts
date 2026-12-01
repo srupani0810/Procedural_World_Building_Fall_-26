@@ -234,6 +234,30 @@ float decayValueNoise(vec2 p) {
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
+// Cel helpers — fwidth AA so hard patches do not shimmer when orbiting.
+float celAa(float v) {
+  return max(fwidth(v) * 1.35, 0.018);
+}
+float celStep(float v, float edge) {
+  float aa = celAa(v);
+  return smoothstep(edge - aa, edge + aa, v);
+}
+// 0 / 1 gate with anti-aliased edge.
+float celGate(float v, float thresh) {
+  return celStep(v, thresh);
+}
+// Posterize to 0 · 0.55 · 1.0 (base / stain / deep).
+float celTone3(float v, float t0, float t1) {
+  float a = celStep(v, t0);
+  float b = celStep(v, t1);
+  return a * 0.55 + b * 0.45;
+}
+// Flat strip mask: abs distance from center, hard edge.
+float celStrip(float d, float halfW) {
+  float aa = max(fwidth(d) * 1.35, 0.01);
+  return 1.0 - smoothstep(halfW - aa, halfW + aa, abs(d));
+}
+
 // Claim warm-window emissive (set in color_fragment; consumed in emissive_fragment).
 vec3 claimEmitCol = vec3(0.0);
 float claimEmitAmt = 0.0;
@@ -346,8 +370,9 @@ float winBand0 = smoothstep(0.12, 0.28, relY) * (1.0 - smoothstep(0.72, 0.92, re
 float winMask0 = face * winBand0 * winCell0;
 col = mix(col, uGlassSoft, isBox * winMask0 * (1.0 - step(1.5, stage)) * 0.85);
 
-float blotch = decayValueNoise(vWorld.xz * 0.35 + vSeed * 3.1);
-float blotch2 = decayValueNoise(vWorld.xz * 0.9 + vSeed * 7.7);
+// Large-scale blotches only (posterized) — no high-freq photographic grain.
+float blotch = celTone3(decayValueNoise(vWorld.xz * 0.12 + vSeed * 3.1), 0.4, 0.68);
+float blotch2 = celTone3(decayValueNoise(vWorld.xz * 0.22 + vSeed * 7.7), 0.42, 0.7);
 
 float bandTint = relY < 0.34 ? vClaimG : (relY < 0.67 ? vClaimM : vClaimT);
 float bandClaimed = step(0.5, bandTint);
@@ -357,10 +382,12 @@ float anyClaimed = step(0.5, max(vClaimG, max(vClaimM, vClaimT)));
 vec3 lighter = mix(col, vec3(1.0), 0.55);
 vec3 deeper = mix(col, deepTone, 0.82);
 vec3 abandonWall = mix(col, vec3(0.604, 0.353, 0.298), 0.72); // #9A5A4C
-col = mix(col, lighter, dustAmt * useMild);
+// Quantize dust/grime strength to 2–3 flat tones.
+float dustTone = celTone3(dustAmt * useMild, 0.12, 0.24);
+col = mix(col, lighter, dustTone * 0.55);
 col = mix(col, abandonWall, abandoned * (0.35 + 0.45 * isIndustry + 0.2 * isIndBrick) * useMild * (1.0 - bandClaimed));
-float baseGrime = 1.0 - smoothstep(0.0, 0.42, relY);
-float grimeMask = baseGrime * (0.55 + 0.45 * blotch2);
+float baseGrime = 1.0 - celStep(relY, 0.42);
+float grimeMask = baseGrime * mix(0.55, 1.0, step(0.4, blotch2));
 // Claimed bands keep ~30% grime; brick families keep more of base (no maroon at wear 3).
 float grimeScale = mix(1.0, 0.3, bandClaimed);
 float brickFam = 1.0 - step(2.5, vMatId);
@@ -370,7 +397,8 @@ isIndBrickG = isIndBrick;
 isLavG = isLav;
 isCreamG = creamWall;
 float grimeBrick = mix(1.0, 0.42, brickFam);
-col = mix(col, deeper, grimeAmt * grimeMask * grimeScale * grimeBrick * useMild);
+float grimeTone = celTone3(grimeAmt * grimeMask * grimeScale * grimeBrick * useMild, 0.1, 0.28);
+col = mix(col, deeper, grimeTone * 0.7);
 
 // Brick / industry floors BEFORE weathering — post-weather floors wipe damp/streaks.
 {
@@ -399,21 +427,22 @@ float bhMort = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 1
 float bhSpall = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 14.0, vec2(127.1, 311.7))) * 43758.5453);
 float bhIvy = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 15.0, vec2(127.1, 311.7))) * 43758.5453);
 float bhSap = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 16.0, vec2(127.1, 311.7))) * 43758.5453);
-// Atlas: per-building offset, 90° rotation, mirror + per-facade offset.
-vec2 weatherUv0 = vec2(alongFace * 0.85, relY * 1.15);
-weatherUv0 += vec2(bh0, bh1) * 2.7;
+// Atlas: large patches (~4× lower UV freq) + per-building transform.
+vec2 weatherUv0 = vec2(alongFace * 0.22, relY * 0.3);
+weatherUv0 += vec2(bh0, bh1) * 1.1;
 float rotQ = floor(bh2 * 4.0);
 vec2 weatherUv = weatherUv0;
 if (rotQ > 2.5) weatherUv = vec2(-weatherUv0.x, -weatherUv0.y);
 else if (rotQ > 1.5) weatherUv = vec2(-weatherUv0.y, weatherUv0.x);
 else if (rotQ > 0.5) weatherUv = vec2(weatherUv0.y, -weatherUv0.x);
 weatherUv.x = mix(weatherUv.x, 1.0 - weatherUv.x, step(0.5, bh3));
-weatherUv += vec2(side * 0.19 + bhSideA, bhSideB * 0.7);
+weatherUv += vec2(side * 0.07 + bhSideA * 0.35, bhSideB * 0.25);
+// Single atlas tap (mipmapped). Posterize again in-shader for crisp cel edges.
 vec4 weather = texture2D(uWeatherAtlas, weatherUv);
-float fbmW = weather.r;
-float crackW = weather.g;
-float cellW = weather.b;
-float streakW = weather.a;
+float fbmW = celTone3(weather.r, 0.35, 0.65);
+float crackW = celTone3(weather.g, 0.4, 0.7);
+float cellW = celTone3(weather.b, 0.35, 0.62);
+float streakW = celTone3(weather.a, 0.45, 0.72);
 float detail = clamp(uWeatherDetail, 0.0, 1.0);
 float midGate = step(0.2, detail);
 float nearGate = step(0.7, detail);
@@ -478,11 +507,11 @@ float pStone = clamp(isCivic * (moisture * 0.55 + (1.0 - rainExp) * 0.25 + wear 
 float pVerd = clamp(isCivic * (0.35 + rainExp * 0.2 + wear * 0.15 + bh1 * 0.15), 0.0, 1.0);
 float pSum = max(0.001, pDamp + pLeak + pRust + pPeel + pStruct + pClean + pStone + pVerd);
 pDamp /= pSum; pLeak /= pSum; pRust /= pSum; pPeel /= pSum; pStruct /= pSum; pClean /= pSum; pStone /= pSum; pVerd /= pSum;
-// Uneven facade wear map — one bad corner / clean side.
-float facadeWear = clamp(
-  0.45 + 0.55 * decayValueNoise(vWorld.xz * 0.07 + side * 4.7 + vSeed * 2.3 + bh0),
-  0.2,
-  1.0
+// Uneven facade wear — posterized corner bias (flat bands, not soft noise).
+float facadeWear = mix(
+  0.35,
+  1.0,
+  celTone3(decayValueNoise(vWorld.xz * 0.05 + side * 2.1 + vSeed * 1.7 + bh0), 0.38, 0.62)
 );
 float claimGate = 1.0 - bandClaimed;
 vec3 fadeBrick = vec3(0.604, 0.353, 0.298); // #9A5A4C
@@ -509,7 +538,7 @@ mossMid *= mix(0.96, 1.04, bh3);
   col = mix(col, uToneSlate, farOnly * roofCap * (0.35 + 0.4 * abandoned));
 }
 
-// —— P1 MID (default Illustration zoom) ——
+// —— P1 MID (default Illustration zoom) — cel patches, cheap masks ——
 // Personality gain: amplify matching failure modes; clean-neglect stays soot/dust-led.
 float gDamp = mix(0.35, 1.55, pDamp) * facadeWear;
 float gLeak = mix(0.35, 1.55, pLeak) * facadeWear;
@@ -520,159 +549,174 @@ float gClean = mix(0.55, 1.25, pClean);
 float gStone = mix(0.35, 1.55, pStone) * facadeWear;
 float gVerd = mix(0.35, 1.5, pVerd) * facadeWear;
 
-// Soot film under cornices / stacks (0y+) — stronger under clean-neglect.
-float sootBand = max(smoothstep(0.82, 0.94, relY), isIndBrick * face * 0.35);
-col = mix(col, mix(col, deepTone, 0.55), sootM * sootBand * midGate * (0.35 + 0.25 * gClean) * useMild * claimGate);
+// Soot under cornices / stacks — flat band (2 tones).
+float sootBand = max(celStep(relY, 0.86) * (1.0 - celStep(relY, 0.97)), isIndBrick * face * 0.35);
+float sootTone = celTone3(sootM * (0.35 + 0.25 * gClean) * useMild, 0.15, 0.4);
+col = mix(col, mix(col, deepTone, 0.62), sootTone * sootBand * midGate * claimGate);
 
-// Rising damp ≤25% wall height, noisy edge (2y+) — stage-gated; height/shape vary.
-float dampH = mix(0.08, 0.28, dampM * (0.4 + 0.35 * moisture + 0.25 * bh1)) * mix(0.7, 1.25, gDamp);
-float dampEdge = dampH + (fbmW - 0.5) * mix(0.06, 0.14, bh2);
-float dampMask = face * (1.0 - smoothstep(dampEdge - 0.04, dampEdge + 0.07, relY));
+// Rising damp ≤25% height — stepped upper edge (no continuous noise frill).
+float dampH = mix(0.1, 0.26, dampM * (0.45 + 0.3 * moisture + 0.25 * bh1)) * mix(0.75, 1.2, gDamp);
+// Sparse side-to-side shelf steps (few tones), not grainy fbm fringe.
+float dampStep = mix(-0.03, 0.04, step(0.5, blotch));
+float dampEdge = dampH + dampStep;
+float dampAa = max(fwidth(relY) * 2.0, 0.02);
+float dampMask = face * (1.0 - smoothstep(dampEdge - dampAa, dampEdge + dampAa, relY));
 vec3 wetCol = mix(mix(col, deepTone, 0.85), fadeBrick, 0.5 * brickFam);
-col = mix(col, wetCol, dampMask * dampM * failGate * gDamp * midGate * (0.9 + 0.35 * moisture) * useMild * claimGate);
-// Efflorescence at damp top (6y+) — bloom position varies.
+float dampTone = celTone3(dampM * failGate * gDamp * (0.9 + 0.25 * moisture) * useMild, 0.2, 0.55);
+col = mix(col, wetCol, dampMask * dampTone * midGate * claimGate);
+// Efflorescence — flat salt strip at damp top (2 tones).
 vec3 saltCol = mix(chalkPlaster, vec3(0.847, 0.812, 0.753), 0.35);
-float saltLine = face * smoothstep(dampEdge - 0.05, dampEdge, relY)
-  * (1.0 - smoothstep(dampEdge, dampEdge + mix(0.06, 0.12, bh3), relY)) * (0.25 + 0.75 * fbmW);
-col = mix(col, mix(col, saltCol, 0.92), saltLine * saltM * failGate * gDamp * max(saltS, 0.6) * midGate * useMild * claimGate);
+float saltBand = face * celStep(relY, dampEdge - 0.035) * (1.0 - celStep(relY, dampEdge + mix(0.05, 0.09, bh3)));
+float saltTone = celGate(saltM * gDamp * max(saltS, 0.6) * useMild, 0.25) * step(0.4, fbmW);
+col = mix(col, mix(col, saltCol, 0.9), saltBand * saltTone * failGate * midGate * claimGate);
 
-// Per-window state — pattern varies (top floors vs single corner).
+// Per-window state — discrete dusty / cracked / missing (no soft glass noise).
 float winAlong = alongFace;
 float winFreq = mix(1.25, 1.85, bh4);
 float winIdx = floor(fract(winAlong * winFreq + vSeed + bh0) * 6.0);
 float winHash = fract(sin((vSeed * 45.1 + winIdx * 19.7 + bh1 * 11.0) * 43758.5453));
-float winCell = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong * winFreq + vSeed + bh2) - 0.5));
+float winCell = celStrip(fract(winAlong * winFreq + vSeed + bh2) - 0.5, 0.22);
 float winBandLo = mix(0.08, 0.2, bh3);
 float winBandHi = mix(0.68, 0.95, bh5);
-float winBand = smoothstep(winBandLo, winBandLo + 0.12, relY) * (1.0 - smoothstep(winBandHi - 0.12, winBandHi, relY));
+float winBand = celStep(relY, winBandLo) * (1.0 - celStep(relY, winBandHi));
 float winMask = face * winBand * winCell;
-float upperWin = smoothstep(0.45, 0.75, relY);
-float dusty = clamp(sootM * 0.25 + wear * 0.12 + abandoned * 0.2, 0.0, 0.85) * gClean;
-float cracked = step(mix(0.45, 0.62, bh0), winHash) * glassM * failGate * (0.5 + 0.5 * rainExp) * mix(0.7, 1.3, gStruct);
-float missing = step(mix(0.62, 0.82, bh1), winHash) * glassM * failGate * (0.35 + 0.65 * upperWin) * (0.5 + 0.5 * rainExp) * mix(0.7, 1.3, gStruct + gPeel);
+float upperWin = celStep(relY, 0.55);
+float dusty = celTone3(sootM * 0.25 + wear * 0.12 + abandoned * 0.2, 0.2, 0.45) * gClean;
+float cracked = step(mix(0.45, 0.62, bh0), winHash) * glassM * failGate * (0.5 + 0.5 * rainExp);
+float missing = step(mix(0.62, 0.82, bh1), winHash) * glassM * failGate * (0.35 + 0.65 * upperWin) * (0.5 + 0.5 * rainExp);
 col = mix(col, mix(col, uGlassSoft, 0.4), winMask * dusty * midGate * claimGate * (1.0 - missing));
 col = mix(col, mix(col, deepTone, 0.55), winMask * cracked * midGate * 0.35 * claimGate);
-col = mix(col, uGlassDeep, clamp(winMask * missing * midGate * claimGate * 0.95, 0.0, 0.95));
-col = mix(col, uGlassDeep, clamp(failGate * winMask * (1.0 - bandClaimed) * 0.55 * midGate, 0.0, 0.9));
+col = mix(col, uGlassDeep, winMask * missing * midGate * claimGate);
+col = mix(col, uGlassDeep, failGate * winMask * (1.0 - bandClaimed) * 0.55 * midGate);
 
-// Slight pigment / paint chalk = base; heavy render peel for peeling personality.
-col = mix(col, mix(col, chalkPlaster, 0.45), creamWall * sootM * midGate * 0.22 * useMild * claimGate * gClean);
-col = mix(col, mix(col, chalkPlaster, 0.7), creamWall * paintM * settledGate * midGate * 0.35 * gPeel * useMild * claimGate);
+// Paint chalk / peel — flat cream tones.
+col = mix(col, mix(col, chalkPlaster, 0.5), creamWall * celGate(sootM * gClean, 0.2) * midGate * 0.35 * useMild * claimGate);
+col = mix(col, mix(col, chalkPlaster, 0.72), creamWall * celGate(paintM * gPeel, 0.25) * settledGate * midGate * 0.45 * useMild * claimGate);
 
-// Roof looks by type — large-scale patches (not per-pixel atlas speckle).
-float roofLow = decayValueNoise(vWorld.xz * 0.11 + bh2 * 3.1 + vSeed);
-float roofMid = decayValueNoise(vWorld.xz * 0.22 + bh3 * 2.4 + side);
+// Roofs — large flat cel patches only (no per-pixel speckle).
+float roofLow = celTone3(decayValueNoise(vWorld.xz * 0.045 + bh2 * 2.0 + vSeed), 0.4, 0.68);
+float roofMidN = celTone3(decayValueNoise(vWorld.xz * 0.08 + bh3 * 1.6 + side * 0.5), 0.42, 0.7);
 float isSlateRoof = roofCap * max(isHousing, isCivic) * (1.0 - isIndustry);
 float isFlatRoof = roofCap * max(isCommerce, step(0.5, 1.0 - isHousing) * (1.0 - isCivic) * 0.35 + isIndustry * 0.25);
 float isMetalRoof = roofCap * max(isIndustry, isIndBrick * 0.65);
 vec3 roofDark = mix(uToneSlate, deepTone, 0.55);
 vec3 roofLiteC = mix(uToneSlate, chalkPlaster, 0.4);
-// Slate: moss on shaded side + slipped-slate patches.
-float slateMoss = isSlateRoof * (1.0 - rainFace) * smoothstep(0.42, 0.72, roofLow) * (0.45 + 0.55 * gDamp);
-float slippedSlate = isSlateRoof * step(0.62, roofMid) * smoothstep(0.35, 0.7, roofLow) * mix(0.5, 1.2, gLeak);
-col = mix(col, mix(uToneSlate, mossMid, 0.7), slateMoss * midGate * 0.7 * useMild * claimGate);
-col = mix(col, roofLiteC, slippedSlate * midGate * 0.65 * useMild * claimGate);
-// Flat membrane: irregular ponding stains + blisters.
-float pondPatch = isFlatRoof * smoothstep(0.48, 0.78, roofLow) * (0.4 + 0.6 * roofMid) * mix(0.55, 1.25, gLeak);
-float blister = isFlatRoof * step(0.7, roofMid) * smoothstep(0.4, 0.75, roofLow) * gLeak;
-col = mix(col, roofDark, abandoned * pondPatch * midGate * 0.85 * useMild);
+// Slate: few moss / lighter patches.
+float slateMoss = isSlateRoof * (1.0 - rainFace) * celGate(roofLow, 0.55) * celGate(gDamp, 0.35);
+float slippedSlate = isSlateRoof * celGate(roofMidN, 0.62) * celGate(roofLow, 0.45);
+col = mix(col, mix(uToneSlate, mossMid, 0.7), slateMoss * midGate * 0.75 * useMild * claimGate);
+col = mix(col, roofLiteC, slippedSlate * midGate * 0.7 * useMild * claimGate);
+// Flat: 1–3 ponding stains (posterized roofLow/Mid → few islands).
+float pondPatch = isFlatRoof * celGate(roofLow, 0.58) * mix(0.7, 1.0, step(0.5, roofMidN));
+float blister = isFlatRoof * celGate(roofMidN, 0.72) * celGate(roofLow, 0.5);
+col = mix(col, roofDark, abandoned * pondPatch * midGate * 0.88 * useMild);
 col = mix(col, mix(roofLiteC, chalkPlaster, 0.35), abandoned * blister * midGate * 0.55 * useMild);
-// Metal: large rust patches / stain.
-float metalRust = isMetalRoof * smoothstep(0.4, 0.75, roofLow) * (0.35 + 0.65 * roofMid) * mix(0.6, 1.35, gRust);
-col = mix(col, mix(uToneSlate, rustBleed, 0.7), metalRust * midGate * 0.75 * useMild * claimGate);
-col = mix(col, mix(col, mossMid, 0.8), roofCap * saplingM * failGate * step(0.6, roofLow) * midGate * 0.45 * moisture * useMild * gDamp);
-// Overflow from roof edge (leaking-roof) — sparse drip slots only.
-float overflowSlot = step(0.82, fract(alongFace * mix(0.9, 1.6, bh5) + bh1));
-float overflow = face * smoothstep(0.88, 0.98, relY) * overflowSlot * gLeak * failGate;
-col = mix(col, mix(col, deepTone, 0.7), overflow * midGate * 0.5 * claimGate);
+// Metal: flat rust islands.
+float metalRust = isMetalRoof * celGate(roofLow, 0.52) * mix(0.65, 1.15, gRust);
+col = mix(col, mix(uToneSlate, rustBleed, 0.7), metalRust * midGate * 0.78 * useMild * claimGate);
+col = mix(col, mix(col, mossMid, 0.8), roofCap * celGate(saplingM, 0.35) * failGate * celGate(roofLow, 0.62) * midGate * 0.4 * useMild * gDamp);
+// Overflow drips — sparse flat slots under roof edge.
+float overflowSlot = step(0.82, fract(alongFace * mix(0.25, 0.4, bh5) + bh1));
+float overflow = face * celStep(relY, 0.9) * (1.0 - celStep(relY, 0.99)) * overflowSlot * celGate(gLeak * failGate, 0.3);
+col = mix(col, mix(col, deepTone, 0.72), overflow * midGate * 0.55 * claimGate);
 
-// Sparse rain/rust streaks — only under sills / parapets / gutters / stack bases.
-// Most wall stays clean; ~15% facade coverage at wear 3.
+// Sparse rain/rust streaks — under sills / parapets / gutters / stack bases only.
+// Flat-edged tapered strips, 2-tone core+edge; ~15% facade cap; ~4× lower slot freq.
 vec3 rustCol = mix(rustBleed, mix(uRustBase, uRustDeep, 0.4), 0.35);
 rustCol = max(rustCol, uDeepPlaster * 0.85);
-float sillBand = smoothstep(0.08, 0.18, relY) * (1.0 - smoothstep(0.22, 0.34, relY));
-float parapetBand = smoothstep(0.78, 0.88, relY) * (1.0 - roofCap);
-float dripGutter = smoothstep(0.9, 0.97, relY) * (1.0 - roofCap * 0.35);
-float stackBase = max(isIndustry, isIndBrick) * (1.0 - smoothstep(0.0, 0.14, relY)) * step(0.55, roofLow);
-float slotFreq = mix(0.7, 1.25, bh5);
-float streakSlot = fract(alongFace * slotFreq + bh0 * 2.1);
-// Sparse columns (~12–15% of facade width active at wear 3).
+float sillBand = celStep(relY, 0.1) * (1.0 - celStep(relY, 0.3));
+float parapetBand = celStep(relY, 0.78) * (1.0 - celStep(relY, 0.9)) * (1.0 - roofCap);
+float dripGutter = celStep(relY, 0.9) * (1.0 - celStep(relY, 0.98)) * (1.0 - roofCap * 0.35);
+float stackBase = max(isIndustry, isIndBrick) * (1.0 - celStep(relY, 0.12)) * celGate(roofLow, 0.55);
+// ~4× lower frequency than prior hairline slots.
+float slotFreq = mix(0.18, 0.32, bh5);
+float streakU = alongFace * slotFreq + bh0 * 1.7;
+float streakSlot = fract(streakU);
 float coverCap = mix(0.06, 0.15, clamp(wear / 3.0, 0.0, 1.0));
-float activeCol = step(1.0 - coverCap * 1.15, streakSlot);
+float activeCol = step(1.0 - coverCap, streakSlot);
 float dripAnchor = max(
   sillBand * step(0.45, bh4),
   max(parapetBand * step(0.4, bh3), max(dripGutter * step(0.35, bh2), stackBase))
 );
-float streakLen = mix(0.12, 0.48, bh1);
-float streakWidth = mix(0.04, 0.11, bh2);
-float streakBody = activeCol * dripAnchor * (1.0 - smoothstep(streakWidth, streakWidth + 0.05, abs(streakSlot - (1.0 - coverCap * 0.5))));
-// Length hangs down from the anchor band.
-float anchorY = max(max(sillBand * 0.2, parapetBand * 0.85), max(dripGutter * 0.94, stackBase * 0.08));
-float below = smoothstep(anchorY - streakLen - 0.04, anchorY - streakLen, relY) * (1.0 - smoothstep(anchorY - 0.02, anchorY + 0.04, relY));
-float streakMask = face * streakBody * below * facadeWear * (0.55 + 0.45 * rainExp);
-float baseStreak = sootM * 0.25 * streakMask * midGate * claimGate * useMild * gClean;
-float streakAmt = streakM * failGate * max(rustS, 0.8) * streakMask * midGate * claimGate * useMild * mix(0.65, 1.35, gRust + gLeak);
-col = mix(col, mix(col, deepTone, 0.55), clamp(baseStreak * 0.45, 0.0, 0.4));
-col = mix(col, mix(col, deepTone, 0.78), clamp(streakAmt * 0.85, 0.0, 0.75));
-col = mix(col, rustCol, clamp(rustM * failGate * streakMask * midGate * (0.5 + 0.5 * isIndustry) * gRust * claimGate, 0.0, 0.8));
+float streakLen = mix(0.14, 0.42, bh1);
+float halfW = mix(0.035, 0.07, bh2);
+float coreW = halfW * 0.45;
+float cx = streakSlot - (1.0 - coverCap * 0.5);
+float edgeStrip = activeCol * dripAnchor * celStrip(cx, halfW);
+float coreStrip = activeCol * dripAnchor * celStrip(cx, coreW);
+float anchorY = max(max(0.2 * step(0.01, sillBand), 0.85 * step(0.01, parapetBand)), max(0.94 * step(0.01, dripGutter), 0.08 * step(0.01, stackBase)));
+float below = celStep(relY, anchorY - streakLen) * (1.0 - celStep(relY, anchorY + 0.02));
+// Taper: wider near anchor, narrower toward tip (flat step, not noise).
+float taper = mix(0.45, 1.0, celStep(relY, anchorY - streakLen * 0.55));
+float streakMask = face * below * taper * facadeWear * mix(0.7, 1.0, step(0.35, rainExp));
+float streakEdgeAmt = edgeStrip * streakMask * midGate * claimGate * useMild;
+float streakCoreAmt = coreStrip * streakMask * midGate * claimGate * useMild;
+float streakOn = celGate(streakM * failGate * max(rustS, 0.8) * mix(0.65, 1.2, gRust + gLeak), 0.2);
+float sootOn = celGate(sootM * 0.35 * gClean, 0.15);
+col = mix(col, mix(col, deepTone, 0.5), streakEdgeAmt * sootOn * 0.55);
+col = mix(col, mix(col, deepTone, 0.78), streakEdgeAmt * streakOn * 0.7);
+col = mix(col, mix(col, deepTone, 0.9), streakCoreAmt * streakOn);
+col = mix(col, rustCol, streakCoreAmt * celGate(rustM * failGate * gRust * (0.5 + 0.5 * isIndustry), 0.25));
 col = mix(
   col,
   mix(rustCol, rustBleed, 0.65),
-  reclaim * max(isIndBrick, isIndustry * 0.75) * streakMask * midGate * 0.55 * claimGate * useMild * gRust
+  reclaim * max(isIndBrick, isIndustry * 0.75) * streakCoreAmt * 0.55 * useMild * celGate(gRust, 0.3)
 );
-// Civic: stone soiling (black biological) + copper verdigris on trim/cornice.
+// Civic: flat stone soiling + verdigris on trim (no grain).
 vec3 soilBlack = vec3(0.12, 0.11, 0.1);
-float soilPatch = face * gStone * smoothstep(0.4, 0.75, roofLow) * (0.35 + 0.65 * (1.0 - rainFace));
-col = mix(col, mix(col, soilBlack, 0.75), isCivic * soilPatch * midGate * 0.55 * useMild * claimGate);
+float soilPatch = face * celGate(gStone, 0.35) * celGate(roofLow, 0.5) * mix(0.45, 1.0, 1.0 - rainFace);
+col = mix(col, mix(col, soilBlack, 0.78), isCivic * soilPatch * midGate * 0.55 * useMild * claimGate);
 vec3 verdCol = vec3(0.35, 0.55, 0.48);
-float verdMask = isCivic * gVerd * max(corniceBand, beltBand * 0.6 + roofCap * 0.35) * smoothstep(0.35, 0.7, roofMid);
-col = mix(col, mix(col, verdCol, 0.8), verdMask * midGate * 0.65 * useMild * claimGate);
-// Commerce awning fade / droop cue on upper storefront belt.
-float awningBand = isCommerce * face * smoothstep(0.34, 0.42, relY) * (1.0 - smoothstep(0.48, 0.56, relY));
-col = mix(col, mix(col, chalkPlaster, 0.55), awningBand * paintM * gPeel * midGate * 0.55 * claimGate);
-col = mix(col, mix(col, deepTone, 0.6), awningBand * settledGate * gPeel * midGate * 0.25 * claimGate);
+float verdMask = isCivic * celGate(gVerd, 0.35) * max(corniceBand, beltBand * 0.6 + roofCap * 0.35) * celGate(roofMidN, 0.45);
+col = mix(col, mix(col, verdCol, 0.82), verdMask * midGate * 0.65 * useMild * claimGate);
+// Commerce awning belt — flat wash.
+float awningBand = isCommerce * face * celStep(relY, 0.36) * (1.0 - celStep(relY, 0.52));
+col = mix(col, mix(col, chalkPlaster, 0.55), awningBand * celGate(paintM * gPeel, 0.25) * midGate * 0.55 * claimGate);
+col = mix(col, mix(col, deepTone, 0.6), awningBand * settledGate * celGate(gPeel, 0.3) * midGate * 0.25 * claimGate);
 
-// Moss / biofilm — prefer sheltered (away from rain); damp-biological leads.
-float ledge = smoothstep(0.06, 0.14, relY) * (1.0 - smoothstep(0.16, 0.24, relY));
-float mossSiteMid = dampMask * 0.65 + northFace * 0.4 + ledge * 0.55 + (1.0 - rainFace) * 0.35;
-float mossBlob = step(mix(0.35, 0.55, bh0), fbmW) * step(0.3, cellW);
-float mossMidMask = face * mossSiteMid * mossBlob * mossM * failGate * max(mossS, 0.7) * moisture * gDamp * midGate * useMild * claimGate;
-col = mix(col, mix(col, mossMid, 0.88), clamp(mossMidMask, 0.0, 0.82));
-col = mix(col, mix(col, vec3(0.22, 0.28, 0.2), 0.7), northFace * dampMask * mossM * failGate * midGate * 0.35 * moisture * gDamp * claimGate);
+// Moss / biofilm — discrete blobs (posterized atlas), not soft wash.
+float ledge = celStep(relY, 0.08) * (1.0 - celStep(relY, 0.2));
+float mossSiteMid = max(max(dampMask * 0.65, northFace * 0.4), max(ledge * 0.55, (1.0 - rainFace) * 0.35));
+float mossBlob = celGate(fbmW, mix(0.4, 0.55, bh0)) * celGate(cellW, 0.35);
+float mossMidMask = face * mossSiteMid * mossBlob * celGate(mossM * failGate * max(mossS, 0.7) * moisture * gDamp * useMild, 0.25) * midGate * claimGate;
+col = mix(col, mix(col, mossMid, 0.9), mossMidMask);
+col = mix(col, mix(col, vec3(0.22, 0.28, 0.2), 0.72), northFace * dampMask * celGate(mossM * moisture * gDamp, 0.3) * failGate * midGate * 0.35 * claimGate);
 
-// Ivy columns — count/position from hash; sheltered faces.
-float ivyH = mix(0.15, 0.9, ivyM * mix(0.7, 1.2, bhIvy));
-float ivyVert = streakW * step(mix(0.4, 0.6, bh1), fbmW) * step(mix(0.2, 0.55, bh2), fract(alongFace * 2.4 + bh3));
-float ivyMaskMid = face * ivyVert * (1.0 - rainFace * 0.65) * (1.0 - smoothstep(ivyH - 0.06, ivyH + 0.1, relY))
-  * ivyM * failGate * (0.45 + 0.55 * isIndustry) * gDamp * midGate * useMild * claimGate * (1.0 - isHousing * 0.45);
-col = mix(col, mix(col, ivyDeep, 0.9), clamp(ivyMaskMid, 0.0, 0.75));
+// Ivy — sparse flat columns (no streakW hairlines).
+float ivyH = mix(0.18, 0.85, ivyM * mix(0.7, 1.15, bhIvy));
+float ivyColU = fract(alongFace * mix(0.35, 0.55, bh2) + bh3);
+float ivyCol = step(0.82, ivyColU) * celStrip(ivyColU - 0.91, 0.04);
+float ivyVert = ivyCol * celGate(fbmW, mix(0.4, 0.55, bh1));
+float ivyMaskMid = face * ivyVert * (1.0 - rainFace * 0.65) * (1.0 - celStep(relY, ivyH))
+  * celGate(ivyM * failGate * gDamp * useMild * (0.45 + 0.55 * isIndustry), 0.25)
+  * midGate * claimGate * (1.0 - isHousing * 0.45);
+col = mix(col, mix(col, ivyDeep, 0.9), ivyMaskMid);
 
-// —— P2 NEAR: cracks, spall, mortar, lichen, fine ivy (stage-gated) ——
+// —— P2 NEAR only: cracks, spall, mortar, lichen, fine ivy ——
 float nearWin = winMask0 * 0.55 + winMask * 0.45;
-float crackGate = smoothstep(0.5 - 0.22 * crackM - 0.1 * bh4, 0.78, crackW);
-float crackMask = face * crackGate * (0.2 + nearWin + edge * 0.35 + step(0.55, bh0) * 0.2) * crackM * failGate * gStruct * nearGate * claimGate;
+float crackGate = celGate(crackW, 0.55 - 0.12 * crackM);
+float crackMask = face * crackGate * (0.25 + nearWin * 0.5 + edge * 0.3) * celGate(crackM * failGate * gStruct, 0.25) * nearGate * claimGate;
 col = mix(col, mix(col, deepTone, 0.9), crackMask * 0.78);
 col *= 1.0 - crackMask * 0.12;
 
-float spallGate = smoothstep(0.52 - 0.18 * spallM - 0.08 * bh5, 0.82, cellW);
-float spallMask = face * spallGate * spallM * failGate * gStruct * (0.4 + 0.6 * moisture) * nearGate * (1.0 - isHousing * 0.4) * claimGate;
+float spallGate = celGate(cellW, 0.55 - 0.1 * spallM);
+float spallMask = face * spallGate * celGate(spallM * failGate * gStruct * (0.4 + 0.6 * moisture), 0.25) * nearGate * (1.0 - isHousing * 0.4) * claimGate;
 vec3 under = mix(uDeepBrick, mix(uRustDeep, rustBleed, 0.55), isIndBrick * 0.55);
-// Pale core + dark edge ring.
 col = mix(col, under, spallMask * 0.72);
-col = mix(col, mix(col, deepTone, 0.85), spallMask * step(0.7, cellW) * 0.35);
-float mortar = smoothstep(0.15, 0.02, cellW);
-col = mix(col, mix(col, deepTone, 0.55), mortar * mortarM * failGate * face * 0.28 * nearGate * claimGate);
+col = mix(col, mix(col, deepTone, 0.85), spallMask * celGate(cellW, 0.7) * 0.35);
+float mortar = 1.0 - celGate(cellW, 0.4);
+col = mix(col, mix(col, deepTone, 0.55), mortar * celGate(mortarM * failGate, 0.25) * face * 0.28 * nearGate * claimGate);
 
-float lichen = step(0.8, fbmW) * face * mossM * failGate * moisture * nearGate * 0.4 * useMild * claimGate;
+float lichen = celGate(fbmW, 0.78) * face * celGate(mossM * failGate * moisture, 0.3) * nearGate * 0.4 * useMild * claimGate;
 col = mix(col, lichenC, lichen);
-float ivyMaskNear = face * ivyVert * (1.0 - smoothstep(ivyH - 0.05, ivyH + 0.08, relY))
-  * ivyM * failGate * (0.45 + 0.55 * isIndustry) * nearGate * useMild * claimGate * (1.0 - isHousing * 0.5);
-col = mix(col, mix(col, mix(ivyDeep, sageM, 0.35), 0.9), clamp(ivyMaskNear, 0.0, 0.8));
+float ivyMaskNear = face * ivyVert * (1.0 - celStep(relY, ivyH))
+  * celGate(ivyM * failGate * (0.45 + 0.55 * isIndustry) * useMild, 0.25) * nearGate * claimGate * (1.0 - isHousing * 0.5);
+col = mix(col, mix(col, mix(ivyDeep, sageM, 0.35), 0.9), ivyMaskNear);
 
-// Cool lavender wet shade — never a global green wash.
+// Cool lavender wet shade — flat band, never a global green wash.
 vec3 lavShadow = vec3(0.549, 0.498, 0.651); // #8C7FA6
-float shadowBand = max(1.0 - smoothstep(0.0, 0.16, relY), (1.0 - face) * 0.35);
-col = mix(col, mix(col, lavShadow, 0.4), reclaim * shadowBand * moisture * 0.25 * useMild * midGate * claimGate);
+float shadowBand = max(1.0 - celStep(relY, 0.14), (1.0 - face) * 0.35);
+col = mix(col, mix(col, lavShadow, 0.4), reclaim * shadowBand * celGate(moisture, 0.35) * 0.25 * useMild * midGate * claimGate);
 
 float litGate = step(0.5, vReclaimLit) * reclaim * (1.0 - anyClaimed);
 float litWinMask = face * winBand * winCell;
@@ -908,12 +952,12 @@ export function syncWearUniforms(
   ;(u.uLandBackYard.value as Color).set(LAND_USE_COLORS.backYard)
   u.uIllustration.value = illustration ? 1 : 0
   u.uWeatherAtlas.value = getWeatheringAtlas()
-  // Lab (vertex-base): near-tier fine cues. Illustration city: mid-tier large-scale
-  // weathering so damp/streaks/roof/rust read at default orbit zoom without near ALU.
-  if (u.uUseVertexBase.value > 0.5) {
-    u.uWeatherDetail.value = 1
-  } else if (illustration) {
+  // Illustration (city + kits): mid-tier only — cel patches, no near cracks/mortar/spall.
+  // Lab / 3D non-illustration kits keep near-tier fine cues.
+  if (illustration) {
     u.uWeatherDetail.value = 0.45
+  } else if (u.uUseVertexBase.value > 0.5) {
+    u.uWeatherDetail.value = 1
   } else if (u.uWeatherDetail.value < 0.05) {
     u.uWeatherDetail.value = 0.85
   }
@@ -929,6 +973,8 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
     roughness: 0.78,
     metalness: 0.02,
   })
+  // fwidth() cel edges — enable derivatives on WebGL1.
+  material.extensions = { ...(material.extensions ?? {}), derivatives: true }
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWearLayers = uniforms.uWearLayers
     shader.uniforms.uWearLayers2 = uniforms.uWearLayers2
@@ -1044,9 +1090,9 @@ else if (uIllustration > 0.5) {
   vec3 shown = ndl > 0.55 ? litC : (ndl > 0.22 ? midC : shadeC);
   float baseAo = 1.0 - smoothstep(0.0, 0.06, relY);
   shown = mix(shown, mix(shown, deepS, 0.4), baseAo * 0.7);
-  // Soft extra grime — atlas weathering already in srgb; keep light so mid cues stay.
-  float wearBlend = clamp(wallKeepDust * 0.35 + wallKeepGrime * 0.45, 0.0, 0.55);
-  shown = mix(shown, mix(shown, deepS, 0.55), wearBlend);
+  // Flat extra grime tone only (no soft photographic smear over cel patches).
+  float wearBlend = step(0.22, wallKeepDust * 0.5 + wallKeepGrime * 0.55) * 0.28;
+  shown = mix(shown, mix(shown, deepS, 0.5), wearBlend);
   float anyClaimedIll = step(0.5, max(vClaimG, max(vClaimM, vClaimT)));
   float winDarkIll = step(1.5, stage) * (1.0 - anyClaimedIll);
   vec3 glassDeepLin = max(uGlassDeep, vec3(0.0));
@@ -1074,8 +1120,8 @@ else if (wallKeepMask > 0.35) {
   vec3 shown = mix(sh, lit, wallKeepShade);
   vec3 deepLin = max(wallKeepDeep, vec3(0.0));
   vec3 deepS = mix(deepLin * 12.92, 1.055 * pow(deepLin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), deepLin));
-  float wearBlend = clamp(wallKeepDust * 0.35 + wallKeepGrime * 0.5, 0.0, 0.6);
-  gl_FragColor.rgb = mix(shown, mix(shown, deepS, 0.55), wearBlend);
+  float wearBlend = step(0.22, wallKeepDust * 0.5 + wallKeepGrime * 0.55) * 0.28;
+  gl_FragColor.rgb = mix(shown, mix(shown, deepS, 0.5), wearBlend);
 }
 `
     if (shader.fragmentShader.includes('#include <dithering_fragment>')) {
@@ -1092,7 +1138,7 @@ else if (wallKeepMask > 0.35) {
       shader.fragmentShader += `\n${claimRestore}\n`
     }
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v77-gutter-fix'
+  material.customProgramCacheKey = () => 'decay-building-wear-v78-cel-stylize'
   material.needsUpdate = true
   return { material, uniforms }
 }

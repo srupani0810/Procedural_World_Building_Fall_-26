@@ -53,7 +53,6 @@ function VariationCell({
   x: number
   z: number
 }) {
-  const plot = LAB_PLOT_SIZE[form]
   const stories = labStoriesForVariant(form, index % 12)
   const mass = labMassSize(form, stories)
   const variantIndex = index % 12
@@ -103,7 +102,7 @@ function VariationCell({
         receiveShadow={false}
       />
       <Html
-        position={[0, 0.05, plot.d * 0.5 + 0.9]}
+        position={[0, -0.55, 0]}
         center
         style={{
           pointerEvents: 'none',
@@ -113,6 +112,7 @@ function VariationCell({
           textTransform: 'uppercase',
           whiteSpace: 'nowrap',
           fontFamily: "'Space Mono', ui-monospace, monospace",
+          marginTop: '6px',
         }}
       >
         {personality}

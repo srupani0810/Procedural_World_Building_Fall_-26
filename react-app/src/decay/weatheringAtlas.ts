@@ -2,11 +2,21 @@
  * Procedural weathering noise atlas — one 256×256 DataTexture, no image files.
  * Channels: R fbm · G ridged cracks · B voronoi cells · A vertical streak.
  * Deterministic (fixed hash; no Math.random). Generated once at startup.
+ * Cel pass: channels are posterized when baked; mipmaps + anisotropy for stable orbit.
  */
 
-import { DataTexture, LinearFilter, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three'
+import {
+  DataTexture,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  RepeatWrapping,
+  RGBAFormat,
+  UnsignedByteType,
+} from 'three'
 
 export const WEATHERING_ATLAS_SIZE = 256
+/** Bump when bake layout changes so HMR rebuilds the cached texture. */
+export const WEATHERING_ATLAS_VERSION = 2
 
 /** Fixed hash → 0–1 (no Math.random). */
 function hash2(x: number, y: number, salt: number): number {
@@ -34,7 +44,7 @@ function valueNoise(x: number, y: number, salt: number): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
 }
 
-function fbm(x: number, y: number, salt: number, octaves = 5): number {
+function fbm(x: number, y: number, salt: number, octaves = 4): number {
   let amp = 0.5
   let freq = 1
   let sum = 0
@@ -49,7 +59,7 @@ function fbm(x: number, y: number, salt: number, octaves = 5): number {
 }
 
 /** Ridged multifractal — thin crack-like ridges. */
-function ridged(x: number, y: number, salt: number, octaves = 4): number {
+function ridged(x: number, y: number, salt: number, octaves = 3): number {
   let amp = 0.5
   let freq = 1
   let sum = 0
@@ -85,33 +95,48 @@ function voronoi(x: number, y: number, salt: number): number {
   return Math.max(0, Math.min(1, minD))
 }
 
-/** Vertical streak field — strong correlation along Y, noisy in X. */
+/**
+ * Vertical streak field — ~4× lower X frequency than v1 (cel strips, not hairlines).
+ * Posterized to 3 tones when baked.
+ */
 function streak(x: number, y: number, salt: number): number {
-  const sx = fbm(x * 6.0, y * 0.35, salt, 4)
-  const drip = valueNoise(x * 14.0, Math.floor(y * 2.0) * 0.5, salt + 5)
-  return Math.max(0, Math.min(1, sx * 0.65 + drip * 0.35))
+  const sx = fbm(x * 1.5, y * 0.35, salt, 3)
+  const drip = valueNoise(x * 3.5, Math.floor(y * 2.0) * 0.5, salt + 5)
+  return Math.max(0, Math.min(1, sx * 0.7 + drip * 0.3))
+}
+
+/** Quantize continuous noise to 0 / mid / 1 for cel sampling. */
+function posterize3(v: number, t0 = 0.42, t1 = 0.68): number {
+  if (v < t0) return 0
+  if (v < t1) return 0.55
+  return 1
 }
 
 let cached: DataTexture | null = null
+let cachedVersion = -1
 
 /**
  * Build (once) the weathering atlas.
- * R = fbm, G = ridged cracks, B = voronoi, A = vertical streak.
+ * R = fbm, G = ridged cracks, B = voronoi, A = vertical streak — all posterized.
  */
 export function getWeatheringAtlas(): DataTexture {
-  if (cached) return cached
+  if (cached && cachedVersion === WEATHERING_ATLAS_VERSION) return cached
+  if (cached) {
+    cached.dispose()
+    cached = null
+  }
   const n = WEATHERING_ATLAS_SIZE
   const data = new Uint8Array(n * n * 4)
-  const scale = 8
+  // Lower spatial scale → larger patches (less photographic grain).
+  const scale = 4
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
-      // Sample in [0, scale) so the texture tiles when UV wraps.
       const u = (x / n) * scale
       const v = (y / n) * scale
-      const r = fbm(u, v, 11, 5)
-      const g = ridged(u * 1.4, v * 1.4, 29, 4)
-      const b = voronoi(u * 1.1, v * 1.1, 47)
-      const a = streak(u, v, 67)
+      const r = posterize3(fbm(u, v, 11, 4), 0.4, 0.65)
+      const g = posterize3(ridged(u * 1.2, v * 1.2, 29, 3), 0.45, 0.72)
+      const b = posterize3(voronoi(u * 0.9, v * 0.9, 47), 0.35, 0.6)
+      const a = posterize3(streak(u, v, 67), 0.48, 0.72)
       const i = (y * n + x) * 4
       data[i] = Math.round(r * 255)
       data[i + 1] = Math.round(g * 255)
@@ -122,11 +147,14 @@ export function getWeatheringAtlas(): DataTexture {
   const tex = new DataTexture(data, n, n, RGBAFormat, UnsignedByteType)
   tex.wrapS = RepeatWrapping
   tex.wrapT = RepeatWrapping
-  tex.minFilter = LinearFilter
+  tex.generateMipmaps = true
+  tex.minFilter = LinearMipmapLinearFilter
   tex.magFilter = LinearFilter
+  tex.anisotropy = 8
   tex.needsUpdate = true
-  tex.name = 'decay-weathering-atlas'
+  tex.name = `decay-weathering-atlas-v${WEATHERING_ATLAS_VERSION}`
   cached = tex
+  cachedVersion = WEATHERING_ATLAS_VERSION
   return tex
 }
 

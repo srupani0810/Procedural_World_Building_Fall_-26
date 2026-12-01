@@ -5,6 +5,11 @@ body.typology-lab-open .decay-shell {
   pointer-events: none;
 }
 
+/* Keep Debug dock off the Variation grid while the lab is open. */
+body.typology-lab-open .decay-debug-panel {
+  display: none !important;
+}
+
 .typology-lab {
   position: absolute;
   inset: 0;
@@ -240,7 +245,7 @@ body.typology-lab-open .decay-shell {
 }
 
 .typology-lab-stages-canvas {
-  height: 140px;
+  height: 260px;
   border: 1px solid #2b1a24;
   background: #14090e;
 }
@@ -249,11 +254,13 @@ body.typology-lab-open .decay-shell {
   flex: 0 0 auto;
   border-top: 1px solid #2b1a24;
   background: #10080c;
-  padding: 8px 14px 12px;
+  padding: 8px 14px 16px;
+  position: relative;
+  z-index: 3;
 }
 
 .typology-lab-variation-canvas {
-  height: 280px;
+  height: 300px;
   border: 1px solid #2b1a24;
   background: #14090e;
 }

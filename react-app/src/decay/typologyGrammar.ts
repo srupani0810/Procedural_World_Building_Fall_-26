@@ -118,6 +118,8 @@ export type WeatheringPersonalityId =
   | 'peeling-bleached'
   | 'structural'
   | 'clean-neglect'
+  | 'stone-soiling'
+  | 'verdigris'
 
 export type PersonalityWeights = {
   damp: number
@@ -126,6 +128,8 @@ export type PersonalityWeights = {
   peel: number
   structural: number
   clean: number
+  stone: number
+  verd: number
 }
 
 export type GrammarContext = {

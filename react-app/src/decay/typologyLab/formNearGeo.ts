@@ -71,9 +71,33 @@ function asGrammarForm(form: BuildingFormId): GrammarFormId {
   return form as GrammarFormId
 }
 
+/** Land-use string for rules from building form family. */
+export function landUseForForm(form?: BuildingFormId): string {
+  if (!form) return 'housing'
+  if (
+    form === 'factory' ||
+    form === 'warehouse' ||
+    form === 'heavyPlant' ||
+    form === 'railYard'
+  ) {
+    return 'industry'
+  }
+  if (
+    form === 'cornerShop' ||
+    form === 'mainBlock' ||
+    form === 'downtownBlock' ||
+    form === 'officeTower'
+  ) {
+    return 'commerce'
+  }
+  if (form === 'civic') return 'civic'
+  return 'housing'
+}
+
 /** Lab variants = 12 distinct site conditions (not seed rolls). */
 function labCtx(variantIndex: number, form?: BuildingFormId) {
   const i = Math.max(0, Math.min(11, variantIndex))
+  const landUse = landUseForForm(form)
   // Civic: pair each of 6 kinds with a site that triggers CIVIC_KIND_FROM_SITE.
   // Indices 0–5 and 6–11 cycle the same six kinds (budget 6).
   if (form === 'civic') {
@@ -161,6 +185,7 @@ function labCtx(variantIndex: number, form?: BuildingFormId) {
       roadAccess: s.roadAccess,
       roadClass: s.nearMain ? 3 : 1,
       nearMain: s.nearMain,
+      landUse,
     }
   }
   const centrality = 0.15 + (i / 11) * 0.8
@@ -170,7 +195,7 @@ function labCtx(variantIndex: number, form?: BuildingFormId) {
     corner: i % 3 === 0,
     heightField: centrality,
     centrality,
-    preferIndustrialProps: true,
+    preferIndustrialProps: landUse === 'industry',
     plotWidth: w,
     plotDepth: d,
     plotArea: w * d,
@@ -179,99 +204,187 @@ function labCtx(variantIndex: number, form?: BuildingFormId) {
     flatness: 0.4 + (i % 5) * 0.1,
     roadAccess: centrality,
     roadClass: i >= 8 ? 3 : i >= 4 ? 2 : 1,
+    landUse,
   }
 }
 
 /**
  * 16 site contexts for the Variation grid — continuous site fields only
- * (no seed % N decisions). Aimed so WEATHERING_PERSONALITY covers damp /
- * leak / rust / peel / structural / clean-neglect across the grid.
+ * (no seed % N decisions). Land use stays with the form’s family; site
+ * knobs spread the form’s allowed WEATHERING_PERSONALITY set.
  */
 export function variationCtxForIndex(index: number, form?: BuildingFormId) {
   const i = Math.max(0, Math.min(15, index | 0))
   const base = labCtx(i % 12, form)
-  // Four cells per personality band; within-band continuous jitter only.
-  const band = Math.floor(i / 4) // 0 damp · 1 peel/commerce · 2 rust/ind · 3 clean/struct
+  const landUse = landUseForForm(form)
+  const band = Math.floor(i / 4)
   const slot = i % 4
   const jitter = slot / 3
-  if (band === 0) {
-    // damp/biological: low flatness, deep shade, sheltered, near green
-    return {
-      ...base,
-      landUse: 'housing',
-      wear: 2.15 + jitter * 0.2,
-      centrality: 0.18 + jitter * 0.12,
-      flatness: 0.12 + jitter * 0.08,
-      roadAccess: 0.12 + jitter * 0.1,
-      heightField: 0.72 + jitter * 0.15,
-      plotWidth: 7 + slot,
-      plotDepth: 22 + slot * 2,
-      plotArea: (7 + slot) * (22 + slot * 2),
-      nearMain: false,
-      corner: false,
-      districtId: 0,
-      districtNoise: 0.08 + jitter * 0.1,
-    }
+  // Shared continuous knobs; family-specific emphasis below.
+  const dampish = {
+    wear: 2.15 + jitter * 0.2,
+    centrality: 0.18 + jitter * 0.12,
+    flatness: 0.12 + jitter * 0.08,
+    roadAccess: 0.12 + jitter * 0.1,
+    heightField: 0.72 + jitter * 0.15,
+    plotWidth: 8 + slot,
+    plotDepth: 20 + slot * 2,
+    plotArea: (8 + slot) * (20 + slot * 2),
+    nearMain: false,
+    corner: false,
+    districtId: 0,
+    districtNoise: 0.08 + jitter * 0.1,
   }
-  if (band === 1) {
-    // 0–1 peeling/bleached commerce; 2–3 leaking-roof (flat + low upkeep)
-    const leak = slot >= 2
-    return {
-      ...base,
-      landUse: leak ? 'housing' : 'commerce',
-      wear: leak ? 2.35 + (slot - 2) * 0.15 : 2.05 + slot * 0.15,
-      centrality: leak ? 0.22 + (slot - 2) * 0.08 : 0.48 + slot * 0.12,
-      flatness: leak ? 0.88 : 0.62 + slot * 0.08,
-      roadAccess: leak ? 0.3 : 0.55 + slot * 0.12,
-      heightField: leak ? 0.28 : 0.45 + slot * 0.08,
-      plotWidth: leak ? 16 + slot : 14 + slot * 2,
-      plotDepth: leak ? 14 : 16 + slot,
-      plotArea: leak
-        ? (16 + slot) * 14
-        : (14 + slot * 2) * (16 + slot),
-      nearMain: !leak,
-      corner: slot === 0,
-      districtId: leak ? 2 : 4,
-      districtNoise: leak ? 0.35 : 0.55 + slot * 0.1,
-    }
+  const leakish = {
+    wear: 1.95 + jitter * 0.12,
+    centrality: 0.35 + jitter * 0.1,
+    flatness: 0.92,
+    roadAccess: 0.55 + jitter * 0.1,
+    heightField: 0.25 + jitter * 0.08,
+    plotWidth: 16 + slot,
+    plotDepth: 12,
+    plotArea: (16 + slot) * 12,
+    nearMain: true,
+    corner: slot === 0,
+    districtId: 2,
+    districtNoise: 0.35 + jitter * 0.1,
   }
-  if (band === 2) {
-    // rust-dominant: industry / metal-heavy
-    return {
-      ...base,
-      landUse: 'industry',
-      wear: 2.2 + jitter * 0.2,
-      centrality: 0.2 + jitter * 0.15,
-      flatness: 0.75 + jitter * 0.1,
-      roadAccess: 0.4 + jitter * 0.15,
-      heightField: 0.35 + jitter * 0.1,
-      plotWidth: 22 + slot * 3,
-      plotDepth: 28 + slot * 2,
-      plotArea: (22 + slot * 3) * (28 + slot * 2),
-      nearMain: slot >= 2,
-      corner: slot === 1,
-      districtId: 3,
-      districtNoise: 0.4 + jitter * 0.15,
-      preferIndustrialProps: true,
-    }
+  const rusty = {
+    wear: 2.05 + jitter * 0.15,
+    centrality: 0.28 + jitter * 0.1,
+    flatness: 0.7,
+    roadAccess: 0.7 + jitter * 0.1,
+    heightField: 0.3 + jitter * 0.08,
+    plotWidth: 18 + slot * 2,
+    plotDepth: 24 + slot,
+    plotArea: (18 + slot * 2) * (24 + slot),
+    nearMain: true,
+    corner: slot === 1,
+    districtId: 3,
+    districtNoise: 0.4 + jitter * 0.12,
+    preferIndustrialProps: true,
   }
-  // clean-neglect (core) + structural (rim / high wear) — dry enough to beat damp
-  const structural = slot >= 2
+  const peely = {
+    wear: 2.1 + jitter * 0.2,
+    centrality: 0.48 + jitter * 0.12,
+    flatness: 0.65 + jitter * 0.08,
+    roadAccess: 0.55 + jitter * 0.12,
+    heightField: 0.45 + jitter * 0.08,
+    plotWidth: 14 + slot * 2,
+    plotDepth: 16 + slot,
+    plotArea: (14 + slot * 2) * (16 + slot),
+    nearMain: true,
+    corner: slot === 0,
+    districtId: 4,
+    districtNoise: 0.55 + jitter * 0.12,
+  }
+  const cleanish = {
+    wear: 1.8 + jitter * 0.12,
+    centrality: 0.82 + jitter * 0.06,
+    flatness: 0.68,
+    roadAccess: 0.85,
+    heightField: 0.5,
+    plotWidth: 12,
+    plotDepth: 15,
+    plotArea: 180,
+    nearMain: true,
+    corner: false,
+    districtId: 5,
+    districtNoise: 0.88,
+  }
+  const structuralish = {
+    wear: 2.85 + jitter * 0.1,
+    centrality: 0.1 + jitter * 0.06,
+    flatness: 0.72,
+    roadAccess: 0.45,
+    heightField: 0.22,
+    plotWidth: 10,
+    plotDepth: 12,
+    plotArea: 120,
+    nearMain: false,
+    corner: slot === 3,
+    districtId: 2,
+    districtNoise: 0.28,
+  }
+  const stoneish = {
+    wear: 2.2 + jitter * 0.15,
+    centrality: 0.55 + jitter * 0.1,
+    flatness: 0.5,
+    roadAccess: 0.35 + jitter * 0.1,
+    heightField: 0.55,
+    plotWidth: 22 + slot,
+    plotDepth: 26,
+    plotArea: (22 + slot) * 26,
+    nearMain: true,
+    corner: false,
+    districtId: 1,
+    districtNoise: 0.2 + jitter * 0.1,
+  }
+  const verdish = {
+    wear: 2.4 + jitter * 0.15,
+    centrality: 0.4 + jitter * 0.1,
+    flatness: 0.6,
+    roadAccess: 0.5,
+    heightField: 0.4,
+    plotWidth: 20,
+    plotDepth: 24,
+    plotArea: 480,
+    nearMain: true,
+    corner: slot === 0,
+    districtId: 3,
+    districtNoise: 0.45,
+  }
+
+  let site = dampish
+  if (landUse === 'housing') {
+    site =
+      band === 0
+        ? dampish
+        : band === 1
+          ? leakish
+          : band === 2
+            ? rusty
+            : slot < 2
+              ? cleanish
+              : structuralish
+  } else if (landUse === 'commerce') {
+    site =
+      band === 0
+        ? peely
+        : band === 1
+          ? leakish
+          : band === 2
+            ? dampish
+            : slot < 2
+              ? cleanish
+              : structuralish
+  } else if (landUse === 'industry') {
+    site =
+      band === 0
+        ? rusty
+        : band === 1
+          ? structuralish
+          : band === 2
+            ? leakish
+            : dampish
+  } else {
+    // civic
+    site =
+      band === 0
+        ? stoneish
+        : band === 1
+          ? dampish
+          : band === 2
+            ? verdish
+            : slot < 2
+              ? cleanish
+              : structuralish
+  }
+
   return {
     ...base,
-    landUse: 'housing',
-    wear: structural ? 2.85 + (slot - 2) * 0.1 : 1.75 + slot * 0.12,
-    centrality: structural ? 0.1 + (slot - 2) * 0.06 : 0.82 + slot * 0.06,
-    flatness: structural ? 0.72 : 0.68,
-    roadAccess: structural ? 0.45 : 0.85,
-    heightField: structural ? 0.22 : 0.5,
-    plotWidth: structural ? 10 : 12,
-    plotDepth: structural ? 12 : 15,
-    plotArea: structural ? 120 : 180,
-    nearMain: !structural,
-    corner: structural && slot === 3,
-    districtId: structural ? 2 : 5,
-    districtNoise: structural ? 0.28 : 0.88,
+    ...site,
+    landUse,
   }
 }
 

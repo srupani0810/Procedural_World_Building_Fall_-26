@@ -5,7 +5,7 @@
 
 import { Canvas, useThree } from '@react-three/fiber'
 import { Html, OrthographicCamera } from '@react-three/drei'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Line, LineBasicMaterial } from 'three'
 import {
   BUILDING_TYPE_DEFAULTS,
@@ -66,9 +66,46 @@ const FAMILY_ORDER: Array<'housing' | 'commerce' | 'industry' | 'civic'> = [
 const GRID_COLS = 4
 const GRID_ROWS = 3
 
-function formsForFamily(family: TypologyFamily): BuildingFormId[] {
+export function formsForFamily(family: TypologyFamily): BuildingFormId[] {
   if (family === 'all') return TYPOLOGY_FORMS
   return TYPOLOGY_FORMS.filter((id) => BUILDING_TYPE_DEFAULTS[id].family === family)
+}
+
+function downloadDataUrl(filename: string, dataUrl: string) {
+  const a = document.createElement('a')
+  a.href = dataUrl
+  a.download = filename
+  a.rel = 'noopener'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
+
+/** Capture Stages + Variation canvases for the current lab form. */
+export function captureLabContactCanvases(form: BuildingFormId): {
+  stages: string | null
+  variation: string | null
+} {
+  const lab = document.querySelector('[data-typology-lab="1"]')
+  if (!lab) return { stages: null, variation: null }
+  const stagesRoot = lab.querySelector('[data-testid="typology-stages"]')
+  const varRoot = lab.querySelector('[data-testid="typology-variation-grid"]')
+  const stagesCanvas = stagesRoot?.querySelector('canvas') as HTMLCanvasElement | null
+  const varCanvas = varRoot?.querySelector('canvas') as HTMLCanvasElement | null
+  let stages: string | null = null
+  let variation: string | null = null
+  try {
+    if (stagesCanvas) stages = stagesCanvas.toDataURL('image/png')
+  } catch {
+    stages = null
+  }
+  try {
+    if (varCanvas) variation = varCanvas.toDataURL('image/png')
+  } catch {
+    variation = null
+  }
+  void form
+  return { stages, variation }
 }
 
 function PlotFootprint({ w, d }: { w: number; d: number }) {
@@ -356,6 +393,8 @@ export function TypologyLab({
   const [showLabels, setShowLabels] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [labFps, setLabFps] = useState(0)
+  const [contactBusy, setContactBusy] = useState(false)
+  const contactCancel = useRef(false)
 
   const setWearSynced = (w: number) => {
     const ww = Math.max(0, Math.min(3, w))
@@ -429,6 +468,60 @@ export function TypologyLab({
     setSeed(n)
     setSeedDraft(String(n))
   }
+
+  const runContactSheet = useCallback(async () => {
+    if (contactBusy) return
+    setContactBusy(true)
+    contactCancel.current = false
+    const prevFamily = family
+    const prevForm = form
+    const saved: string[] = []
+    try {
+      for (const fam of FAMILY_ORDER) {
+        const forms = formsForFamily(fam)
+        setFamily(fam)
+        for (const f of forms) {
+          if (contactCancel.current) break
+          setForm(f)
+          setSelectedIndex(0)
+          // Allow Stages + Variation to remount for the new form.
+          await new Promise((r) => setTimeout(r, 900))
+          const { stages, variation } = captureLabContactCanvases(f)
+          if (stages) {
+            const name = `contact-${fam}-${f}-stages.png`
+            downloadDataUrl(name, stages)
+            saved.push(name)
+          }
+          if (variation) {
+            const name = `contact-${fam}-${f}-variation.png`
+            downloadDataUrl(name, variation)
+            saved.push(name)
+          }
+          await new Promise((r) => setTimeout(r, 200))
+        }
+      }
+    } finally {
+      setFamily(prevFamily)
+      setForm(prevForm)
+      setContactBusy(false)
+      ;(
+        window as unknown as { __decayContactSheetLast?: string[] }
+      ).__decayContactSheetLast = saved
+    }
+  }, [contactBusy, family, form])
+
+  useEffect(() => {
+    ;(
+      window as unknown as {
+        __decayRunContactSheet?: () => Promise<void>
+      }
+    ).__decayRunContactSheet = () => runContactSheet()
+    return () => {
+      delete (
+        window as unknown as { __decayRunContactSheet?: unknown }
+      ).__decayRunContactSheet
+    }
+  }, [runContactSheet])
 
   return (
     <div className="typology-lab" data-typology-lab="1" role="dialog" aria-label="Typology lab">
@@ -555,6 +648,16 @@ export function TypologyLab({
         <span className="typology-lab-fps" data-testid="typology-fps">
           {labFps > 0 ? `${labFps} fps` : '— fps'}
         </span>
+
+        <button
+          type="button"
+          data-testid="typology-contact-sheet"
+          disabled={contactBusy}
+          onClick={() => void runContactSheet()}
+          title="Render Stages + Variation for every form and download PNGs"
+        >
+          {contactBusy ? 'Contact…' : 'Contact sheet'}
+        </button>
 
         <button type="button" className="is-primary" onClick={onClose}>
           Close
