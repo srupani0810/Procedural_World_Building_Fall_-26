@@ -140,6 +140,8 @@ export function WearGeoOverlay({
         vacateById,
         absenceClock,
       )
+      // Stage New / wear≈0: no boards, debris, rubble, or roof voids.
+      if (stage === 'new' || wear < 0.05) continue
       const fail = exposedFailSide(b.x, b.z, b.yaw)
       const face = failFace(fail)
       const h = Math.max(0.2, b.stories * b.storyHeight)

@@ -217,6 +217,9 @@ export function StreamedNoiseGround({
           color={groundHex}
           roughness={0.98}
           metalness={0}
+          polygonOffset
+          polygonOffsetFactor={1}
+          polygonOffsetUnits={1}
         />
       ) : (
         <primitive object={groundMat} attach="material" />

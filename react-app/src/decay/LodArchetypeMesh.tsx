@@ -114,7 +114,8 @@ export function LodArchetypeMeshes({
     const out: Matrix4[] = new Array(places.length)
     for (let i = 0; i < places.length; i++) {
       const { inst } = places[i]!
-      dummy.position.set(inst.x, inst.floorY, inst.z)
+      // Lift 0.01 above ground to avoid z-fight with roads/ground.
+      dummy.position.set(inst.x, inst.floorY + 0.01, inst.z)
       dummy.rotation.set(0, inst.yaw, 0)
       const sy = scaleYFn ? scaleYFn(inst) : inst.storyHeight
       dummy.scale.set(inst.width, sy, inst.depth)

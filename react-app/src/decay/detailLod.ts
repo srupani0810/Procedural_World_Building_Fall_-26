@@ -42,11 +42,12 @@ export const LOD_MID_PX = 8
  * Leave a higher tier only after falling below enterThreshold × this ratio
  * (switch up at S, switch down at 0.85·S). Absolute floor still applies.
  */
+/** 15% dead-band: switch up at S, leave only below 0.85·S. */
 export const LOD_HYSTERESIS_RATIO = 0.85
 /** Absolute px floor added to ratio hysteresis (anti-chatter). */
 export const LOD_HYSTERESIS_PX = 1.5
 /** EMA toward new projected size — smooths LOD decisions across frames. */
-export const LOD_PX_SMOOTH = 0.35
+export const LOD_PX_SMOOTH = 0.28
 /**
  * Soft cap on near-band instances (city-wide across all LodArchetypeMeshes).
  * Excess smallest projected cells demote to mid so FPS stays ≥ 60.
