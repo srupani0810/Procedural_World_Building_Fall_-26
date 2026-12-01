@@ -63,6 +63,7 @@ import {
   syncWearUniforms,
   wallFamilyIdForBuilding,
 } from './buildingWearMaterial.ts'
+import { subscribeEndPaletteGrungy } from './grungePalette.ts'
 import { IllustrationSmoke } from './IllustrationSmoke.tsx'
 import { LifeLayer } from './LifeLayer.tsx'
 import {
@@ -512,11 +513,15 @@ export function BuildingLayer({
 
   useEffect(() => {
     const ill = !!view.illustrationView
-    syncWearUniforms(wearUniforms, materiality, tintMode, ill)
-    syncWearUniforms(partsWearUniforms, materiality, tintMode, ill)
-    partsWearUniforms.uUseVertexBase.value = 1
-    wearMaterial.needsUpdate = true
-    partsWearMaterial.needsUpdate = true
+    const sync = () => {
+      syncWearUniforms(wearUniforms, materiality, tintMode, ill)
+      syncWearUniforms(partsWearUniforms, materiality, tintMode, ill)
+      partsWearUniforms.uUseVertexBase.value = 1
+      wearMaterial.needsUpdate = true
+      partsWearMaterial.needsUpdate = true
+    }
+    sync()
+    return subscribeEndPaletteGrungy(sync)
   }, [
     materiality,
     wearUniforms,

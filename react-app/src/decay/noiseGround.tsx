@@ -36,9 +36,17 @@ import {
   JUMP_SKY_ZENITH,
 } from './params.ts'
 
+import { getEndPaletteGrungy, GRUNGE } from './grungePalette.ts'
+
 /** 0 at t=0 (warm New), 1 by ~20s (plum-lavender After). */
 function skyBlend(t: number): number {
   return Math.max(0, Math.min(1, t / 20))
+}
+
+/** Extra dusky grade toward grunge haze by t=48 when end palette is on. */
+function grungeHazeAmt(t: number): number {
+  if (!getEndPaletteGrungy()) return 0
+  return Math.max(0, Math.min(1, t / 48)) * 0.55
 }
 
 const GROUND_VERT = /* glsl */ `
@@ -131,10 +139,12 @@ export function StreamedNoiseGround({
   terrain,
   fogDensity,
   illustration = false,
+  timelineT = 0,
 }: {
   terrain: TerrainParams
   fogDensity: number
   illustration?: boolean
+  timelineT?: number
 }) {
   const geoRef = useRef<BufferGeometry | null>(null)
   const groundRef = useRef<{ geometry: BufferGeometry; ox: number; oz: number } | null>(null)
@@ -145,16 +155,24 @@ export function StreamedNoiseGround({
   } | null>(null)
   const groundMat = useMemo(() => createGroundMaterial(), [])
   useEffect(() => () => groundMat.dispose(), [groundMat])
+  const groundHex = useMemo(() => {
+    const g = grungeHazeAmt(timelineT)
+    if (illustration) {
+      return new Color(ILLUSTRATION_STONE).lerp(new Color(GRUNGE.ground), g).getStyle()
+    }
+    return new Color('#B8B1B6').lerp(new Color(GRUNGE.ground), g * 0.85).getStyle()
+  }, [illustration, timelineT])
   useEffect(() => {
     if (illustration) {
-      groundMat.uniforms.uLit!.value.set(ILLUSTRATION_STONE)
-      // Slightly deeper warm shade for lit/shade faces.
-      groundMat.uniforms.uShade!.value.set('#A89472')
+      groundMat.uniforms.uLit!.value.set(groundHex)
+      groundMat.uniforms.uShade!.value.set(
+        new Color(groundHex).multiplyScalar(0.82).getStyle(),
+      )
     } else {
-      groundMat.uniforms.uLit!.value.set('#B8B1B6')
+      groundMat.uniforms.uLit!.value.set(groundHex)
       groundMat.uniforms.uShade!.value.set('#837C88')
     }
-  }, [illustration, groundMat])
+  }, [illustration, groundMat, groundHex])
 
   const sample = useMemo(() => createNoise(terrain), [terrain])
   const heightScale = terrainAmplitude(terrain)
@@ -196,7 +214,7 @@ export function StreamedNoiseGround({
       {illustration ? (
         // MeshStandard so the soft shadow map can tint stone toward dark teal.
         <meshStandardMaterial
-          color={ILLUSTRATION_STONE}
+          color={groundHex}
           roughness={0.98}
           metalness={0}
         />
@@ -249,9 +267,12 @@ void main() {
   useEffect(() => () => mat.dispose(), [mat])
 
   useEffect(() => {
+    const g = grungeHazeAmt(timelineT)
+    const haze = new Color(GRUNGE.haze)
     if (illustration && !jumpIn) {
-      mat.uniforms.uHorizon!.value.set(ILLUSTRATION_CREAM)
-      mat.uniforms.uZenith!.value.set(ILLUSTRATION_CREAM)
+      const cream = new Color(ILLUSTRATION_CREAM)
+      mat.uniforms.uHorizon!.value.copy(cream.clone().lerp(haze, g * 0.85))
+      mat.uniforms.uZenith!.value.copy(cream.clone().lerp(haze, g * 0.65))
     } else if (jumpIn) {
       mat.uniforms.uHorizon!.value.set(JUMP_SKY)
       mat.uniforms.uZenith!.value.set(JUMP_SKY_ZENITH)
@@ -259,8 +280,8 @@ void main() {
       const u = skyBlend(timelineT)
       const hz = new Color(SKY_HORIZON_NEW).lerp(new Color(SKY_HORIZON), u)
       const zn = new Color(SKY_ZENITH_NEW).lerp(new Color(SKY_ZENITH), u)
-      mat.uniforms.uHorizon!.value.copy(hz)
-      mat.uniforms.uZenith!.value.copy(zn)
+      mat.uniforms.uHorizon!.value.copy(hz.lerp(haze, g))
+      mat.uniforms.uZenith!.value.copy(zn.lerp(haze, g * 0.75))
     }
   }, [jumpIn, mat, timelineT, illustration])
 
@@ -316,11 +337,14 @@ export function DecayFog({
     if (scene.fog !== fog) scene.fog = fog
     const jp = jumpRef.current
     const ill = illRef.current
-    if (ill && !jp) fog.color.set(ILLUSTRATION_CREAM)
-    else if (jp) fog.color.set(JUMP_FOG)
+    const g = grungeHazeAmt(tRef.current)
+    const haze = new Color(GRUNGE.haze)
+    if (ill && !jp) {
+      fog.color.copy(new Color(ILLUSTRATION_CREAM).lerp(haze, g * 0.8))
+    } else if (jp) fog.color.set(JUMP_FOG)
     else {
       const u = skyBlend(tRef.current)
-      fog.color.copy(new Color(FOG_COLOR_NEW).lerp(new Color(FOG_COLOR), u))
+      fog.color.copy(new Color(FOG_COLOR_NEW).lerp(new Color(FOG_COLOR), u).lerp(haze, g))
     }
     const d = Math.max(0.01, densityRef.current)
     if (jp) {

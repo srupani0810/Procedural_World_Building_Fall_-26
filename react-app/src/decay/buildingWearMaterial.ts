@@ -25,6 +25,7 @@ import {
   assertPaletteOk,
   wallFamilyFromForm,
 } from './decayPalette.ts'
+import { getEndPaletteGrungy } from './grungePalette.ts'
 import { LAND_USE_COLORS, type LandUseViewMode } from './landUse.ts'
 import {
   assignMixedMaterial,
@@ -91,6 +92,8 @@ export type WearUniformBag = {
    * Illustration city defaults to mid so large-scale cues read at orbit zoom.
    */
   uWeatherDetail: IUniform
+  /** 1 = grungy end palette (Lab / city toggle); 0 = current ramps. */
+  uGrunge: IUniform
 }
 
 const ATTR_BLOCK = /* glsl */ `
@@ -218,6 +221,7 @@ uniform vec3 uLandBackYard;
 uniform float uIllustration;
 uniform sampler2D uWeatherAtlas;
 uniform float uWeatherDetail;
+uniform float uGrunge;
 
 float decayHash21(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -777,6 +781,63 @@ float gutterEdgeBand = smoothstep(0.88, 0.98, relY) * edge;
 float gutterGate = smoothstep(gutterStart, gutterStart + 0.3, wear);
 col = mix(col, deeper, gutterAmt * gutterGate * gutterEdgeBand * 0.85);
 
+// —— Grungy end palette (PART A): continuous wear ramp, typology end mapping ——
+if (uGrunge > 0.5) {
+  float gAmt = clamp(wear / 3.0, 0.0, 1.0);
+  // Settled: slight dim / warm soot film before full abandon.
+  float settledDim = smoothstep(0.4, 1.15, wear) * (1.0 - smoothstep(1.6, 2.2, wear));
+  col *= 1.0 - settledDim * 0.12;
+  col = mix(col, mix(col, vec3(0.227, 0.184, 0.169), 0.55), settledDim * 0.22); // soot #3A2F2B
+  // Typology end wall bases (discrete).
+  vec3 endWall = vec3(0.290, 0.200, 0.180); // housing oxblood-brown #4A332E-ish
+  if (isHousing > 0.5) endWall = vec3(0.361, 0.180, 0.157); // #5C2E28
+  else if (isCommerce > 0.5) endWall = vec3(0.290, 0.333, 0.376); // #4A5560
+  else if (isIndustry > 0.5 || isIndBrick > 0.5) endWall = vec3(0.353, 0.204, 0.157); // #5A3428
+  else if (isCivic > 0.5) endWall = vec3(0.165, 0.149, 0.141); // #2A2624
+  else if (creamWall > 0.5) endWall = vec3(0.420, 0.392, 0.353); // dirty plaster #6B645A
+  // Abandoned mid stop.
+  vec3 abdBrick = vec3(0.478, 0.290, 0.243); // #7A4A3E
+  vec3 abdPlaster = vec3(0.604, 0.557, 0.482); // #9A8E7B
+  float abdAmt = smoothstep(1.2, 2.1, wear) * (1.0 - smoothstep(2.4, 2.95, wear));
+  vec3 abdWall = mix(abdBrick, abdPlaster, max(creamWall, isCivic * 0.5));
+  col = mix(col, abdWall, abdAmt * 0.72 * claimGate);
+  // Reclaimed / high-wear end.
+  float recAmt = smoothstep(1.8, 3.0, wear);
+  col = mix(col, endWall, recAmt * 0.82 * claimGate);
+  // Soot under cornices / stacks — flat black.
+  float sootBandG = max(smoothstep(0.82, 0.94, relY), isIndBrick * face * 0.4);
+  col = mix(col, vec3(0.122, 0.106, 0.102), sootBandG * gAmt * 0.55 * claimGate); // #1F1B1A
+  // Damp stain band (base).
+  float dampG = face * (1.0 - smoothstep(0.0, 0.22, relY));
+  col = mix(col, vec3(0.169, 0.149, 0.137), dampG * gAmt * 0.4 * claimGate); // #2B2623
+  // Rust umber + sparse bright accents.
+  vec3 rustU = vec3(0.478, 0.247, 0.133); // #7A3F22
+  vec3 rustB = vec3(0.647, 0.322, 0.165); // #A5522A
+  float rustPick = step(0.72, fract(vSeed * 17.1 + alongFace * 0.3));
+  col = mix(col, mix(rustU, rustB, rustPick), edge * gAmt * max(isIndustry, isIndBrick) * 0.45 * claimGate);
+  // Mildew / muted moss only on ledges + damp.
+  float ledgeG = smoothstep(0.06, 0.14, relY) * (1.0 - smoothstep(0.16, 0.24, relY));
+  col = mix(col, vec3(0.184, 0.227, 0.173), dampG * gAmt * 0.28 * claimGate); // mildew #2F3A2C
+  col = mix(col, vec3(0.333, 0.388, 0.247), ledgeG * gAmt * 0.35 * claimGate); // moss #55633F
+  // Roofs / glass end.
+  col = mix(col, vec3(0.165, 0.184, 0.200), roofCap * gAmt * max(isHousing, isCivic)); // slate #2A2F33
+  col = mix(col, vec3(0.227, 0.212, 0.200), roofCap * gAmt * max(isCommerce, isIndustry)); // flat #3A3633
+  col = mix(col, vec3(0.078, 0.090, 0.098), winMask0 * gAmt * 0.85); // glass #141719
+  // Faint lavender in shadow bands only.
+  float shBand = max(1.0 - smoothstep(0.0, 0.14, relY), (1.0 - face) * 0.4);
+  col = mix(col, vec3(0.294, 0.259, 0.345), reclaim * shBand * gAmt * 0.22 * claimGate); // #4B4258
+  // Global grade ~−25% sat, ~−20% value (keep roof rim readable).
+  float luma = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(col, vec3(luma), gAmt * 0.25);
+  col *= 1.0 - gAmt * 0.2;
+  // Warm rust/moss accents so not monochrome.
+  col = mix(col, rustB, edge * gAmt * 0.08 * max(isIndustry, isIndBrick));
+  col = mix(col, vec3(0.333, 0.388, 0.247), ledgeG * gAmt * 0.1);
+  // Roof rim keep separability.
+  float roofRimG = smoothstep(0.86, 0.92, relY) * (1.0 - smoothstep(0.96, 0.995, relY));
+  col = mix(col, max(col, vec3(luma + 0.08)), roofRimG * gAmt * 0.55);
+}
+
 // —— Land use / stage tint (color only — no vertex move). ——
 vec3 landCol = uLandHousing;
 if (vLandUse < 0.5) landCol = uLandIndustry;
@@ -883,6 +944,7 @@ export function createWearUniforms(mat: MaterialityParams): WearUniformBag {
     uIllustration: { value: 0 },
     uWeatherAtlas: { value: getWeatheringAtlas() },
     uWeatherDetail: { value: 1 },
+    uGrunge: { value: getEndPaletteGrungy() ? 1 : 0 },
   }
 }
 
@@ -918,6 +980,7 @@ export function syncWearUniforms(
   mat: MaterialityParams,
   tintMode: LandUseViewMode = 'normal',
   illustration = false,
+  grunge = getEndPaletteGrungy(),
 ) {
   Object.assign(u.uWearLayers.value, layerVec4(mat))
   Object.assign(u.uWearLayers2.value, layerVec4b(mat))
@@ -957,6 +1020,7 @@ export function syncWearUniforms(
   ;(u.uLandBackYard.value as Color).set(LAND_USE_COLORS.backYard)
   u.uIllustration.value = illustration ? 1 : 0
   u.uWeatherAtlas.value = getWeatheringAtlas()
+  u.uGrunge.value = grunge ? 1 : 0
   // Illustration (city + kits): mid-tier only — cel patches, no near cracks/mortar/spall.
   // Lab / 3D non-illustration kits keep near-tier fine cues.
   if (illustration) {
@@ -1025,6 +1089,7 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
     shader.uniforms.uIllustration = uniforms.uIllustration
     shader.uniforms.uWeatherAtlas = uniforms.uWeatherAtlas
     shader.uniforms.uWeatherDetail = uniforms.uWeatherDetail
+    shader.uniforms.uGrunge = uniforms.uGrunge
 
     shader.vertexShader = ATTR_BLOCK + shader.vertexShader
     shader.vertexShader = shader.vertexShader.replace(
@@ -1143,7 +1208,7 @@ else if (wallKeepMask > 0.35) {
       shader.fragmentShader += `\n${claimRestore}\n`
     }
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v79-cel-perf'
+  material.customProgramCacheKey = () => 'decay-building-wear-v80-grunge'
   material.needsUpdate = true
   return { material, uniforms }
 }

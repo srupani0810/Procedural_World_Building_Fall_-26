@@ -255,6 +255,7 @@ export default function DecayScene({
         terrain={terrain}
         fogDensity={view.fogDensity}
         illustration={illustration}
+        timelineT={timelineT}
       />
       <RoadNetwork
         key={graphKey}

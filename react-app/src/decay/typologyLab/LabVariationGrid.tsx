@@ -12,6 +12,7 @@ import {
   createLabBuildingWearMaterial,
   syncWearUniforms,
 } from '../buildingWearMaterial.ts'
+import { getEndPaletteGrungy } from '../grungePalette.ts'
 import {
   createDefaultMateriality,
   materialityForCompare,
@@ -138,7 +139,7 @@ function VariationScene({
   const bundle = useMemo(() => createLabBuildingWearMaterial(matLive), [matLive])
 
   useEffect(() => {
-    syncWearUniforms(bundle.uniforms, matLive, 'normal')
+    syncWearUniforms(bundle.uniforms, matLive, 'normal', false, getEndPaletteGrungy())
     bundle.uniforms.uUseVertexBase.value = 1
     bundle.material.needsUpdate = true
   }, [bundle, matLive])

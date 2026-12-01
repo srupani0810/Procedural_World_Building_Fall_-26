@@ -16,6 +16,11 @@ import {
   syncWearUniforms,
 } from '../buildingWearMaterial.ts'
 import {
+  getEndPaletteGrungy,
+  setEndPaletteGrungy,
+  subscribeEndPaletteGrungy,
+} from '../grungePalette.ts'
+import {
   createDefaultMateriality,
   materialityForCompare,
 } from '../materiality.ts'
@@ -247,6 +252,7 @@ function LabScene({
   wear,
   viewMode,
   showLabels,
+  grunge,
   selectedIndex,
   onSelect,
 }: {
@@ -255,6 +261,7 @@ function LabScene({
   wear: number
   viewMode: TypologyViewMode
   showLabels: boolean
+  grunge: boolean
   selectedIndex: number
   onSelect: (i: number) => void
 }) {
@@ -270,10 +277,10 @@ function LabScene({
   const bundle = useMemo(() => createLabBuildingWearMaterial(matLive), [matLive])
 
   useEffect(() => {
-    syncWearUniforms(bundle.uniforms, matLive, 'normal')
+    syncWearUniforms(bundle.uniforms, matLive, 'normal', false, grunge)
     bundle.uniforms.uUseVertexBase.value = 1
     bundle.material.needsUpdate = true
-  }, [bundle, matLive, wear])
+  }, [bundle, matLive, wear, grunge])
 
   useEffect(() => () => bundle.material.dispose(), [bundle])
 
@@ -391,7 +398,10 @@ export function TypologyLab({
   const [years, setYears] = useState(() => yearsFromWear(initialWear))
   const [viewMode, setViewMode] = useState<TypologyViewMode>('threeQuarter')
   const [showLabels, setShowLabels] = useState(false)
+  const [grunge, setGrunge] = useState(() => getEndPaletteGrungy())
   const [selectedIndex, setSelectedIndex] = useState(0)
+
+  useEffect(() => subscribeEndPaletteGrungy(() => setGrunge(getEndPaletteGrungy())), [])
   const [labFps, setLabFps] = useState(0)
   const [contactBusy, setContactBusy] = useState(false)
   const contactCancel = useRef(false)
@@ -645,6 +655,22 @@ export function TypologyLab({
           Labels
         </label>
 
+        <label
+          className="typology-lab-check"
+          title="End palette: grungy dark tones vs current ramps"
+        >
+          <input
+            type="checkbox"
+            checked={grunge}
+            onChange={(e) => {
+              setEndPaletteGrungy(e.target.checked)
+              setGrunge(e.target.checked)
+            }}
+            data-testid="typology-end-palette-grunge"
+          />
+          End palette: {grunge ? 'grungy' : 'current'}
+        </label>
+
         <span className="typology-lab-fps" data-testid="typology-fps">
           {labFps > 0 ? `${labFps} fps` : '— fps'}
         </span>
@@ -690,6 +716,7 @@ export function TypologyLab({
             wear={wear}
             viewMode={viewMode}
             showLabels={showLabels}
+            grunge={grunge}
             selectedIndex={selectedIndex}
             onSelect={setSelectedIndex}
           />
