@@ -251,7 +251,7 @@ export function planAgentAction(opts: {
       halfExtent,
     )
     if (shell) {
-      const rules = 'AGENT_PICK_LOT+AGENT_PICK_TYPOLOGY'
+      const rules = 'AGENT_PICK_LOT+ADOPT_ORDER_FROM_GRAMMAR'
       return {
         kind: 'adopt',
         plotId: shell.plotId,
@@ -259,7 +259,7 @@ export function planAgentAction(opts: {
         x: shell.x,
         z: shell.z,
         rules,
-        log: `[agent] adopts p${shell.plotId} → ${shell.form} · rule ${rules}`,
+        log: `[agent] adopts p${shell.plotId} → ${shell.form} inhabited · rule ${rules}`,
       }
     }
   }
@@ -282,7 +282,7 @@ export function planAgentAction(opts: {
       halfExtent,
     )
     if (!shell) return null
-    const rules = 'AGENT_PICK_LOT+AGENT_PICK_TYPOLOGY'
+    const rules = 'AGENT_PICK_LOT+ADOPT_ORDER_FROM_GRAMMAR'
     return {
       kind: 'adopt',
       plotId: shell.plotId,
@@ -290,7 +290,7 @@ export function planAgentAction(opts: {
       x: shell.x,
       z: shell.z,
       rules,
-      log: `[agent] adopts p${shell.plotId} → ${shell.form} · rule ${rules}`,
+      log: `[agent] adopts p${shell.plotId} → ${shell.form} inhabited · rule ${rules}`,
     }
   }
   const typo = agentPickTypology(
@@ -322,6 +322,18 @@ export const BUILD_ORDER_FROM_GRAMMAR = {
   roof: 0.84,
   props: 0.93,
   lamps: 1,
+} as const
+
+/**
+ * ADOPT_ORDER_FROM_GRAMMAR — weathered shell + debris stay; overlays only.
+ * scaffold → roof deck / story → patch panels → lit windows (inhabited).
+ */
+export const ADOPT_ORDER_FROM_GRAMMAR = {
+  name: 'ADOPT_ORDER_FROM_GRAMMAR',
+  scaffold: 0.35,
+  deck: 0.55,
+  patches: 0.75,
+  windows: 1,
 } as const
 
 /** Assembly duration 4–8s from hash. */

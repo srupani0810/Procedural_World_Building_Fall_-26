@@ -17,6 +17,7 @@ import {
   Vector3,
 } from 'three'
 import {
+  ADOPT_ORDER_FROM_GRAMMAR,
   BUILD_ORDER_FROM_GRAMMAR,
   type AgentAction,
 } from './demoAgent.ts'
@@ -196,9 +197,12 @@ export function DemoAssemblyLayer({
       const fy = job.floorY
 
       if (job.kind === 'adopt') {
-        // Scaffold poles first.
+        // Weathered shell + debris untouched — overlays only (ADOPT_ORDER_FROM_GRAMMAR).
+        const adopt = ADOPT_ORDER_FROM_GRAMMAR
+        // Scaffold poles + planks first.
         if (t > 0.05 && si + 8 < MAX_PARTS) {
-          const poleH = h * Math.min(1, t / 0.35) + 0.4
+          const poleH =
+            h * Math.min(1, t / Math.max(0.05, adopt.scaffold)) + 0.4
           const inset = 0.55
           const corners = [
             [w * inset, d * inset],
@@ -212,7 +216,7 @@ export function DemoAssemblyLayer({
             setBox(scaff, si++, wx, fy + poleH * 0.5, wz, 0.08, poleH, 0.08, 0)
           }
           // Planks
-          if (t > 0.2) {
+          if (t > adopt.scaffold * 0.55) {
             setBox(
               scaff,
               si++,
@@ -238,8 +242,10 @@ export function DemoAssemblyLayer({
           }
         }
         // New roof deck / story on top.
-        if (t > 0.4 && bi < MAX_PARTS) {
-          const rise = easeOutCubic((t - 0.4) / 0.35)
+        if (t > adopt.scaffold && bi < MAX_PARTS) {
+          const rise = easeOutCubic(
+            (t - adopt.scaffold) / (adopt.deck - adopt.scaffold),
+          )
           setBox(
             body,
             bi++,
@@ -252,9 +258,11 @@ export function DemoAssemblyLayer({
             yaw,
           )
         }
-        // Patch panels into bites.
-        if (t > 0.55 && pi + 3 < MAX_PARTS) {
-          const pAmt = easeOutCubic((t - 0.55) / 0.3)
+        // Patch panels into damaged areas (fresh palette).
+        if (t > adopt.deck && pi + 3 < MAX_PARTS) {
+          const pAmt = easeOutCubic(
+            (t - adopt.deck) / (adopt.patches - adopt.deck),
+          )
           setBox(
             patch,
             pi++,
@@ -278,8 +286,8 @@ export function DemoAssemblyLayer({
             yaw,
           )
         }
-        // Lit windows + small sign.
-        if (t > 0.75 && gi + 2 < MAX_PARTS) {
+        // Lit windows + small sign — inhabited.
+        if (t > adopt.patches && gi + 2 < MAX_PARTS) {
           setBox(
             glass,
             gi++,
