@@ -32,6 +32,8 @@ import { clearDecayCityCache } from './decay/cityCaches.ts'
 import {
   ensureCityPrebuild,
   isCityPrebuilt,
+  resetCityPrebuildProgress,
+  setCityPrebuildProgress,
   startIdleCityPrebuild,
   waitForPaint,
   type CityPrebuildInput,
@@ -546,6 +548,10 @@ function App() {
   const [decayLoading, setDecayLoading] = useState(false)
   const [decayLoadingFade, setDecayLoadingFade] = useState(false)
   const decayEnterLock = useRef(false)
+  /** When the loading overlay was shown (for min 1.2s display). */
+  const decayLoadingShownAt = useRef(0)
+  /** True when city was already ready — brief 300ms fade, no full load bar. */
+  const decayReadySkip = useRef(false)
 
   const startPhase2Handoff = useCallback(() => {
     if (decayPhase2Handoff.current) return
@@ -750,20 +756,35 @@ function App() {
     if (decayEnterLock.current) return
     decayEnterLock.current = true
     try {
+      console.info('[decay-load] click', Math.round(performance.now()))
       const cold = !isCityPrebuilt(decayPrebuildInput)
+      decayReadySkip.current = !cold
       if (cold) {
+        decayLoadingShownAt.current = performance.now()
         flushSync(() => {
           setDecayLoading(true)
           setDecayLoadingFade(false)
         })
         await waitForPaint()
         await ensureCityPrebuild(decayPrebuildInput)
-      }
-      setDecayScreen(s)
-      setDecayCityLive(true)
-      if (!cold) {
-        setDecayLoading(false)
-        setDecayLoadingFade(false)
+        setCityPrebuildProgress({ progress: 0.94, label: 'Shaders…' })
+        setDecayScreen(s)
+        setDecayCityLive(true)
+      } else {
+        // Already ready: skip loading bar, 300ms fade into timeline.
+        decayLoadingShownAt.current = performance.now()
+        flushSync(() => {
+          setDecayLoading(true)
+          setDecayLoadingFade(true)
+        })
+        setCityPrebuildProgress({ progress: 1, label: 'Ready' })
+        setDecayScreen(s)
+        setDecayCityLive(true)
+        window.setTimeout(() => {
+          setDecayLoading(false)
+          setDecayLoadingFade(false)
+          console.info('[decay-load] timeline start', Math.round(performance.now()))
+        }, 300)
       }
     } finally {
       decayEnterLock.current = false
@@ -781,13 +802,119 @@ function App() {
     startIdleCityPrebuild(decayPrebuildInput)
   }, [decayPrebuildInput])
 
+  const onWatchTimeline = useCallback(() => {
+    decayWelcomeIntent.current = 'guided'
+    decayGuidedSession.current = true
+    decayPhase2Handoff.current = false
+    setDecayClaimPulse(false)
+    setDecayTimelineT(0)
+    setDecayTimelinePlaying(false)
+    setDecayViewTab('3d')
+    setDecayView((c) => ({ ...c, illustrationView: true }))
+    setDecayTutorialFlow('guided')
+    setDecayTutorialPhase2Ready(false)
+    setDecayTutorialFading(false)
+    void mountDecayCity('phase1')
+  }, [mountDecayCity])
+
+  const onSkipToPhase2 = useCallback(() => {
+    decayWelcomeIntent.current = 'phase2'
+    decayGuidedSession.current = false
+    decayPhase2Handoff.current = false
+    setDecayClaimPulse(false)
+    setDecayTimelineT(DECAY_INTRO_DURATION)
+    setDecayTimelinePlaying(false)
+    setDecayViewTab('3d')
+    setDecayView((c) => ({ ...c, illustrationView: true }))
+    setDecayTutorialFlow('phase2Direct')
+    setDecayTutorialPhase2Ready(true)
+    setDecayTutorialFading(false)
+    void mountDecayCity('phase2')
+  }, [mountDecayCity])
+
+  const onSkipTutorialDirect = useCallback(() => {
+    decayWelcomeIntent.current = 'phase2Silent'
+    decayGuidedSession.current = false
+    decayPhase2Handoff.current = false
+    setDecayClaimPulse(false)
+    setDecayTimelineT(DECAY_INTRO_DURATION)
+    setDecayTimelinePlaying(false)
+    setDecayViewTab('3d')
+    setDecayView((c) => ({ ...c, illustrationView: true }))
+    setDecayTutorialOpen(false)
+    setDecayTutorialQueued(false)
+    setDecayTutorialFading(false)
+    void mountDecayCity('phase2')
+  }, [mountDecayCity])
+
+  // ?skipwelcome=1 → timeline via loading; ?autostart=1 → click Watch when ready.
+  // Compatible with ?demo=1&clean=1&notutorial=1.
+  const decayBootQueryDone = useRef(false)
+  useEffect(() => {
+    if (decayBootQueryDone.current) return
+    let q: URLSearchParams
+    try {
+      q = new URLSearchParams(window.location.search)
+    } catch {
+      return
+    }
+    const skipWelcome = q.get('skipwelcome') === '1'
+    const autostart = q.get('autostart') === '1'
+    const noTutorial = q.get('notutorial') === '1'
+    const wantsDecay = skipWelcome || autostart || q.get('demo') === '1'
+    if (!wantsDecay && q.get('clean') !== '1') return
+    decayBootQueryDone.current = true
+    if (q.get('clean') === '1') {
+      try {
+        clearDecayCityCache()
+        resetCityPrebuildProgress()
+      } catch {
+        /* ignore */
+      }
+    }
+    if (!skipWelcome && !autostart) return
+    setMode('decay')
+    if (skipWelcome) {
+      // Defer so DecayShell mounts before mountDecayCity runs.
+      window.setTimeout(() => {
+        if (noTutorial) onSkipTutorialDirect()
+        else onWatchTimeline()
+      }, 0)
+      return
+    }
+    let cancelled = false
+    const kick = () => {
+      if (cancelled) return
+      const btn = document.querySelector(
+        '[data-tour="welcome-watch"]',
+      ) as HTMLButtonElement | null
+      if (btn) {
+        btn.click()
+        return
+      }
+      window.setTimeout(kick, 50)
+    }
+    const t = window.setTimeout(kick, 100)
+    return () => {
+      cancelled = true
+      window.clearTimeout(t)
+    }
+  }, [onWatchTimeline, onSkipTutorialDirect])
+
   const onDecayCityFirstFrame = useCallback(() => {
-    if (!decayLoading) return
-    setDecayLoadingFade(true)
+    if (!decayLoading || decayReadySkip.current) return
+    setCityPrebuildProgress({ progress: 1, label: 'Ready' })
+    console.info('[decay-load] city ready', Math.round(performance.now()))
+    const elapsed = performance.now() - decayLoadingShownAt.current
+    const wait = Math.max(0, 1200 - elapsed)
     window.setTimeout(() => {
-      setDecayLoading(false)
-      setDecayLoadingFade(false)
-    }, 420)
+      setDecayLoadingFade(true)
+      window.setTimeout(() => {
+        setDecayLoading(false)
+        setDecayLoadingFade(false)
+        console.info('[decay-load] timeline start', Math.round(performance.now()))
+      }, 420)
+    }, wait)
   }, [decayLoading])
 
   // Open queued tutorial / apply welcome intent once the field is showing.
@@ -1333,6 +1460,7 @@ function App() {
             setDecayCityLive(false)
             setDecayLoading(false)
             setDecayLoadingFade(false)
+            resetCityPrebuildProgress()
             setDecayScreen('entry')
             handleMode('3d')
           }}
@@ -1344,48 +1472,9 @@ function App() {
           claimPulse={decayClaimPulse}
           onTutorialOpen={() => openDecayTutorial(decayTutorialFlow)}
           onTutorialToggle={toggleDecayTutorial}
-          onWatchTimeline={() => {
-            decayWelcomeIntent.current = 'guided'
-            decayGuidedSession.current = true
-            decayPhase2Handoff.current = false
-            setDecayClaimPulse(false)
-            setDecayTimelineT(0)
-            setDecayTimelinePlaying(false)
-            setDecayViewTab('3d')
-            setDecayView((c) => ({ ...c, illustrationView: true }))
-            setDecayTutorialFlow('guided')
-            setDecayTutorialPhase2Ready(false)
-            setDecayTutorialFading(false)
-            void mountDecayCity('phase1')
-          }}
-          onSkipToPhase2={() => {
-            decayWelcomeIntent.current = 'phase2'
-            decayGuidedSession.current = false
-            decayPhase2Handoff.current = false
-            setDecayClaimPulse(false)
-            setDecayTimelineT(DECAY_INTRO_DURATION)
-            setDecayTimelinePlaying(false)
-            setDecayViewTab('3d')
-            setDecayView((c) => ({ ...c, illustrationView: true }))
-            setDecayTutorialFlow('phase2Direct')
-            setDecayTutorialPhase2Ready(true)
-            setDecayTutorialFading(false)
-            void mountDecayCity('phase2')
-          }}
-          onSkipTutorialDirect={() => {
-            decayWelcomeIntent.current = 'phase2Silent'
-            decayGuidedSession.current = false
-            decayPhase2Handoff.current = false
-            setDecayClaimPulse(false)
-            setDecayTimelineT(DECAY_INTRO_DURATION)
-            setDecayTimelinePlaying(false)
-            setDecayViewTab('3d')
-            setDecayView((c) => ({ ...c, illustrationView: true }))
-            setDecayTutorialOpen(false)
-            setDecayTutorialQueued(false)
-            setDecayTutorialFading(false)
-            void mountDecayCity('phase2')
-          }}
+          onWatchTimeline={onWatchTimeline}
+          onSkipToPhase2={onSkipToPhase2}
+          onSkipTutorialDirect={onSkipTutorialDirect}
           onTutorialClose={closeDecayTutorial}
           onWelcomeTitleReady={onDecayTitleReady}
         />

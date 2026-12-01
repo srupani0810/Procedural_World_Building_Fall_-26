@@ -91,10 +91,18 @@ function DecayViewApi() {
 }
 
 function FirstFrameSignal({ onFirstFrame }: { onFirstFrame?: () => void }) {
+  const { gl, scene, camera } = useThree()
   const sent = useRef(false)
   useFrame(() => {
     if (sent.current || !onFirstFrame) return
     sent.current = true
+    try {
+      // Compile all shaders + one warm-up render before dropping the loading gate.
+      gl.compile(scene, camera)
+      gl.render(scene, camera)
+    } catch {
+      /* ignore compile failures — still signal so UI never sticks */
+    }
     onFirstFrame()
   })
   return null
