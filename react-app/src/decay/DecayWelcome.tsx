@@ -7,7 +7,7 @@
  * Link: Skip tutorial, enter directly (Phase 2, no cards).
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DECAY_STAGE } from './params.ts'
 
 const SKYLINE_0S = '/welcome/skyline-ill-0s.jpg'
@@ -66,15 +66,14 @@ export function DecayWelcome({
   }, [showAll])
 
   // Start city prebuild after first paint (rAF×2) so welcome CTAs stay interactive.
+  const titleReadyOnce = useRef(false)
+  const onTitleReadyRef = useRef(onTitleReady)
+  onTitleReadyRef.current = onTitleReady
   useEffect(() => {
-    if (!onTitleReady) return
+    if (titleReadyOnce.current) return
+    titleReadyOnce.current = true
     let cancelled = false
     let raf2 = 0
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        if (!cancelled) onTitleReady()
-      })
-    })
     try {
       ;(
         window as unknown as { __decayWelcomePaint?: number }
@@ -83,12 +82,17 @@ export function DecayWelcome({
     } catch {
       /* ignore */
     }
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        if (!cancelled) onTitleReadyRef.current?.()
+      })
+    })
     return () => {
       cancelled = true
       cancelAnimationFrame(raf1)
       if (raf2) cancelAnimationFrame(raf2)
     }
-  }, [onTitleReady])
+  }, [])
 
   // Preload only 0s for first paint; load 48s after idle (skips when reduced motion).
   useEffect(() => {

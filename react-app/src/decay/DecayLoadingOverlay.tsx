@@ -26,17 +26,18 @@ const CATCHUP_MS = 600
 const LERP = 0.12
 
 function ruleMessage(progress: number, label: string): string {
-  if (label && label !== 'Idle') return label
   const p = Math.max(0, Math.min(1, progress))
+  // Prefer display progress during catch-up so the stage tracks the bar, not a late "Ready".
   if (p < 0.14) return 'Graph…'
   if (p < 0.26) return 'Districts…'
   if (p < 0.36) return 'Plots…'
   if (p < 0.42) return 'Land use…'
   if (p < 0.75) return 'Buildings…'
   if (p < 0.88) return 'Typologies…'
-  if (p < 0.93) return 'Instances…'
+  if (p < 0.93) return label && label !== 'Idle' && label !== 'Ready' ? label : 'Instances…'
   if (p < 0.97) return 'Shaders…'
-  return 'First frame…'
+  if (p < 0.995) return 'First frame…'
+  return label && label !== 'Idle' ? label : 'Ready'
 }
 
 function logMilestone(pct: number, shown: number) {
@@ -69,7 +70,10 @@ export function DecayLoadingOverlay({
   }, [])
 
   useEffect(() => {
-    if (!visible) return
+    if (!visible) {
+      mountedLogged.current = false
+      return
+    }
     setGone(false)
     const real = Math.max(0, Math.min(1, realRef.current.progress))
     if (!mountedLogged.current) {
@@ -94,6 +98,17 @@ export function DecayLoadingOverlay({
       lastLoggedPct.current = -1
     }
   }, [visible])
+
+  // Snap bar to 100% once fade begins so the user always sees completion.
+  useEffect(() => {
+    if (!fading) return
+    catchupRef.current = null
+    setDisplay(1)
+    if (lastLoggedPct.current < 100) {
+      logMilestone(100, lastLoggedPct.current)
+      lastLoggedPct.current = 100
+    }
+  }, [fading])
 
   // Lerp display toward real (after catch-up), monotonic.
   useEffect(() => {
