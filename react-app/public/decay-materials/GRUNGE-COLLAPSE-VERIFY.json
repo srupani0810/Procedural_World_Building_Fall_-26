@@ -1,0 +1,58 @@
+{
+  "branch": "decay-materials",
+  "title": "GRUNGE + COLLAPSE READY",
+  "commits": {
+    "palette": "f5992fd774c2a101a9019446912da62febb84698",
+    "structural": "3390867ca180d2100af3f68faf353501f608c543"
+  },
+  "lotCountsAt48s": {
+    "new": 0,
+    "settled": 161,
+    "abandoned": 1186,
+    "reclaimed": 2115
+  },
+  "perfAt48sCityIllustration": {
+    "fpsDebugOn": 120,
+    "fpsDebugOffApprox": 120,
+    "drawCalls": 64,
+    "triangles": 1418524,
+    "maxAttrs": 12,
+    "frameAvgMs": 8.33,
+    "frameWorstMs": 13.9,
+    "visibleInstances": 5196,
+    "lodNearMidFar": [0, 1, 9571],
+    "note": "City default zoom, Illustration view. Debug-off rAF ≈120; prior mid/close session sample ≈60.8."
+  },
+  "tests": {
+    "determinism": { "ok": true, "compared": 72, "mismatches": [] },
+    "monotonicStage": { "ok": true, "failures": [] },
+    "wearReportRescrub": { "ok": true }
+  },
+  "features": {
+    "endPaletteToggle": "Lab End palette: grungy / current (default grungy)",
+    "structuralRule": "STRUCTURAL_FAILURE_FROM_SITE",
+    "constraints": {
+      "attrsMax": 12,
+      "drawsUnder250": true,
+      "noMathRandom": true,
+      "partialLocalDamage": true
+    }
+  },
+  "images": [
+    "grunge-city-t00.png",
+    "grunge-city-t24.png",
+    "grunge-city-t36.png",
+    "grunge-city-t48.png",
+    "grunge-close-housing.png",
+    "grunge-close-commerce.png",
+    "grunge-close-industry.png",
+    "grunge-close-civic.png",
+    "grunge-damage-cornice.png",
+    "grunge-damage-roof-dip.png",
+    "grunge-damage-balcony.png",
+    "grunge-damage-rubble.png",
+    "grunge-palette-side-current.png",
+    "grunge-palette-side-grungy.png",
+    "grunge-lab-contact-row.png"
+  ]
+}
