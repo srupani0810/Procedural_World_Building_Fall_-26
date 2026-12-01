@@ -40,6 +40,7 @@ import {
 } from './landUse.ts'
 import { JUMP_IN_ENABLED } from './jumpInFlags.ts'
 import type { DemoAgentSpeed } from './demoAgent.ts'
+import { DEMO_AGENT_ENABLED } from './demoAgentFlags.ts'
 import type {
   BuildingParams,
   DecayLogFilter,
@@ -489,40 +490,46 @@ export function DecayShell({
                 >
                   Claim by rule
                 </button>
-                <button
-                  type="button"
-                  role="tab"
-                  data-tour="demo-agent"
-                  className={demoAgent ? 'is-active' : undefined}
-                  aria-selected={!!demoAgent}
-                  onClick={() => onDemoAgent?.(!demoAgent)}
-                  title="Demo agent — auto claim / adopt (AGENT_PICK_LOT)"
-                >
-                  Demo agent
-                </button>
-                {demoAgent ? (
+                {DEMO_AGENT_ENABLED ? (
                   <>
                     <button
                       type="button"
                       role="tab"
-                      onClick={() => onDemoAgent?.(false)}
+                      data-tour="demo-agent"
+                      className={demoAgent ? 'is-active' : undefined}
+                      aria-selected={!!demoAgent}
+                      onClick={() => onDemoAgent?.(!demoAgent)}
+                      title="Demo agent — auto claim / adopt (AGENT_PICK_LOT)"
                     >
-                      Stop
+                      Demo agent
                     </button>
-                    {([1, 2, 4] as DemoAgentSpeed[]).map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        role="tab"
-                        className={demoAgentSpeed === s ? 'is-active' : undefined}
-                        onClick={() => onDemoAgentSpeed?.(s)}
-                      >
-                        {s}x
-                      </button>
-                    ))}
-                    <span className="decay-demo-step" aria-live="polite">
-                      {demoAgentStep}/18
-                    </span>
+                    {demoAgent ? (
+                      <>
+                        <button
+                          type="button"
+                          role="tab"
+                          onClick={() => onDemoAgent?.(false)}
+                        >
+                          Stop
+                        </button>
+                        {([1, 2, 4] as DemoAgentSpeed[]).map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            role="tab"
+                            className={
+                              demoAgentSpeed === s ? 'is-active' : undefined
+                            }
+                            onClick={() => onDemoAgentSpeed?.(s)}
+                          >
+                            {s}x
+                          </button>
+                        ))}
+                        <span className="decay-demo-step" aria-live="polite">
+                          {demoAgentStep}/18
+                        </span>
+                      </>
+                    ) : null}
                   </>
                 ) : null}
               </>
