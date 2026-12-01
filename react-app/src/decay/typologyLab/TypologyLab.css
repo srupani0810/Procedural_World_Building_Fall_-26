@@ -245,9 +245,11 @@ body.typology-lab-open .decay-debug-panel {
 }
 
 .typology-lab-stages-canvas {
-  height: 260px;
+  height: min(280px, 32vh);
+  min-height: 200px;
   border: 1px solid #2b1a24;
   background: #14090e;
+  overflow: hidden;
 }
 
 .typology-lab-variation {

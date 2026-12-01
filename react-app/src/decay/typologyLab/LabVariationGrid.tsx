@@ -109,11 +109,15 @@ function VariationCell({
           pointerEvents: 'none',
           fontSize: '9px',
           letterSpacing: '0.04em',
-          color: '#d12e1f',
+          color: '#f0d4c8',
           textTransform: 'uppercase',
           whiteSpace: 'nowrap',
           fontFamily: "'Space Mono', ui-monospace, monospace",
           marginTop: '6px',
+          background: 'rgba(12, 8, 10, 0.92)',
+          border: '1px solid #2b1a24',
+          padding: '3px 8px 4px',
+          lineHeight: 1.2,
         }}
       >
         {personality}

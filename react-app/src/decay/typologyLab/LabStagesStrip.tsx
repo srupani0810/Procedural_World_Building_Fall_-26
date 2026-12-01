@@ -1,11 +1,11 @@
 /**
  * Typology lab Stages row — NEW / SETTLED / ABANDONED / RECLAIMED
- * side by side for the current form. Shared camera; large meshes.
+ * side by side for the current form. Shared camera; all four fit the strip.
  */
 
 import { Canvas, useThree } from '@react-three/fiber'
 import { Html, OrthographicCamera } from '@react-three/drei'
-import { useEffect, useLayoutEffect, useMemo } from 'react'
+import { useEffect, useLayoutEffect, useMemo, type CSSProperties } from 'react'
 import { BufferAttribute, type BufferGeometry, type Material } from 'three'
 import {
   createLabBuildingWearMaterial,
@@ -31,6 +31,22 @@ export const STAGES = [
   /** 2.9 keeps reclaim look without adopted claim bands. */
   { wear: 2.9, label: 'RECLAIMED', years: 58 },
 ] as const
+
+const LABEL_STYLE: CSSProperties = {
+  pointerEvents: 'none',
+  fontSize: '10px',
+  letterSpacing: '0.08em',
+  color: '#f0d4c8',
+  textTransform: 'uppercase',
+  whiteSpace: 'nowrap',
+  fontFamily: "'Space Mono', ui-monospace, monospace",
+  textAlign: 'center',
+  background: 'rgba(12, 8, 10, 0.92)',
+  border: '1px solid #2b1a24',
+  padding: '4px 10px 5px',
+  borderRadius: 0,
+  lineHeight: 1.25,
+}
 
 function landCodeForForm(form: BuildingFormId): number {
   const lu = landUseForForm(form)
@@ -71,7 +87,12 @@ function StagesScene({
 }) {
   const stories = labStoriesForVariant(form, 0)
   const mass = labMassSize(form, stories)
-  const pitch = Math.max(mass.width, mass.depth) * 2.1 + 3.5
+  // Footprint + height → uniform scale so each building fits its quarter.
+  const foot = Math.max(mass.width, mass.depth) * 1.15
+  const height = LAB_STORY_HEIGHT * Math.max(1, stories) * 0.55
+  const cell = Math.max(foot, height * 0.85) + 1.2
+  const pitch = cell * 1.15
+  const fitScale = Math.min(1, (cell * 0.78) / Math.max(foot, height * 0.9, 1e-3))
   const geos = useMemo(
     () => STAGES.map((s) => stageGeo(form, seed, s.wear)),
     [form, seed],
@@ -84,23 +105,31 @@ function StagesScene({
     [geos],
   )
 
-  const { camera } = useThree()
+  const { camera, size } = useThree()
   useLayoutEffect(() => {
-    // Shared camera for all four stages — buildings fill ~40% of view height.
-    const span = pitch * 3.4
-    const dist = Math.max(18, span * 0.72)
-    camera.position.set(dist * 0.42, dist * 0.38, dist)
-    camera.lookAt(0, LAB_STORY_HEIGHT * stories * 0.35, 0)
+    // Shared camera — all four stages fully inside the strip at 1280 and 1920.
+    const spanX = pitch * 3.15
+    const spanY = cell * 1.35
+    const aspect = Math.max(0.5, size.width / Math.max(1, size.height))
+    const viewH = spanY * 1.08
+    const viewW = spanX * 1.08
+    const zoom = Math.min(
+      size.height / Math.max(1, viewH),
+      size.width / Math.max(1, viewW * aspect > 0 ? viewW : viewW),
+    )
+    const dist = Math.max(22, spanX * 0.55)
+    camera.position.set(dist * 0.38, dist * 0.34, dist)
+    camera.lookAt(0, height * 0.28 * fitScale, 0)
     if ('zoom' in camera) {
       ;(camera as { zoom: number; updateProjectionMatrix: () => void }).zoom =
-        11.5
+        Math.max(4.5, zoom * 0.92)
       ;(
         camera as { updateProjectionMatrix: () => void }
       ).updateProjectionMatrix()
     }
-  }, [camera, pitch, stories])
+  }, [camera, pitch, cell, height, fitScale, size.width, size.height])
 
-  const labelY = -0.55
+  const labelY = -cell * 0.42 * fitScale - 0.35
 
   return (
     <>
@@ -115,27 +144,15 @@ function StagesScene({
             <mesh
               geometry={g as BufferGeometry}
               material={material}
-              scale={[mass.width * 1.15, LAB_STORY_HEIGHT, mass.depth * 1.15]}
+              scale={[
+                mass.width * 1.15 * fitScale,
+                LAB_STORY_HEIGHT * fitScale,
+                mass.depth * 1.15 * fitScale,
+              ]}
             />
-            <Html
-              position={[0, labelY, mass.depth * 0.55]}
-              center
-              style={{
-                pointerEvents: 'none',
-                fontSize: '10px',
-                letterSpacing: '0.08em',
-                color: '#d12e1f',
-                textTransform: 'uppercase',
-                whiteSpace: 'nowrap',
-                fontFamily: "'Space Mono', ui-monospace, monospace",
-                textAlign: 'center',
-              }}
-            >
-              {s.label}
-              <br />
-              <span style={{ color: '#cbb9a8', fontSize: '9px' }}>
-                {s.years}y
-              </span>
+            <Html position={[0, labelY, 0]} center style={LABEL_STYLE}>
+              <div>{s.label}</div>
+              <div style={{ color: '#cbb9a8', fontSize: '9px' }}>{s.years}y</div>
             </Html>
           </group>
         )
@@ -183,7 +200,7 @@ export function LabStagesStrip({
           dpr={[1, 1.25]}
           gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true }}
         >
-          <OrthographicCamera makeDefault zoom={11.5} near={0.1} far={4000} />
+          <OrthographicCamera makeDefault zoom={8} near={0.1} far={4000} />
           <StagesScene form={form} seed={seed} material={bundle.material} />
         </Canvas>
       </div>
