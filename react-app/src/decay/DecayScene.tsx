@@ -26,6 +26,7 @@ import { DecayFog, DecaySky, StreamedNoiseGround } from './noiseGround.tsx'
 import type { JumpDebugInfo } from './DecayFirstPerson.tsx'
 import { DebugPerfProbe } from './debug/DebugPerfProbe.tsx'
 import { RoadNetwork } from './RoadNetwork.tsx'
+import { DemoAssemblyLayer } from './DemoAssemblyLayer.tsx'
 import {
   DECAY_SKY,
   ILLUSTRATION_CREAM,
@@ -140,6 +141,8 @@ export type DecaySceneProps = {
   rowMeshRevision?: number
   /** Fired once after the first rendered frame (loading overlay fade). */
   onFirstFrame?: () => void
+  /** Demo Agent assembly / adoption overlays (P2/P3). */
+  assemblyJobs?: import('./DemoAssemblyLayer.tsx').AssemblyJob[]
 }
 
 export default function DecayScene({
@@ -180,6 +183,7 @@ export default function DecayScene({
   debugEnabled = false,
   rowMeshRevision = 0,
   onFirstFrame,
+  assemblyJobs = [],
 }: DecaySceneProps) {
   const graphKey = [
     graphReset,
@@ -296,6 +300,9 @@ export default function DecayScene({
         rowMeshRevision={rowMeshRevision}
         debugEnabled={debugEnabled}
       />
+      {assemblyJobs.length > 0 ? (
+        <DemoAssemblyLayer jobs={assemblyJobs} />
+      ) : null}
       <OrbitControls
         makeDefault
         enabled={!jumpIn}
