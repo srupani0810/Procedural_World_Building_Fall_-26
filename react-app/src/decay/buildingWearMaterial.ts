@@ -86,8 +86,9 @@ export type WearUniformBag = {
   /** Procedural weathering atlas (R fbm · G ridged · B voronoi · A streak). */
   uWeatherAtlas: IUniform
   /**
-   * Detail gate: 1 = near (full cracks/ivy), 0.45 = mid, 0 = far (color only).
-   * Set from LOD / illustration (illustration uses 1).
+   * LOD weathering gate: 1 = near (fine cracks/spall/lichen),
+   * ~0.45 = mid (damp band, streaks, roof patina, rust), 0 = far (desat only).
+   * Illustration city defaults to mid so large-scale cues read at orbit zoom.
    */
   uWeatherDetail: IUniform
 }
@@ -365,13 +366,18 @@ col = mix(col, deeper, grimeAmt * grimeMask * grimeScale * grimeBrick * useMild)
 
 // —— Procedural weathering atlas (one texture; face UV from local axes) ——
 float alongFace = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
-vec2 weatherUv = vec2(alongFace * 1.35 + vSeed * 3.1, relY * 1.8 + vSeed);
+// Coarser UV so mid-LOD / ~40px facades still resolve damp + streak structure.
+vec2 weatherUv = vec2(alongFace * 0.85 + vSeed * 2.4, relY * 1.15 + vSeed * 0.7);
 vec4 weather = texture2D(uWeatherAtlas, weatherUv);
 float fbmW = weather.r;
 float crackW = weather.g;
 float cellW = weather.b;
 float streakW = weather.a;
 float detail = clamp(uWeatherDetail, 0.0, 1.0);
+// midGate: cheap large-scale cues (damp / streaks / roof / rust). nearGate: fine cracks/spall/lichen.
+float midGate = step(0.2, detail);
+float nearGate = step(0.7, detail);
+float farOnly = 1.0 - midGate;
 // Continuous years amount from wear (0–3 → 0–1 ≈ 0–60 years).
 float yearsAmt = clamp(wear / 3.0, 0.0, 1.0);
 yearsAmt = yearsAmt * yearsAmt * (3.0 - 2.0 * yearsAmt);
@@ -386,19 +392,38 @@ float moisture = clamp(
   0.0,
   1.0
 );
-float wx = yearsAmt * (0.35 + 0.65 * moisture) * useMild * (1.0 - bandClaimed);
+float wx = yearsAmt * (0.45 + 0.55 * moisture) * useMild * (1.0 - bandClaimed);
+// Abandoned / reclaimed mid-read palette (display-ish linear proxies).
+vec3 fadeBrick = vec3(0.604, 0.353, 0.298); // #9A5A4C
+vec3 chalkPlaster = vec3(0.796, 0.722, 0.604); // #CBB89A
+vec3 rustBleed = vec3(0.710, 0.384, 0.180); // #B5622E
+vec3 mossMid = vec3(0.498, 0.561, 0.353); // #7F8F5A
 
-// Rising damp: dark wet band climbing from the base + salt bloom at its top edge.
-float dampH = mix(0.12, 0.42, yearsAmt * (0.55 + 0.45 * moisture));
-float dampEdge = dampH + (fbmW - 0.5) * 0.08;
-float dampMask = face * (1.0 - smoothstep(dampEdge - 0.04, dampEdge + 0.06, relY));
-vec3 wetCol = mix(col, deepTone, 0.72);
-col = mix(col, wetCol, dampMask * wx * 0.85);
-vec3 saltCol = vec3(0.847, 0.812, 0.753); // #D8CFC0
-float saltLine = face * smoothstep(dampEdge - 0.05, dampEdge, relY)
-  * (1.0 - smoothstep(dampEdge, dampEdge + 0.07, relY))
-  * (0.4 + 0.6 * fbmW);
-col = mix(col, mix(col, saltCol, 0.9), saltLine * max(abandoned, yearsAmt) * saltS * useMild);
+// Far tier: mild overall desaturation + darkening by wear (no atlas structure).
+{
+  float farWear = yearsAmt * farOnly * useMild * (1.0 - bandClaimed);
+  float farL = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(col, vec3(farL), farWear * 0.35);
+  col *= 1.0 - farWear * 0.22;
+  col = mix(col, fadeBrick, farWear * abandoned * brickFam * 0.25);
+}
+
+// —— MID tier (cheap, large-scale; readable at default Illustration zoom) ——
+// Rising damp: darker wet lower third with noisy edge + salt bloom.
+float dampH = mix(0.22, 0.38, yearsAmt * (0.5 + 0.5 * moisture));
+float dampEdge = dampH + (fbmW - 0.5) * 0.12;
+float dampMask = face * (1.0 - smoothstep(dampEdge - 0.05, dampEdge + 0.08, relY));
+vec3 wetCol = mix(mix(col, deepTone, 0.82), fadeBrick, 0.55 * brickFam);
+col = mix(col, wetCol, dampMask * wx * midGate * 1.15);
+vec3 saltCol = mix(chalkPlaster, vec3(0.847, 0.812, 0.753), 0.35);
+float saltLine = face * smoothstep(dampEdge - 0.06, dampEdge, relY)
+  * (1.0 - smoothstep(dampEdge, dampEdge + 0.1, relY))
+  * (0.35 + 0.65 * fbmW);
+col = mix(
+  col,
+  mix(col, saltCol, 0.92),
+  saltLine * max(abandoned, yearsAmt) * max(saltS, 0.55) * useMild * midGate
+);
 
 // Abandoned windows → deep violet (never black). Claimed bands: boards off / stay lit.
 float winAlong = alongFace;
@@ -408,60 +433,75 @@ float winMask = face * winBand * winCell;
 float winDarkAmt = step(1.5, stage) * (1.0 - bandClaimed);
 col = mix(col, uGlassDeep, clamp(winDarkAmt * winMask * 0.9, 0.0, 0.95));
 
-// Patchy lighter roofs / slipped underlay when enclosure fails.
-float roofPatch = roofCap * (0.35 + 0.65 * cellW);
-col = mix(col, mix(uToneSlate, vec3(0.72, 0.7, 0.66), 0.55), abandoned * roofPatch * 0.5 * useMild);
+// Roof patina: patchy lighter/darker slate + ponding stains (wear ≥ abandoned).
+float roofPond = roofCap * smoothstep(0.35, 0.75, cellW) * (0.4 + 0.6 * fbmW);
+float roofLite = roofCap * smoothstep(0.2, 0.55, 1.0 - cellW);
+vec3 roofDark = mix(uToneSlate, deepTone, 0.55);
+vec3 roofLiteC = mix(uToneSlate, chalkPlaster, 0.45);
+col = mix(col, roofDark, abandoned * roofPond * midGate * 0.85 * useMild);
+col = mix(col, roofLiteC, abandoned * roofLite * midGate * 0.7 * useMild);
+col = mix(col, mix(uToneSlate, chalkPlaster, 0.6), reclaim * roofCap * cellW * midGate * 0.55 * useMild);
 
-// Water / rust streaks under sills, parapets, gutters, tanks — streak channel × Y.
-vec3 rustCol = mix(uRustBase, uRustDeep, 0.25 + 0.55 * fbmW);
-rustCol = max(rustCol, uDeepPlaster);
-float sillBand = smoothstep(0.1, 0.16, relY) * (1.0 - smoothstep(0.2, 0.28, relY));
-float streakMask = face * streakW * (0.35 + sillBand * 0.9 + edge * 0.45 + isIndBrick * 0.5);
-streakMask *= (0.4 + 0.6 * isIndustry + 0.25 * isIndBrick);
-float rustAmt = wx * rustS * streakMask * detail;
-col = mix(col, rustCol, clamp(rustAmt, 0.0, 0.85));
-col = mix(col, mix(rustCol, uRustDeep, 0.65), reclaim * isIndBrick * face * 0.5 * (1.0 - bandClaimed));
+// Water streaks: wider / higher contrast under sills, parapets, tanks (Y-stretched noise).
+vec3 rustCol = mix(rustBleed, mix(uRustBase, uRustDeep, 0.4), 0.35);
+rustCol = max(rustCol, uDeepPlaster * 0.85);
+float sillBand = smoothstep(0.08, 0.18, relY) * (1.0 - smoothstep(0.22, 0.34, relY));
+float parapetBand = smoothstep(0.78, 0.88, relY) * (1.0 - roofCap);
+// Stretch streak channel along Y so columns read at ~40px facade width.
+float streakCol = smoothstep(0.28, 0.72, streakW);
+float streakMask = face * streakCol * (0.45 + sillBand * 1.1 + parapetBand * 0.85 + edge * 0.55 + isIndBrick * 0.65);
+streakMask *= (0.55 + 0.55 * isIndustry + 0.3 * isIndBrick);
+float streakAmt = wx * max(rustS, 0.75) * streakMask * midGate;
+col = mix(col, mix(col, deepTone, 0.75), clamp(streakAmt * 0.95, 0.0, 0.9));
+col = mix(col, rustCol, clamp(streakAmt * (0.55 + 0.45 * isIndustry + 0.35 * isIndBrick), 0.0, 0.9));
+// Rust bleed on stacks / industrial brick — stronger at reclaim.
+col = mix(
+  col,
+  mix(rustCol, rustBleed, 0.65),
+  reclaim * max(isIndBrick, isIndustry * 0.7) * face * midGate * (0.55 + 0.35 * streakCol) * (1.0 - bandClaimed) * useMild
+);
 
-// Cracks from window corners — ridged threshold; denser with wear.
+// Wear≥3 moss patches on damp band / ledges only (mid-readable blobs, not flat green).
+float ledge = smoothstep(0.06, 0.14, relY) * (1.0 - smoothstep(0.16, 0.24, relY));
+float mossSiteMid = dampMask * 0.7 + northFace * 0.35 + ledge * 0.5;
+float mossBlob = step(0.48, fbmW) * step(0.32, cellW);
+float mossMidMask = face * mossSiteMid * mossBlob * reclaim * max(mossS, 0.7) * moisture * midGate * useMild;
+col = mix(col, mix(col, mossMid, 0.9), clamp(mossMidMask, 0.0, 0.8));
+
+// —— NEAR tier only: fine cracks, spalling edges, lichen speckle, ivy fingers ——
 float nearWin = winMask0 * 0.55 + winMask * 0.45;
 float crackGate = smoothstep(0.52 - 0.25 * yearsAmt, 0.78, crackW);
-float crackMask = face * crackGate * (0.25 + nearWin + edge * 0.35) * yearsAmt * detail;
+float crackMask = face * crackGate * (0.25 + nearWin + edge * 0.35) * yearsAmt * nearGate;
 col = mix(col, mix(col, deepTone, 0.9), crackMask * 0.75);
-col *= 1.0 - crackMask * 0.12; // slight normal-darkening along crack edges
+col *= 1.0 - crackMask * 0.12;
 
-// Spalling / mortar loss — voronoi patches show underlayer (brick under render).
 float spallGate = smoothstep(0.55 - 0.2 * yearsAmt, 0.82, cellW);
-float spallMask = face * spallGate * yearsAmt * (0.4 + 0.6 * moisture) * detail * (1.0 - isHousing * 0.4);
-vec3 under = mix(uDeepBrick, uRustDeep, isIndBrick * 0.55);
+float spallMask = face * spallGate * yearsAmt * (0.4 + 0.6 * moisture) * nearGate * (1.0 - isHousing * 0.4);
+vec3 under = mix(uDeepBrick, mix(uRustDeep, rustBleed, 0.5), isIndBrick * 0.55);
 col = mix(col, under, spallMask * 0.7);
-// Darken mortar-like lines (cell edges).
 float mortar = smoothstep(0.15, 0.02, cellW);
-col = mix(col, mix(col, deepTone, 0.55), mortar * yearsAmt * face * 0.25 * detail);
+col = mix(col, mix(col, deepTone, 0.55), mortar * yearsAmt * face * 0.25 * nearGate);
 
-// Biology: moss only on damp ledges / north / lower band — patchy noise, not flat tint.
-vec3 mossA = vec3(0.498, 0.561, 0.353); // #7F8F5A
+vec3 mossA = mossMid;
 vec3 mossB = vec3(0.604, 0.655, 0.478); // #9AA77A
 vec3 mossC = vec3(0.788, 0.824, 0.659); // #C9D2A8
 vec3 mossCol = mix(mossA, mix(mossB, mossC, cellW), fbmW);
-float ledge = smoothstep(0.08, 0.14, relY) * (1.0 - smoothstep(0.16, 0.22, relY));
 float mossSite = (1.0 - smoothstep(0.0, 0.55, relY)) * 0.55 + northFace * 0.45 + ledge * 0.35;
 float mossPatch = step(0.55 - 0.2 * yearsAmt, fbmW) * step(0.4, cellW);
-float mossMask = face * mossSite * mossPatch * reclaim * mossS * moisture * detail * useMild;
+float mossMask = face * mossSite * mossPatch * reclaim * mossS * moisture * nearGate * useMild;
 col = mix(col, mix(col, mossCol, 0.88), clamp(mossMask, 0.0, 0.85));
-// Lichen speckle (fine).
-float lichen = step(0.82, fbmW) * face * reclaim * moisture * detail * 0.35 * useMild;
+float lichen = step(0.82, fbmW) * face * reclaim * moisture * nearGate * 0.35 * useMild;
 col = mix(col, mossC, lichen);
-// Ivy fingers climbing from base — vertical streak gates height by wear.
 float ivyH = mix(0.15, 0.72, yearsAmt);
 float ivyVert = streakW * step(0.55, fbmW);
 float ivyMask = face * ivyVert * (1.0 - smoothstep(ivyH - 0.05, ivyH + 0.08, relY))
-  * reclaim * (0.45 + 0.55 * isIndustry) * detail * useMild * (1.0 - isHousing * 0.5);
+  * reclaim * (0.45 + 0.55 * isIndustry) * nearGate * useMild * (1.0 - isHousing * 0.5);
 col = mix(col, mix(col, mossA, 0.9), clamp(ivyMask, 0.0, 0.8));
 
-// Shadow band picks up cool lavender only as a subtle wet shade — not a global green wash.
+// Shadow band: cool lavender wet shade only — never a global green wash.
 vec3 lavShadow = vec3(0.549, 0.498, 0.651); // #8C7FA6
 float shadowBand = max(1.0 - smoothstep(0.0, 0.16, relY), (1.0 - face) * 0.35);
-col = mix(col, mix(col, lavShadow, 0.45), reclaim * shadowBand * moisture * 0.28 * useMild * (1.0 - bandClaimed));
+col = mix(col, mix(col, lavShadow, 0.45), reclaim * shadowBand * moisture * 0.28 * useMild * midGate * (1.0 - bandClaimed));
 
 float litGate = step(0.5, vReclaimLit) * reclaim * (1.0 - anyClaimed);
 float litWinMask = face * winBand * winCell;
@@ -488,21 +528,6 @@ claimEmitAmt = bandClaimed * max(adoptWinMask, face * winBandClaim * 0.45) * 1.8
 // Orbit-readable window: restore after fog + tonemap to New-stage warm glass lit.
 claimWinOut = vec3(0.945, 0.812, 0.545); // #F1CF8B
 claimWinMask = bandClaimed * step(0.45, adoptWinMask);
-
-// Remember wall albedo for post-fog restore (keeps per-form bake through atmosphere).
-{
-  // Kits: local part coords make face unreliable — keep all non-window kit frags.
-  // Boxes: still gate on face so roofs/edges do not steal wall restores.
-  float kitWall = step(0.5, uUseVertexBase) * (1.0 - winMask0 * 0.55) * (1.0 - claimWinMask);
-  float boxWall = isBox * face * (1.0 - winMask0 * 0.85) * (1.0 - claimWinMask);
-  wallKeepMask = max(kitWall, boxWall);
-  wallKeepOut = mix(boxTone, vBakeColor, step(0.5, uUseVertexBase));
-  wallKeepDeep = deepTone;
-  wallKeepDust = dustAmt;
-  wallKeepGrime = grimeAmt * grimeMask * grimeScale * grimeBrick;
-}
-// Illustration always needs family deep for shade / base-AO (even on roofs).
-wallKeepDeep = deepTone;
 
 // Ground doors on claimed industry / warehouse / plant — open, warm lit (readable from orbit).
 float doorMask = face * smoothstep(0.0, 0.08, relY) * (1.0 - smoothstep(0.34, 0.48, relY))
@@ -567,6 +592,17 @@ col = mix(col, max(col, brickShadowFloor), brickFam * step(brickL, brickFloorL) 
 
 // Industrial brick / stacks: never darker than deep shade #4E1E1C (uDeepPlaster).
 col = mix(col, max(col, uDeepPlaster), isIndBrick);
+
+// Remember WEATHERED wall albedo for post-fog restore (must not wipe atlas mid cues).
+{
+  float kitWall = step(0.5, uUseVertexBase) * (1.0 - winMask0 * 0.55) * (1.0 - claimWinMask);
+  float boxWall = isBox * face * (1.0 - winMask0 * 0.85) * (1.0 - claimWinMask);
+  wallKeepMask = max(kitWall, boxWall);
+  wallKeepOut = col;
+  wallKeepDeep = deepTone;
+  wallKeepDust = dustAmt;
+  wallKeepGrime = grimeAmt * grimeMask * grimeScale * grimeBrick;
+}
 
 diffuseColor.rgb = col;
 `
@@ -710,8 +746,15 @@ export function syncWearUniforms(
   ;(u.uLandBackYard.value as Color).set(LAND_USE_COLORS.backYard)
   u.uIllustration.value = illustration ? 1 : 0
   u.uWeatherAtlas.value = getWeatheringAtlas()
-  // Illustration / lab: full weathering detail. Orbit 3D can lower via caller.
-  if (u.uWeatherDetail.value < 0.05) u.uWeatherDetail.value = illustration ? 1 : 0.85
+  // Lab (vertex-base): near-tier fine cues. Illustration city: mid-tier large-scale
+  // weathering so damp/streaks/roof/rust read at default orbit zoom without near ALU.
+  if (u.uUseVertexBase.value > 0.5) {
+    u.uWeatherDetail.value = 1
+  } else if (illustration) {
+    u.uWeatherDetail.value = 0.45
+  } else if (u.uWeatherDetail.value < 0.05) {
+    u.uWeatherDetail.value = 0.85
+  }
 }
 
 export function createBuildingWearMaterial(mat: MaterialityParams): {
@@ -813,24 +856,24 @@ totalEmissiveRadiance += claimEmitCol * claimEmitAmt;
     const claimRestore = /* glsl */ `
 if (claimWinMask > 0.5) gl_FragColor.rgb = claimWinOut;
 else if (uIllustration > 0.5) {
-  // Illustration: 3 flat bands from N·L; shade pulls toward wall deep; base AO.
-  // Then fold wear cues back in — this pass used to wipe grime / violet / reclaim.
+  // Illustration: N·L shade bands on WEATHERED albedo (wallKeepOut = col after atlas).
+  // Do not restore clean New tones — that wiped mid-LOD damp/streaks/rust.
   vec3 lin = max(wallKeepMask > 0.35 ? wallKeepOut : diffuseColor.rgb, vec3(0.0));
   vec3 srgb = mix(lin * 12.92, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), lin));
   vec3 deepLin = max(wallKeepDeep, vec3(0.0));
   vec3 deepS = mix(deepLin * 12.92, 1.055 * pow(deepLin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), deepLin));
   float greenBake = step(srgb.r + 0.02, srgb.g) * step(srgb.b * 0.88, srgb.g);
   float stoneBake = step(0.55, srgb.r) * step(0.45, srgb.g) * step(abs(srgb.r - srgb.g), 0.12);
-  vec3 shHue = srgb * 0.62;
-  shHue = mix(shHue, vec3(0.541, 0.184, 0.165), brickFamG * (1.0 - isIndBrickG));
-  shHue = mix(shHue, vec3(0.431, 0.161, 0.165), isIndBrickG);
-  shHue = mix(shHue, vec3(0.682, 0.482, 0.235), isCreamG);
-  shHue = mix(shHue, vec3(0.243, 0.416, 0.306), greenBake);
-  shHue = mix(shHue, vec3(0.604, 0.518, 0.475), stoneBake * (1.0 - greenBake) * (1.0 - isCreamG));
-  shHue = mix(shHue, deepS, 0.38);
+  vec3 shHue = srgb * 0.72;
+  shHue = mix(shHue, vec3(0.541, 0.184, 0.165), brickFamG * (1.0 - isIndBrickG) * 0.55);
+  shHue = mix(shHue, vec3(0.431, 0.161, 0.165), isIndBrickG * 0.55);
+  shHue = mix(shHue, vec3(0.682, 0.482, 0.235), isCreamG * 0.45);
+  shHue = mix(shHue, vec3(0.243, 0.416, 0.306), greenBake * 0.4);
+  shHue = mix(shHue, vec3(0.604, 0.518, 0.475), stoneBake * (1.0 - greenBake) * (1.0 - isCreamG) * 0.35);
+  shHue = mix(shHue, deepS, 0.22);
   vec3 litC = srgb;
-  vec3 midC = mix(srgb, shHue, 0.42);
-  vec3 shadeC = mix(shHue, deepS, 0.22);
+  vec3 midC = mix(srgb, shHue, 0.32);
+  vec3 shadeC = mix(shHue, deepS, 0.18);
 #if NUM_DIR_LIGHTS > 0
   float ndl = clamp(dot(normalize(normal), directionalLights[0].direction), 0.0, 1.0);
 #else
@@ -838,11 +881,10 @@ else if (uIllustration > 0.5) {
 #endif
   vec3 shown = ndl > 0.55 ? litC : (ndl > 0.22 ? midC : shadeC);
   float baseAo = 1.0 - smoothstep(0.0, 0.06, relY);
-  shown = mix(shown, mix(shown, deepS, 0.55), baseAo);
-  // Grime / dust (same blend as orbit wall-keep restore).
-  float wearBlend = clamp(wallKeepDust * 0.55 + wallKeepGrime * 0.9, 0.0, 0.92);
-  shown = mix(shown, mix(shown, deepS, 0.82), wearBlend);
-  // Abandoned windows → deep violet (display).
+  shown = mix(shown, mix(shown, deepS, 0.4), baseAo * 0.7);
+  // Soft extra grime — atlas weathering already in srgb; keep light so mid cues stay.
+  float wearBlend = clamp(wallKeepDust * 0.35 + wallKeepGrime * 0.45, 0.0, 0.55);
+  shown = mix(shown, mix(shown, deepS, 0.55), wearBlend);
   float anyClaimedIll = step(0.5, max(vClaimG, max(vClaimM, vClaimT)));
   float winDarkIll = step(1.5, stage) * (1.0 - anyClaimedIll);
   vec3 glassDeepLin = max(uGlassDeep, vec3(0.0));
@@ -852,28 +894,26 @@ else if (uIllustration > 0.5) {
     step(vec3(0.0031308), glassDeepLin)
   );
   shown = mix(shown, glassDeepS, clamp(winDarkIll * winMask * 0.92, 0.0, 0.95));
-  // Reclaim biology already applied in color_fragment via atlas — keep shade only.
   gl_FragColor.rgb = shown;
 }
 else if (wallKeepMask > 0.35) {
+  // Orbit: shade from weathered albedo (same as illustration — keep atlas cues).
   vec3 lin = max(wallKeepOut, vec3(0.0));
   vec3 srgb = mix(lin * 12.92, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), lin));
-  // Same-hue New-stage shadow hexes (display sRGB) by family / bake.
   float greenBake = step(srgb.r + 0.02, srgb.g) * step(srgb.b * 0.88, srgb.g);
   float stoneBake = step(0.55, srgb.r) * step(0.45, srgb.g) * step(abs(srgb.r - srgb.g), 0.12);
-  vec3 sh = srgb * 0.70;
-  sh = mix(sh, vec3(0.541, 0.184, 0.165), brickFamG * (1.0 - isIndBrickG)); // #8A2F2A
-  sh = mix(sh, vec3(0.431, 0.161, 0.165), isIndBrickG); // #6E292A
-  sh = mix(sh, vec3(0.682, 0.482, 0.235), isCreamG); // #AE7B3C
-  sh = mix(sh, vec3(0.243, 0.416, 0.306), greenBake); // #3E6A4E
-  sh = mix(sh, vec3(0.604, 0.518, 0.475), stoneBake * (1.0 - greenBake) * (1.0 - isCreamG)); // #9A8479
+  vec3 sh = srgb * 0.78;
+  sh = mix(sh, vec3(0.541, 0.184, 0.165), brickFamG * (1.0 - isIndBrickG) * 0.45);
+  sh = mix(sh, vec3(0.431, 0.161, 0.165), isIndBrickG * 0.45);
+  sh = mix(sh, vec3(0.682, 0.482, 0.235), isCreamG * 0.4);
+  sh = mix(sh, vec3(0.243, 0.416, 0.306), greenBake * 0.35);
+  sh = mix(sh, vec3(0.604, 0.518, 0.475), stoneBake * (1.0 - greenBake) * (1.0 - isCreamG) * 0.3);
   vec3 lit = srgb;
   vec3 shown = mix(sh, lit, wallKeepShade);
-  // Wear 1–3: dust/grime toward family deep (maroon / lavender After).
   vec3 deepLin = max(wallKeepDeep, vec3(0.0));
   vec3 deepS = mix(deepLin * 12.92, 1.055 * pow(deepLin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), deepLin));
-  float wearBlend = clamp(wallKeepDust * 0.55 + wallKeepGrime * 0.9, 0.0, 0.92);
-  gl_FragColor.rgb = mix(shown, mix(shown, deepS, 0.82), wearBlend);
+  float wearBlend = clamp(wallKeepDust * 0.35 + wallKeepGrime * 0.5, 0.0, 0.6);
+  gl_FragColor.rgb = mix(shown, mix(shown, deepS, 0.55), wearBlend);
 }
 `
     if (shader.fragmentShader.includes('#include <dithering_fragment>')) {
@@ -890,7 +930,7 @@ else if (wallKeepMask > 0.35) {
       shader.fragmentShader += `\n${claimRestore}\n`
     }
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v73-atlas'
+  material.customProgramCacheKey = () => 'decay-building-wear-v74-mid-lod'
   material.needsUpdate = true
   return { material, uniforms }
 }
