@@ -990,9 +990,10 @@ if (uTintMode > 0.5 && uTintMode < 1.5) {
 // normal (≤ 0.5): keep material / wear color — no land or stage wash
 
 // Remember WEATHERED wall albedo for post-fog restore (must not wipe atlas mid cues).
+// Keep window-band pixels in wallKeep so Illustration restore retains facade bays.
 {
-  float kitWall = step(0.5, uUseVertexBase) * (1.0 - winMask0 * 0.55) * (1.0 - claimWinMask);
-  float boxWall = isBox * face * (1.0 - winMask0 * 0.85) * (1.0 - claimWinMask);
+  float kitWall = step(0.5, uUseVertexBase) * (1.0 - claimWinMask);
+  float boxWall = isBox * face * (1.0 - claimWinMask);
   wallKeepMask = max(kitWall, boxWall);
   wallKeepOut = col;
   wallKeepDeep = deepTone;
@@ -1300,6 +1301,15 @@ else if (uIllustration > 0.5) {
     step(vec3(0.0031308), glassDeepLin)
   );
   shown = mix(shown, glassDeepS, clamp(winDarkIll * winMask * 0.92, 0.0, 0.95));
+  // New / Settled: re-assert soft glass bay bands (readable at default Illustration zoom).
+  vec3 glassSoftLin = max(uGlassSoft, vec3(0.0));
+  vec3 glassSoftS = mix(
+    glassSoftLin * 12.92,
+    1.055 * pow(glassSoftLin, vec3(1.0 / 2.4)) - 0.055,
+    step(vec3(0.0031308), glassSoftLin)
+  );
+  float winNewIll = (1.0 - step(1.5, stage)) * winMask0 * midGate;
+  shown = mix(shown, glassSoftS, clamp(winNewIll * 0.82, 0.0, 0.9));
   gl_FragColor.rgb = shown;
 }
 else if (wallKeepMask > 0.35) {
