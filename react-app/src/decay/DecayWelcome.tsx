@@ -164,9 +164,6 @@ export function DecayWelcome({
         <p className="decay-welcome-subtitle decay-welcome-beat beat-sub">
           What stays standing after the upkeep stops.
         </p>
-        <p className="decay-welcome-credit decay-welcome-beat beat-credit">
-          Sarah Rupani · Cornell DESIGN 6197 · Procedural World Building · Fall 2026
-        </p>
         <div className="decay-welcome-intro decay-welcome-beat beat-intro">
           <p className="decay-welcome-line beat-line1">A city grown by rules.</p>
           <p className="decay-welcome-line beat-line2">Emptied unevenly by absence.</p>
