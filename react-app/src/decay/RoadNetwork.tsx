@@ -41,6 +41,7 @@ import { DecayFirstPerson, type JumpDebugInfo } from './DecayFirstPerson.tsx'
 import type { FieldMaps } from './fields.ts'
 import { findJumpInSpawn } from './jumpInSpawn.ts'
 import { JumpInErrorBoundary } from './JumpInErrorBoundary.tsx'
+import { DebugGraphOverlay } from './debug/DebugGraphOverlay.tsx'
 import { buildSolidGrid } from './jumpSolids.ts'
 import {
   cityFieldRgb,
@@ -776,6 +777,7 @@ export function RoadNetwork({
   onAppendJumpLog,
   onJumpDebug,
   rowMeshRevision = 0,
+  debugEnabled = false,
 }: {
   terrain: TerrainParams
   roads: RoadNetworkParams
@@ -812,6 +814,8 @@ export function RoadNetwork({
   onAppendJumpLog?: (line: string) => void
   onJumpDebug?: (info: JumpDebugInfo) => void
   rowMeshRevision?: number
+  /** When true, draw road-graph nodes + plot outlines (Debug mode). */
+  debugEnabled?: boolean
 }) {
   const heightAt = useMemo(() => makeHeightAt(terrain), [terrain])
   const [graph, setGraph] = useState<RoadGraph>(() => emptyGraph())
@@ -1640,7 +1644,7 @@ export function RoadNetwork({
     onJumpFail?.(reason)
   }
 
-  /** Jump In: hide plot fills, corner/open marks, building lines, nodes — restore on exit. */
+  /** Jump In / Illustration: hide debug overlays unless Debug mode is on. */
   const drawView = useMemo(() => {
     if (jumpIn) {
       return {
@@ -1652,16 +1656,21 @@ export function RoadNetwork({
         showNodes: false,
       }
     }
-    // Illustration plate: no debug outlines / node markers / building-line strokes.
-    if (view.illustrationView) {
+    if (debugEnabled) {
+      // Debug ON: thin plot outlines + node markers (road edges via DebugGraphOverlay).
       return {
         ...view,
-        showBuildingLine: false,
-        showNodes: false,
+        showBuildingLine: true,
+        showNodes: true,
       }
     }
-    return view
-  }, [view, jumpIn])
+    // Debug OFF: keep illustration / 3D free of graph overlays.
+    return {
+      ...view,
+      showBuildingLine: false,
+      showNodes: false,
+    }
+  }, [view, jumpIn, debugEnabled])
 
   useEffect(() => {
     onSelection?.({ draggingId: dragging, selectedId: selected })
@@ -2073,8 +2082,15 @@ export function RoadNetwork({
       ) : null}
       {drawView.showBuildingLine && plotBuilt.lineGeo.attributes.position ? (
         <lineSegments geometry={plotBuilt.lineGeo} frustumCulled={false} renderOrder={4} raycast={() => null}>
-          <lineBasicMaterial color={DECAY_MORPH.buildingLine} transparent opacity={0.85} />
+          <lineBasicMaterial
+            color={debugEnabled ? '#F5E6C8' : DECAY_MORPH.buildingLine}
+            transparent
+            opacity={debugEnabled ? 0.9 : 0.85}
+          />
         </lineSegments>
+      ) : null}
+      {debugEnabled && !jumpIn ? (
+        <DebugGraphOverlay graph={graph} heightAt={heightAt} />
       ) : null}
       {!illustration && largestBlockOutline ? (
         <lineLoop geometry={largestBlockOutline} frustumCulled={false} renderOrder={7} raycast={() => null}>

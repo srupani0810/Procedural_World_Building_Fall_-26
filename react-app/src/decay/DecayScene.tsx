@@ -293,6 +293,7 @@ export default function DecayScene({
         onAppendJumpLog={onAppendJumpLog}
         onJumpDebug={onJumpDebug}
         rowMeshRevision={rowMeshRevision}
+        debugEnabled={debugEnabled}
       />
       <OrbitControls
         makeDefault

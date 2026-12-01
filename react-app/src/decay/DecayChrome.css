@@ -315,11 +315,11 @@
 
 .decay-left {
   position: absolute;
-  /* Clear brand + exit + toolbar row so nothing clips at 1280×720. */
-  top: 88px;
+  /* Clear brand + exit + Debug toggle; leave room for docked Debug panel. */
+  top: 118px;
   left: 12px;
   width: 268px;
-  max-height: calc(100% - 174px);
+  max-height: calc(100% - 118px - 96px - min(42vh, 360px) - 12px);
   overflow: auto;
   pointer-events: auto;
   z-index: 2;
@@ -607,7 +607,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-width: 220px;
+  max-width: 240px;
   pointer-events: auto;
 }
 
@@ -1757,26 +1757,42 @@
   outline-offset: 1px;
 }
 
-/* —— Debug panel —— */
+/* —— Debug panel (opaque floating; never ghosts panels behind) —— */
 .decay-debug-panel {
   position: fixed;
   z-index: 45;
-  width: 280px;
-  max-height: min(72vh, 640px);
+  width: 288px;
+  max-height: min(42vh, 360px);
   display: flex;
   flex-direction: column;
-  border: 1px solid #2a2a2a;
-  background: rgba(10, 10, 10, 0.94);
+  border: 1px solid #3a3a3a;
+  /* Fully opaque — no see-through over Roads / Timeline / Stats. */
+  background: #0a0a0a;
   color: #e8e2d6;
   font-family: 'Space Mono', ui-monospace, monospace;
   font-size: 10px;
   letter-spacing: 0.03em;
   pointer-events: auto;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.75);
+}
+
+.decay-debug-panel.is-docked {
+  left: 12px;
+  bottom: 96px;
+  top: auto;
+  right: auto;
 }
 
 .decay-debug-panel.is-collapsed {
   max-height: none;
+  width: auto;
+}
+
+@media (max-height: 760px) {
+  .decay-debug-panel.is-docked {
+    bottom: 72px;
+    max-height: min(36vh, 280px);
+  }
 }
 
 .decay-debug-head {
@@ -1786,9 +1802,11 @@
   gap: 8px;
   padding: 8px 10px;
   border-bottom: 1px solid #2a2a2a;
+  background: #0a0a0a;
   cursor: grab;
   user-select: none;
   touch-action: none;
+  flex: 0 0 auto;
 }
 
 .decay-debug-head:active {
@@ -1823,6 +1841,38 @@
 .decay-debug-body {
   overflow: auto;
   padding: 0 0 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #0a0a0a;
+}
+
+/* Stable Debug toggle — top-left under brand/exit, not in scrolling panels. */
+.decay-debug-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  padding: 4px 8px;
+  border: 1px solid var(--d-rule);
+  background: #0a0a0a;
+  color: var(--d-bone-dim);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  user-select: none;
+  pointer-events: auto;
+}
+
+.decay-debug-toggle input {
+  margin: 0;
+  accent-color: var(--d-red);
+  cursor: pointer;
+}
+
+.decay-debug-toggle.is-on {
+  border-color: var(--d-red);
+  color: var(--d-bone);
 }
 
 .decay-debug-section {

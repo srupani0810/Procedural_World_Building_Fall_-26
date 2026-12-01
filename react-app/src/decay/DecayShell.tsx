@@ -393,6 +393,20 @@ export function DecayShell({
             Leave DECAY
           </button>
         </div>
+        {screen !== 'entry' ? (
+          <label
+            className={
+              debugEnabled ? 'decay-debug-toggle is-on' : 'decay-debug-toggle'
+            }
+          >
+            <input
+              type="checkbox"
+              checked={debugEnabled}
+              onChange={(e) => onDebugEnabled?.(e.target.checked)}
+            />
+            Debug (`)
+          </label>
+        ) : null}
       </div>
 
       {screen !== 'entry' ? (
@@ -1717,17 +1731,9 @@ export function DecayShell({
                   onChange={(e) => onView({ showNodes: e.target.checked })}
                 />
               </label>
-              <label className="decay-check">
-                <span>Debug</span>
-                <input
-                  type="checkbox"
-                  checked={debugEnabled}
-                  onChange={(e) => onDebugEnabled?.(e.target.checked)}
-                />
-              </label>
               <p className="decay-hint" style={{ marginTop: 4 }}>
-                Backtick (`) toggles Debug. Off = no debug cost. Setting is remembered.
-                Triangles and draw calls are in the Performance section.
+                Debug lives under the brand (checkbox or `). Off = no panel / no stats cost.
+                Plot outlines and road-graph lines appear only while Debug is on.
               </p>
               <p className="decay-hint" style={{ marginTop: 8 }}>
                 Detail level

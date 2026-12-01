@@ -135,7 +135,8 @@ export function DecayDebugPanel({
 }: DebugPanelProps) {
   const [live, setLive] = useState<DebugLive>(() => readDebugLive())
   const [collapsed, setCollapsed] = useState(false)
-  const [pos, setPos] = useState({ x: 12, y: 52 })
+  /** null = docked bottom-left above legend; set after user drags. */
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const drag = useRef<{ ox: number; oy: number; px: number; py: number } | null>(
     null,
   )
@@ -153,11 +154,15 @@ export function DecayDebugPanel({
 
   const onPointerDown = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('button, input, a')) return
+    const el = e.currentTarget.parentElement
+    const r = el?.getBoundingClientRect()
+    const px = pos?.x ?? r?.left ?? 12
+    const py = pos?.y ?? r?.top ?? 120
     drag.current = {
       ox: e.clientX,
       oy: e.clientY,
-      px: pos.x,
-      py: pos.y,
+      px,
+      py,
     }
     ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
   }
@@ -177,10 +182,19 @@ export function DecayDebugPanel({
   const jump = live.jump
   const forms = live.forms
 
+  const docked = pos == null
   return (
     <div
-      className={collapsed ? 'decay-debug-panel is-collapsed' : 'decay-debug-panel'}
-      style={{ left: pos.x, top: pos.y }}
+      className={
+        collapsed
+          ? `decay-debug-panel is-collapsed${docked ? ' is-docked' : ''}`
+          : `decay-debug-panel${docked ? ' is-docked' : ''}`
+      }
+      style={
+        docked
+          ? undefined
+          : { left: pos.x, top: pos.y, bottom: 'auto', right: 'auto' }
+      }
       role="complementary"
       aria-label="Debug"
     >
