@@ -241,6 +241,8 @@ export function planAgentAction(opts: {
   halfExtent: number
   openLots: AgentLotCandidate[]
   adoptShells: AgentShellCandidate[]
+  /** Already-adopted shells that still have band room — for ADD. */
+  stackShells?: AgentShellCandidate[]
   claimedIds: ReadonlySet<number>
   adoptedIds: ReadonlySet<number>
   claimedSeeds: { x: number; z: number }[]
@@ -254,13 +256,47 @@ export function planAgentAction(opts: {
     halfExtent,
     openLots,
     adoptShells,
+    stackShells = [],
     claimedIds,
     adoptedIds,
     claimedSeeds,
     plotsById,
     fieldsById,
   } = opts
-  const wantAdopt = agentWantsAdopt(seed, step)
+  // ~22% ADD on an already-adopted shell (extension / +1 story).
+  if (stackShells.length > 0 && agentHash01(seed, step, 29) < 0.22) {
+    const shell = agentPickAdoptShell(
+      stackShells,
+      new Set(),
+      claimedSeeds,
+      seed,
+      step,
+      halfExtent,
+    )
+    if (shell) {
+      const rules = 'AGENT_PICK_LOT+ADD_ORDER_FROM_GRAMMAR'
+      const plot = plotsById.get(shell.plotId)
+      const ring = plotRingOf(plot)
+      const c = ringCentroid(ring)
+      const addMode: 'story' | 'annex' =
+        agentHash01(seed, step, 31) < 0.55 ? 'story' : 'annex'
+      return {
+        kind: 'add',
+        plotId: shell.plotId,
+        form: shell.form,
+        x: ring.length ? c.x : shell.x,
+        z: ring.length ? c.z : shell.z,
+        rules,
+        log: `[agent] adds p${shell.plotId} → ${addMode} · rule ${rules}`,
+        district: shell.districtNoise,
+        field: shell.centrality,
+        ring: ring.length ? ring : [{ x: shell.x, z: shell.z }],
+        addMode,
+      }
+    }
+  }
+  // Prefer empty-lot CLAIM more often than derelict adopt (~65/35).
+  const wantAdopt = agentHash01(seed, step, 23) < 0.35
   if (wantAdopt) {
     const shell = agentPickAdoptShell(
       adoptShells,

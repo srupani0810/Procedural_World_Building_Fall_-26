@@ -361,20 +361,19 @@ export function DemoAgentController({
       }
 
       const adoptShells: AgentShellCandidate[] = []
+      const stackShells: AgentShellCandidate[] = []
       const seen = new Set<number>()
       for (const b of shells) {
         if (seen.has(b.plotId)) continue
         seen.add(b.plotId)
-        if (adoptedIds.has(b.plotId)) continue
         const st = stageAtTime(
           b.plotId,
           timelineT,
           readVacateById(),
           absenceClock,
         )
-        if (st.wear < 2 && timelineT < 36) continue
         const cf = cityFieldsById?.get(b.plotId)
-        adoptShells.push({
+        const cand: AgentShellCandidate = {
           plotId: b.plotId,
           form: shellFormOf(b),
           x: b.x,
@@ -382,7 +381,15 @@ export function DemoAgentController({
           centrality: cf?.centrality ?? 0.4,
           roadAccess: cf?.roadAccess ?? 0.4,
           districtNoise: cf?.districtNoise ?? 0.5,
-        })
+        }
+        const existing = shellClaimsRef.current.find((c) => c.plotId === b.plotId)
+        if (existing && existing.bands.length > 0 && existing.bands.length < 3) {
+          stackShells.push(cand)
+          continue
+        }
+        if (adoptedIds.has(b.plotId)) continue
+        if (st.wear < 2 && timelineT < 36) continue
+        adoptShells.push(cand)
       }
 
       const plotsById = new Map(plots.map((p) => [p.id, p]))
@@ -392,6 +399,7 @@ export function DemoAgentController({
         halfExtent: DECAY_FIELD_HALF,
         openLots,
         adoptShells,
+        stackShells,
         claimedIds,
         adoptedIds,
         claimedSeeds,
@@ -404,32 +412,20 @@ export function DemoAgentController({
         return
       }
 
-      let visualKind: 'claim' | 'adopt' | 'add' = action.kind === 'claim' ? 'claim' : 'adopt'
+      let visualKind: 'claim' | 'adopt' | 'add' =
+        action.kind === 'claim' ? 'claim' : action.kind === 'add' ? 'add' : 'adopt'
       let actionLabel = ''
       let addMode: 'story' | 'annex' | undefined
       let stageLabel: string | undefined
       if (action.kind === 'claim') {
         actionLabel = `CLAIM · typology ${action.landUse} · ${action.stories} stories`
+      } else if (action.kind === 'add') {
+        addMode = action.addMode ?? 'story'
+        actionLabel = addMode === 'annex' ? 'ADD · annex' : 'ADD · +1 story'
       } else {
-        const existing = shellClaimsRef.current.find(
-          (c) => c.plotId === action.plotId,
-        )
-        if (existing && existing.bands.length > 0) {
-          visualKind = 'add'
-          addMode =
-            existing.bands.length >= 2 ||
-            agentHashStory(seed, step)
-              ? 'annex'
-              : 'story'
-          // Prefer +1 story for first stack, annex later — deterministic.
-          addMode = existing.bands.length === 1 ? 'story' : 'annex'
-          actionLabel =
-            addMode === 'annex' ? 'ADD · annex' : 'ADD · +1 story'
-        } else {
-          visualKind = 'adopt'
-          stageLabel = 'reclaimed'
-          actionLabel = 'ADOPT · patch + scaffold'
-        }
+        visualKind = 'adopt'
+        stageLabel = 'reclaimed'
+        actionLabel = 'ADOPT · patch + scaffold'
       }
       const lotLabel = `lot p${action.plotId} · ${
         action.kind === 'claim' ? 'open' : 'shell'
@@ -560,9 +556,3 @@ export function DemoAgentController({
   return null
 }
 
-/** Deterministic annex/story helper (unused path kept pure). */
-function agentHashStory(seed: number, step: number): boolean {
-  let n = ((seed * 131 + step) * 17 + 91) | 0
-  n = (n ^ (n >>> 13)) * 1274126177
-  return ((n >>> 0) / 4294967295) > 0.5
-}
