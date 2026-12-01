@@ -605,7 +605,9 @@ export function DecayShell({
               </div>
             ) : null}
           </div>
-          {claimStats && (screen === 'phase1' || screen === 'phase2') ? (
+          {claimStats &&
+          (screen === 'phase1' || screen === 'phase2') &&
+          !demoAgent ? (
             <span className="decay-toolbar-status" aria-live="polite">
               claimed {claimStats.claimed} · uses {claimStats.stacks} · open{' '}
               {claimStats.abandonedUnclaimed}
@@ -901,9 +903,11 @@ export function DecayShell({
                 <span>Town decay</span>
                 <span>n/a</span>
               </p>
-              <p className="decay-na">
-                Not available — height-weighted town decay % next.
-              </p>
+              {!demoAgent ? (
+                <p className="decay-na">
+                  Not available — height-weighted town decay % next.
+                </p>
+              ) : null}
               <p className="decay-hint">Add only. Nothing can be cleared or restored.</p>
             </Fold>
             <button type="button" className="decay-btn" onClick={() => onScreen('roads')}>
@@ -927,9 +931,11 @@ export function DecayShell({
             <div className="decay-chart" data-tour="stage-chart">
               <p className="decay-chart-title">Lots by stage</p>
               <StageLegend />
-              <p className="decay-na" style={{ marginBottom: 0 }}>
-                Not available — live dock counts next.
-              </p>
+              {!demoAgent ? (
+                <p className="decay-na" style={{ marginBottom: 0 }}>
+                  Not available — live dock counts next.
+                </p>
+              ) : null}
             </div>
           </div>
           {buildingHover.info ? (

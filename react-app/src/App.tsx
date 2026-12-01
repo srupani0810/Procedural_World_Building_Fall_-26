@@ -19,7 +19,9 @@ import { DecayShell } from './decay/DecayShell.tsx'
 import { JUMP_IN_ENABLED } from './decay/jumpInFlags.ts'
 import {
   DemoAgentController,
+  type DemoAgentVisualState,
 } from './decay/DemoAgentController.tsx'
+import { DemoAgentOverlay } from './decay/DemoAgentOverlay.tsx'
 import type { AssemblyJob } from './decay/DemoAssemblyLayer.tsx'
 import {
   AGENT_SEED_DEFAULT,
@@ -246,6 +248,14 @@ function App() {
   const [decayDemoSpeed, setDecayDemoSpeed] = useState<DemoAgentSpeed>(1)
   const [decayDemoJobs, setDecayDemoJobs] = useState<AssemblyJob[]>([])
   const [decayDemoStep, setDecayDemoStep] = useState(0)
+  const [decayDemoPaused, setDecayDemoPaused] = useState(false)
+  const [decayDemoShowCursor, setDecayDemoShowCursor] = useState(true)
+  const [decayDemoVisual, setDecayDemoVisual] = useState<DemoAgentVisualState>({
+    target: null,
+    cursorProgress: 0,
+    clicking: false,
+    ticker: [],
+  })
   const decayDemoPausedRef = useRef(false)
   useEffect(() => {
     if (!DEMO_AGENT_ENABLED && decayDemoAgent) {
@@ -385,21 +395,47 @@ function App() {
     }
   }, [])
 
-  // Pause agent on canvas click (manual interaction); ignore chrome/UI.
+  // Space = pause/resume agent; canvas click pauses without killing overlay.
   useEffect(() => {
     if (!DEMO_AGENT_ENABLED || !decayDemoAgent) return
     const onDown = (e: PointerEvent) => {
       const t = e.target
       if (!(t instanceof Element)) return
-      if (t.closest('.decay-chrome, .decay-debug, .typology-lab, button, input, label, select, a'))
+      if (
+        t.closest(
+          '.decay-chrome, .decay-debug, .typology-lab, .demo-agent-overlay, button, input, label, select, a',
+        )
+      )
         return
       if (!t.closest('canvas')) return
       decayDemoPausedRef.current = true
-      setDecayDemoAgent(false)
-      appendDecayLog(['[agent] paused · manual click'])
+      setDecayDemoPaused(true)
+      appendDecayLog(['[agent] paused · manual click · Space to resume'])
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' && e.key !== ' ') return
+      const t = e.target
+      if (
+        t instanceof HTMLElement &&
+        (t.tagName === 'INPUT' ||
+          t.tagName === 'TEXTAREA' ||
+          t.isContentEditable)
+      )
+        return
+      e.preventDefault()
+      setDecayDemoPaused((p) => {
+        const next = !p
+        decayDemoPausedRef.current = next
+        appendDecayLog([next ? '[agent] paused · Space' : '[agent] resume · Space'])
+        return next
+      })
     }
     window.addEventListener('pointerdown', onDown, true)
-    return () => window.removeEventListener('pointerdown', onDown, true)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true)
+      window.removeEventListener('keydown', onKey, true)
+    }
   }, [decayDemoAgent, appendDecayLog])
 
   useEffect(() => {
@@ -857,7 +893,8 @@ function App() {
     const skipWelcome = q.get('skipwelcome') === '1'
     const autostart = q.get('autostart') === '1'
     const noTutorial = q.get('notutorial') === '1'
-    const wantsDecay = skipWelcome || autostart || q.get('demo') === '1'
+    const demo = q.get('demo') === '1'
+    const wantsDecay = skipWelcome || autostart || demo
     if (!wantsDecay && q.get('clean') !== '1') return
     decayBootQueryDone.current = true
     if (q.get('clean') === '1') {
@@ -868,12 +905,17 @@ function App() {
         /* ignore */
       }
     }
-    if (!skipWelcome && !autostart) return
+    if (!skipWelcome && !autostart && !demo) return
     setMode('decay')
-    if (skipWelcome) {
+    if (demo && DEMO_AGENT_ENABLED) {
+      decayDemoPausedRef.current = false
+      setDecayDemoPaused(false)
+      setDecayDemoAgent(true)
+    }
+    if (skipWelcome || demo) {
       // Defer so DecayShell mounts before mountDecayCity runs.
       window.setTimeout(() => {
-        if (noTutorial) onSkipTutorialDirect()
+        if (noTutorial || demo) onSkipTutorialDirect()
         else onWatchTimeline()
       }, 0)
       return
@@ -1478,6 +1520,7 @@ function App() {
       {mode === 'decay' && DEMO_AGENT_ENABLED && decayDemoAgent ? (
         <DemoAgentController
           enabled={decayDemoAgent}
+          paused={decayDemoPaused}
           speed={decayDemoSpeed}
           seed={AGENT_SEED_DEFAULT}
           claims={decayClaims}
@@ -1490,10 +1533,28 @@ function App() {
           onLog={(line) => appendDecayLog([line])}
           onJobs={setDecayDemoJobs}
           onStepCount={setDecayDemoStep}
+          onVisual={setDecayDemoVisual}
           onFinished={() => {
             appendDecayLog([
               `[agent] finished · claims ${decayClaims.length} · adoptions ${decayShellClaims.length}`,
             ])
+          }}
+        />
+      ) : null}
+      {mode === 'decay' && DEMO_AGENT_ENABLED && decayDemoAgent ? (
+        <DemoAgentOverlay
+          active={decayDemoAgent}
+          target={decayDemoVisual.target}
+          cursorProgress={decayDemoVisual.cursorProgress}
+          clicking={decayDemoVisual.clicking}
+          ticker={decayDemoVisual.ticker}
+          showCursor={decayDemoShowCursor}
+          onShowCursor={setDecayDemoShowCursor}
+          paused={decayDemoPaused}
+          claimStats={{
+            claimed: decayClaims.length + decayShellClaims.length,
+            stacks: decayClaimStats.stacks,
+            open: decayClaimStats.abandonedUnclaimed,
           }}
         />
       ) : null}
