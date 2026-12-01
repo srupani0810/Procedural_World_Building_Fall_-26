@@ -1079,6 +1079,70 @@ const MATERIAL_FAILURE_BY_PART: TypologyRule = {
   },
 }
 
+/**
+ * STRUCTURAL_FAILURE_FROM_SITE — weak points fail first on qualifying lots.
+ * Industry/outer + structural/leaking-roof personalities lead; ~30–40% damaged;
+ * each loses ≤~12% volume (shader bites + overlay debris). Partial only.
+ */
+const STRUCTURAL_FAILURE_FROM_SITE: TypologyRule = {
+  name: 'STRUCTURAL_FAILURE_FROM_SITE',
+  inputs: [
+    'form',
+    'wear',
+    'centrality',
+    'personality',
+    'maintenanceLag',
+    'contagion',
+  ],
+  output: 'structuralBite/DebrisAmt',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const profile = formWeatherProfile(ctx.form)
+    const industry = profile.family === 'industry' ? 1 : 0
+    const housing = profile.family === 'housing' ? 1 : 0
+    // Outer lots ≈ low centrality (rim proxy — no separate rim field on RuleInputs).
+    const rim = clamp01(1 - (ctx.centrality ?? 0.5))
+    const lagY = draft.maintenanceLag ?? 0
+    const contagion = draft.contagion ?? 1
+    const wearN = clamp01(Math.max(0, ctx.wear / 3 - lagY / 80) * contagion)
+    const pers = draft.weatheringPersonality ?? 'clean-neglect'
+    const weakPers =
+      pers === 'structural' || pers === 'leaking-roof' ? 1 : 0
+    const structW = draft.personalityWeights?.structural ?? 0
+    const leakW = draft.personalityWeights?.leak ?? 0
+    const qualifyScore =
+      0.28 +
+      industry * 0.22 +
+      rim * 0.18 +
+      weakPers * 0.16 +
+      (structW + leakW) * 0.12 +
+      wearN * 0.25 -
+      housing * 0.12 -
+      (lagY > 8 ? 0.08 : 0)
+    const h = plotHash01(ctx.plotId, 71)
+    // ~30–40% of buildings when wear is mid-high.
+    const damaged = h < clamp01(qualifyScore) * 0.95 && wearN > 0.28
+    const biteCount = damaged
+      ? 1 + (plotHash01(ctx.plotId, 73) > 0.55 ? 1 : 0) + (plotHash01(ctx.plotId, 79) > 0.78 ? 1 : 0)
+      : 0
+    const volumeLost = damaged
+      ? Math.min(0.12, 0.04 + wearN * 0.06 + biteCount * 0.02)
+      : 0
+    draft.structuralDamaged = damaged ? 1 : 0
+    draft.structuralBites = biteCount
+    draft.structuralVolume = volumeLost
+    push(
+      trace,
+      'STRUCTURAL_FAILURE_FROM_SITE',
+      `form ${ctx.form} rim ${rim.toFixed(2)} pers ${pers} lag ${lagY.toFixed(1)}y ×${contagion.toFixed(2)} wear ${ctx.wear.toFixed(2)}`,
+      damaged
+        ? `damaged bites ${biteCount} vol≤${(volumeLost * 100).toFixed(0)}% · weak parapet/roof/corner first`
+        : 'intact (not selected)',
+      'industry/outer + structural/leak lead; ≤12% volume; debris at base',
+    )
+  },
+}
+
 /** Deterministic 0–1 from plot id (no Math.random, not used as % N decisions). */
 function plotHash01(plotId: number, salt: number): number {
   let h = (plotId * 747796405 + salt * 2891336453) >>> 0
@@ -1250,6 +1314,7 @@ export const TYPOLOGY_RULES: readonly TypologyRule[] = [
   NEIGHBOR_CONTAGION,
   MATERIAL_FAILURE_BY_PART,
   WEATHERING_PERSONALITY,
+  STRUCTURAL_FAILURE_FROM_SITE,
 ]
 
 export function ruleInputsFromGrammar(
@@ -1322,6 +1387,9 @@ export function evaluateTypologyRules(inputs: RuleInputs): RuleEvalResult {
   recipe.failureRoof = recipe.failureRoof ?? 0
   recipe.failureMetal = recipe.failureMetal ?? 0
   recipe.failureGlass = recipe.failureGlass ?? 0
+  recipe.structuralDamaged = recipe.structuralDamaged ?? 0
+  recipe.structuralBites = recipe.structuralBites ?? 0
+  recipe.structuralVolume = recipe.structuralVolume ?? 0
   recipe.weatheringPersonality = recipe.weatheringPersonality ?? 'clean-neglect'
   recipe.personalityWeights = recipe.personalityWeights ?? {
     damp: 0,

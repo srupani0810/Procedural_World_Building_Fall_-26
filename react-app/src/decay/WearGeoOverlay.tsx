@@ -24,6 +24,8 @@ import { MOSS_MID, RUST_STREAK, MEADOW_GROUND } from './decayPalette.ts'
 
 const MAX_BOARD = 2400
 const MAX_ROOF = 800
+/** Structural rubble — capped well under 20k; hidden when overlay not visible (far). */
+const MAX_RUBBLE = 12000
 
 const COL_BOARD = new Color('#C99A6B')
 const COL_RUST = new Color(RUST_STREAK)
@@ -31,6 +33,9 @@ const COL_MOSS = new Color(MOSS_MID)
 const COL_MEADOW = new Color(MEADOW_GROUND)
 const COL_ROOF = new Color('#3A4468')
 const COL_DEBRIS = new Color('#6B2A18')
+const COL_RUBBLE_BRICK = new Color('#4A332E')
+const COL_RUBBLE_CONCRETE = new Color('#55524D')
+const COL_RUBBLE_RUST = new Color('#7A3F22')
 
 function failFace(fail: number) {
   if (fail === 1) return { x: 0.52, z: 0, yaw: Math.PI * 0.5 }
@@ -77,6 +82,7 @@ export function WearGeoOverlay({
   const boardRef = useRef<InstancedMesh>(null)
   const roofRef = useRef<InstancedMesh>(null)
   const debrisRef = useRef<InstancedMesh>(null)
+  const rubbleRef = useRef<InstancedMesh>(null)
   const dummy = useMemo(() => new Object3D(), [])
 
   const shells = useMemo(
@@ -94,7 +100,8 @@ export function WearGeoOverlay({
     const board = boardRef.current
     const roof = roofRef.current
     const debris = debrisRef.current
-    if (!board || !roof || !debris) return
+    const rubble = rubbleRef.current
+    if (!board || !roof || !debris || !rubble) return
 
     if (!board.instanceColor) {
       board.instanceColor = new InstancedBufferAttribute(
@@ -114,10 +121,17 @@ export function WearGeoOverlay({
         3,
       )
     }
+    if (!rubble.instanceColor) {
+      rubble.instanceColor = new InstancedBufferAttribute(
+        new Float32Array(MAX_RUBBLE * 3),
+        3,
+      )
+    }
 
     let bi = 0
     let ri = 0
     let di = 0
+    let rui = 0
 
     for (const b of shells) {
       const { wear, stage } = stageAtTime(
@@ -301,6 +315,61 @@ export function WearGeoOverlay({
           }
         }
       }
+
+      // STRUCTURAL_FAILURE rubble — qualify ~35% industry/outer/high wear; volume-scaled.
+      {
+        const rim = Math.min(1, Math.hypot(b.x, b.z) / 220)
+        const hQ = seedFromPlot(b.plotId + 71)
+        const qualify =
+          0.32 + (industry ? 0.2 : 0) + rim * 0.18 + wear * 0.08 - (housing ? 0.1 : 0)
+        const damaged =
+          abandonedPlus && wear >= 1.15 && hQ > 1 - Math.min(0.55, Math.max(0.2, qualify))
+        if (damaged && rui < MAX_RUBBLE) {
+          const bites =
+            1 +
+            (seedFromPlot(b.plotId + 73) > 0.55 ? 1 : 0) +
+            (seedFromPlot(b.plotId + 79) > 0.78 ? 1 : 0)
+          const vol = Math.min(0.12, 0.04 + (wear / 3) * 0.06 + bites * 0.02)
+          const nRubble = Math.min(
+            14,
+            3 + Math.floor(vol * 80) + Math.floor(seedFromPlot(b.plotId + 83) * 4),
+          )
+          for (let s = 0; s < nRubble && rui < MAX_RUBBLE; s++) {
+            const along = (seedFromPlot(b.plotId * 23 + s) - 0.5) * 1.1
+            const out = 0.55 + seedFromPlot(b.plotId + s * 5) * 0.55
+            const w = worldFromLocal(
+              b,
+              face.x * out + (fail === 1 || fail === 3 ? 0 : along * 0.5),
+              -0.5,
+              face.z * out + (fail === 0 || fail === 2 ? 0 : along * 0.5),
+            )
+            const sizePick = seedFromPlot(b.plotId + s * 9)
+            const size = sizePick > 0.66 ? 0.38 : sizePick > 0.33 ? 0.26 : 0.16
+            const wedge = seedFromPlot(b.plotId + s * 11) > 0.5
+            dummy.position.set(w.x, b.floorY + size * (wedge ? 0.22 : 0.35), w.z)
+            dummy.rotation.set(
+              seedFromPlot(b.plotId + s) * 0.6,
+              b.yaw + seedFromPlot(b.plotId + s * 2) * 2.5,
+              seedFromPlot(b.plotId + s * 3) * 0.5,
+            )
+            dummy.scale.set(
+              size * (wedge ? 1.2 : 1),
+              size * (wedge ? 0.35 : 0.55),
+              size * (wedge ? 0.7 : 0.85),
+            )
+            dummy.updateMatrix()
+            rubble.setMatrixAt(rui, dummy.matrix)
+            const tint =
+              industry
+                ? COL_RUBBLE_RUST
+                : housing
+                  ? COL_RUBBLE_BRICK
+                  : COL_RUBBLE_CONCRETE
+            rubble.setColorAt(rui, tint)
+            rui++
+          }
+        }
+      }
     }
 
     board.count = bi
@@ -312,6 +381,9 @@ export function WearGeoOverlay({
     debris.count = di
     debris.instanceMatrix.needsUpdate = true
     if (debris.instanceColor) debris.instanceColor.needsUpdate = true
+    rubble.count = rui
+    rubble.instanceMatrix.needsUpdate = true
+    if (rubble.instanceColor) rubble.instanceColor.needsUpdate = true
   }, [shells, timelineT, vacateById, absenceClock, claimById, dummy])
 
   if (!visible) return null
@@ -344,6 +416,15 @@ export function WearGeoOverlay({
       >
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial color="#ffffff" roughness={0.94} metalness={0.02} />
+      </instancedMesh>
+      <instancedMesh
+        ref={rubbleRef}
+        args={[undefined, undefined, MAX_RUBBLE]}
+        frustumCulled={false}
+        raycast={() => null}
+      >
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.96} metalness={0.02} />
       </instancedMesh>
     </group>
   )

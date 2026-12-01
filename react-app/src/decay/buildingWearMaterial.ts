@@ -133,18 +133,25 @@ vReclaimLit = aReclaimLit;
 vClaimG = aClaimBands.x;
 vClaimM = aClaimBands.y;
 vClaimT = aClaimBands.z;
-// Small roof sag / dip at high wear (noise from seed + local xz) — shell remains.
+// Partial structural: roof sag/dips + sparse balcony/awning tilt — shell remains.
 {
-  // P3: roof sag ~15y (wear≈0.75), dips ~30y+ (wear≈1.5+) — shell stays.
   float relY0 = clamp(position.y + 0.5, 0.0, 1.0);
   float roofZone = smoothstep(0.82, 0.98, relY0);
   float yearsV = clamp(aWear, 0.0, 3.0) * 20.0;
-  // Sag / dips are stage-gated (abandoned+), not continuous wear alone.
   float failV = smoothstep(1.45, 2.05, aStage);
   float sagAmt = smoothstep(15.0, 30.0, yearsV) * roofZone * failV;
   float n = fract(sin(dot(position.xz + aSeed * 7.1, vec2(127.1, 311.7))) * 43758.5453);
-  float dip = smoothstep(30.0, 48.0, yearsV) * step(0.62, n) * roofZone * failV;
-  transformed.y -= sagAmt * (0.02 + 0.03 * n) + dip * 0.06 * n;
+  float n2 = fract(sin(dot(position.xz + aSeed * 11.3, vec2(269.5, 183.3))) * 43758.5453);
+  float dip = smoothstep(30.0, 48.0, yearsV) * step(0.58, n) * roofZone * failV;
+  transformed.y -= sagAmt * (0.025 + 0.04 * n) + dip * 0.09 * n;
+  // STRUCTURAL_FAILURE: balcony / awning tilt — upper mid band, one corner only.
+  float balcBand = smoothstep(0.38, 0.48, relY0) * (1.0 - smoothstep(0.58, 0.7, relY0));
+  float balcPick = step(0.72, n2) * step(1.2, aWear) * failV;
+  float tilt = balcBand * balcPick * (0.12 + 0.18 * n) * clamp((aWear - 1.0) / 2.0, 0.0, 1.0);
+  // Hang from +X local edge: rotate around Z.
+  float hang = step(0.15, position.x);
+  transformed.y -= tilt * hang * (0.5 + position.x);
+  transformed.x += tilt * hang * 0.08;
 }
 vLocal = transformed;
 // Bind bake color ourselves — shared InstancedMesh + replaced color_fragment
@@ -781,6 +788,54 @@ float gutterEdgeBand = smoothstep(0.88, 0.98, relY) * edge;
 float gutterGate = smoothstep(gutterStart, gutterStart + 0.3, wear);
 col = mix(col, deeper, gutterAmt * gutterGate * gutterEdgeBand * 0.85);
 
+// —— STRUCTURAL_FAILURE_FROM_SITE: hash-placed bites (mid+near); ≤~12% volume ——
+// Qualify ~30–40%: industry/outer bias + high wear. Far: roof tone only (below).
+{
+  float rimQ = clamp(length(vWorld.xz) / 240.0, 0.0, 1.0);
+  float qualify = 0.32 + isIndustry * 0.2 + rimQ * 0.18 + wear * 0.08 - isHousing * 0.1;
+  float damaged = step(1.0 - clamp(qualify, 0.2, 0.55), bh0) * celGate(wear, 1.15) * midGate;
+  // Bite 1: parapet / cornice chunk.
+  vec3 b1c = vec3(mix(-0.35, 0.35, bh1), 0.88, mix(-0.35, 0.35, bh2));
+  vec3 b1h = vec3(mix(0.12, 0.22, bh3), mix(0.08, 0.16, bh4), mix(0.12, 0.22, bh5));
+  vec3 d1 = abs(vLocal - b1c) - b1h;
+  float sdf1 = max(d1.x, max(d1.y, d1.z));
+  // Bite 2: upper wall corner / roof corner.
+  vec3 b2c = vec3(mix(0.25, 0.42, bh2) * (step(0.5, bh3) * 2.0 - 1.0), mix(0.55, 0.85, bh4), mix(0.25, 0.42, bh5) * (step(0.5, bh1) * 2.0 - 1.0));
+  vec3 b2h = vec3(mix(0.1, 0.18, bh0), mix(0.1, 0.2, bh1), mix(0.1, 0.18, bh2));
+  vec3 d2 = abs(vLocal - b2c) - b2h;
+  float sdf2 = max(d2.x, max(d2.y, d2.z));
+  // Bite 3 (sparse): mid facade / stack top.
+  vec3 b3c = vec3(mix(-0.2, 0.2, bh4), mix(0.7, 0.95, bh5), mix(-0.2, 0.2, bh3));
+  vec3 b3h = vec3(0.1, mix(0.06, 0.14, bh0), 0.1);
+  vec3 d3 = abs(vLocal - b3c) - b3h;
+  float sdf3 = max(d3.x, max(d3.y, d3.z));
+  float use2 = step(0.45, bh1);
+  float use3 = step(0.72, bh2);
+  float sdf = sdf1;
+  sdf = mix(sdf, min(sdf, sdf2), use2);
+  sdf = mix(sdf, min(sdf, sdf3), use3);
+  // Jagged edge from posterized noise (cel, not grain).
+  float jag = (celTone3(fbmW, 0.4, 0.65) - 0.55) * 0.04;
+  sdf += jag * damaged;
+  float biteIn = damaged * (1.0 - celStep(sdf, 0.0));
+  if (biteIn > 0.5) {
+    discard;
+  }
+  // Interior rim — flat soot with lighter edge (~15px readable at default zoom).
+  float rimBite = damaged * celStep(sdf, 0.0) * (1.0 - celStep(sdf, 0.06));
+  vec3 interior = vec3(0.122, 0.106, 0.102); // #1F1B1A
+  vec3 innerEdge = mix(interior, vec3(0.28, 0.24, 0.22), 0.55);
+  col = mix(col, mix(interior, innerEdge, celGate(sdf, 0.03)), rimBite);
+  // Exposed floor slab cue + thin rust rebar at large bites.
+  float slab = damaged * celGate(wear, 1.8) * celStep(sdf, 0.0) * (1.0 - celStep(sdf, 0.1))
+    * step(0.35, abs(vLocal.y - b1c.y));
+  col = mix(col, vec3(0.35, 0.32, 0.3), slab * 0.55);
+  float rebar = slab * step(0.85, fract(alongFace * 8.0 + bh3)) * face;
+  col = mix(col, vec3(0.478, 0.247, 0.133), rebar * 0.7); // rust umber
+  // Far LOD: roof tone darkens only (no bites when midGate=0).
+  col = mix(col, vec3(0.165, 0.184, 0.200), roofCap * farOnly * celGate(wear, 1.5) * step(1.0 - clamp(qualify, 0.2, 0.55), bh0) * 0.55);
+}
+
 // —— Grungy end palette (PART A): continuous wear ramp, typology end mapping ——
 if (uGrunge > 0.5) {
   float gAmt = clamp(wear / 3.0, 0.0, 1.0);
@@ -1041,6 +1096,8 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
     color: RAMP_BRICK.base,
     roughness: 0.78,
     metalness: 0.02,
+    // Back faces show bite interiors (#1F1B1A) after discard.
+    side: DoubleSide,
   })
   // fwidth() cel edges — enable derivatives on WebGL1.
   material.extensions = { ...(material.extensions ?? {}), derivatives: true }
@@ -1208,7 +1265,7 @@ else if (wallKeepMask > 0.35) {
       shader.fragmentShader += `\n${claimRestore}\n`
     }
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v80-grunge'
+  material.customProgramCacheKey = () => 'decay-building-wear-v81-struct-bites'
   material.needsUpdate = true
   return { material, uniforms }
 }

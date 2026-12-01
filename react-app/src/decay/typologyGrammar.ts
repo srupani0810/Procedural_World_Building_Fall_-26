@@ -102,6 +102,12 @@ export type BuildingRecipe = {
   failureRoof: number
   failureMetal: number
   failureGlass: number
+  /** 1 = STRUCTURAL_FAILURE_FROM_SITE selected this lot for partial bites. */
+  structuralDamaged: number
+  /** Bite count 0–3 (shader + debris). */
+  structuralBites: number
+  /** Volume lost fraction ≤ ~0.12. */
+  structuralVolume: number
   /**
    * Dominant weathering personality (NOT in archetype key).
    * From WEATHERING_PERSONALITY — site conditions + id-hash tie-break.
