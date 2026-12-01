@@ -165,12 +165,10 @@ export function DemoAgentOverlay({
       ? pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
       : ''
   const stroke = target ? outlineColor(target.kind) : '#E23B2F'
-  const moving = !!target && cursorProgress < 0.995
-  const idle = !!target && !moving && !clicking
+  const idle = !!target && cursorProgress >= 0.995 && !clicking
   const cursorClass = [
     'demo-agent-cursor',
     clicking ? 'is-click' : '',
-    moving ? 'is-moving' : '',
     idle ? 'is-idle' : '',
     target ? `is-${target.kind}` : 'is-claim',
   ]
@@ -195,7 +193,7 @@ export function DemoAgentOverlay({
       {target ? (
         <div
           className="demo-agent-chip"
-          style={{ left: cent.x + 36, top: cent.y - 52 }}
+          style={{ left: cent.x + 22, top: cent.y - 40 }}
         >
           <div className="demo-agent-chip-lot">{target.lotLabel}</div>
           <div
@@ -213,54 +211,47 @@ export function DemoAgentOverlay({
           style={{ left: cursor.x, top: cursor.y, ['--pulse' as string]: stroke }}
         >
           <span className="demo-agent-cursor-ring" aria-hidden />
+          {/* Exact provided manicule — do not redraw. Hotspot viewBox (68,17.5). */}
           <svg
             className="demo-agent-manicule"
-            width="56"
-            height="40"
-            viewBox="0 0 56 40"
-            overflow="visible"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 72 40"
+            width={40}
+            height={22}
             aria-hidden
           >
-            {/* Original manicule — editorial printer's fist; hotspot ≈ (6,4). */}
             <g
-              filter="drop-shadow(2px 3px 0 rgba(10,10,10,0.35))"
               stroke="#1F1B1A"
-              strokeWidth="2.5"
+              strokeWidth="1.6"
               strokeLinejoin="round"
               strokeLinecap="round"
               fill="#F2E8D5"
             >
-              {/* Index finger (tip near 6,4) */}
-              <path d="M6.2 4.2 C8.5 2.8 12.5 3.6 14.2 6.8 L18.5 16.2 C19.2 17.6 18.4 19.1 16.9 19.5 L13.2 20.6 C11.8 21 10.4 20.2 9.9 18.8 L6.5 9.2 C5.8 7.2 5.2 5.2 6.2 4.2 Z" />
-              {/* Middle knuckle curl */}
-              <path d="M16.8 19.8 C18.6 20.2 21.2 22.4 21.8 25.2 C22.2 27.1 20.9 28.6 19.1 28.4 L15.4 27.8 C13.8 27.5 12.9 25.8 13.4 24.2 L15.2 20.4 C15.5 19.8 16.2 19.7 16.8 19.8 Z" />
-              {/* Ring curl */}
-              <path d="M20.6 26.8 C22.4 27.6 24.2 30.1 24.1 32.4 C24 34.2 22.4 35.2 20.8 34.7 L17.6 33.6 C16.1 33.1 15.4 31.4 16.1 30 L18.2 26.9 C18.7 26.3 19.7 26.4 20.6 26.8 Z" />
-              {/* Pinky curl */}
-              <path d="M23.4 32.8 C24.8 33.6 25.9 35.6 25.6 37.2 C25.3 38.6 23.9 39.2 22.6 38.7 L20.2 37.7 C19 37.2 18.6 35.8 19.3 34.7 L21.1 32.4 C21.5 31.9 22.5 32.2 23.4 32.8 Z" />
-              {/* Thumb over fingers */}
-              <path d="M18.8 17.6 C22.2 15.8 27.4 16.6 29.6 19.8 C31.4 22.4 30.2 25.6 27.4 26.6 L22.8 28.2 C20.8 28.9 18.8 27.4 19.1 25.3 L19.8 20.6 C20 19.2 19.4 18.2 18.8 17.6 Z" />
-              {/* Palm / wrist into cuff */}
-              <path d="M13.6 20.2 C15.8 24.8 18.6 28.6 22.4 31.2 L28.8 30.4 C32.6 29.8 36.2 27.2 38.4 23.6 L41.2 19.2 C42.2 17.6 44.2 17.2 45.6 18.4 L49.2 21.2 C50.8 22.4 50.6 24.8 48.9 25.8 L42.4 29.4 C37.8 32 32.6 34.2 27.2 35.2 L20.4 36.4 C17.2 36.9 14.4 34.6 14.1 31.4 L13.2 23.2 C13 21.6 13.1 20.6 13.6 20.2 Z" />
-              {/* Ruffled cuff */}
-              <path d="M38.8 18.6 C41.6 16.2 46.8 15.8 50.2 18.4 C52.4 20.2 53.2 23.4 51.6 25.6 C49.8 28 45.8 28.8 42.6 27.2 C40.2 26 38.4 23.4 38.2 20.8 C38.1 19.9 38.3 19.2 38.8 18.6 Z" />
+              <path d="M2 9 L12 8 L12 33 L2 32 Q0 20.5 2 9Z" />
+              <path
+                d="M7 8.5 L7 32.5"
+                fill="none"
+                stroke="#D8321F"
+                strokeWidth="2.2"
+              />
+              <path d="M12 9 H30 Q38 9 39 16 V30 Q39 34 34 34 H12Z" />
+              <path d="M36 21.5 H44 Q47.5 21.5 47.5 24.5 Q47.5 27.5 44 27.5 H36Z" />
+              <path d="M35 27.5 H43 Q46.5 27.5 46.5 30.5 Q46.5 33.5 43 33.5 H35Z" />
+              <path d="M30 33.5 H38 Q41.5 33.5 41.5 36 Q41.5 38.5 38 38.5 H30Z" />
+              <path d="M32 13 H62 Q68 13 68 17.5 Q68 22 62 22 H32Z" />
+              <path d="M18 9 Q22 2 31 3.5 Q40 5 42 11 Q42 14 39 14 H26 Q20 14 18 9Z" />
             </g>
-            {/* Engraving hatch on knuckles + cuff */}
-            <g stroke="#CDC0A0" strokeWidth="1.15" strokeLinecap="round" fill="none">
-              <path d="M10.2 10.4 L12.6 9.2" />
-              <path d="M11.4 13.6 L13.8 12.2" />
-              <path d="M17.6 22.8 L20.1 21.6" />
-              <path d="M42.2 21.2 L45.4 20.1" />
-              <path d="M43.6 23.8 L46.6 22.6" />
-            </g>
-            {/* Thin red cuff band */}
-            <path
-              d="M40.2 20.8 C42.8 19.4 46.6 19.6 48.8 21.4"
-              stroke="#D8321F"
-              strokeWidth="1.8"
+            <g
+              stroke="#CDC0A0"
+              strokeWidth="1"
               strokeLinecap="round"
               fill="none"
-            />
+            >
+              <path d="M16 18 H28 M16 22 H30 M16 26 H30 M16 30 H28" />
+              <path d="M44 15.5 H60 M44 19 H58" />
+              <path d="M24 6.5 Q30 5.5 36 8" />
+              <path d="M4 14 H10 M4 20 H10 M4 26 H10" />
+            </g>
           </svg>
           <span className="demo-agent-cursor-tag">AGENT</span>
         </div>

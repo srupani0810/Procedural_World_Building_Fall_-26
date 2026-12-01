@@ -30,47 +30,50 @@
   }
 }
 
+/* Combined chip — upper-right of fingertip, never under the hand. */
 .demo-agent-chip {
   position: absolute;
   transform: translateY(-50%);
-  max-width: 320px;
+  max-width: 260px;
   pointer-events: none;
+  background: rgba(10, 10, 10, 0.85);
+  border-radius: 3px;
+  padding: 4px 7px;
 }
 
 .demo-agent-chip-lot {
-  background: rgba(10, 10, 10, 0.85);
   color: #f2e6c8;
-  font-size: 14px;
-  line-height: 1.35;
-  padding: 6px 10px;
-  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .demo-agent-chip-action {
-  margin-top: 4px;
-  display: inline-block;
-  background: rgba(10, 10, 10, 0.85);
-  border: 1px solid;
+  margin-top: 2px;
+  display: block;
+  border: none;
+  border-top: 1px solid rgba(242, 230, 200, 0.2);
+  padding-top: 2px;
   font-size: 12px;
-  letter-spacing: 0.04em;
-  padding: 4px 8px;
-  border-radius: 3px;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Hotspot (6,4) in the 56×40 SVG — fingertip on lot centroid. */
+/* 40×22 SVG; hotspot (68,17.5)×(40/72) ≈ (37.8, 9.7). */
 .demo-agent-cursor {
-  --hot-x: 6px;
-  --hot-y: 4px;
+  --hot-x: 37.8px;
+  --hot-y: 9.7px;
   --pulse: #e23b2f;
   position: absolute;
-  width: 56px;
-  height: 40px;
+  width: 40px;
+  height: 22px;
   transform: translate(calc(-1 * var(--hot-x)), calc(-1 * var(--hot-y)))
-    rotate(-20deg);
+    rotate(-15deg);
   transform-origin: var(--hot-x) var(--hot-y);
   pointer-events: none;
   z-index: 2;
@@ -78,26 +81,23 @@
 
 .demo-agent-manicule {
   display: block;
-  width: 56px;
-  height: 40px;
+  width: 40px;
+  height: 22px;
   overflow: visible;
+  filter: drop-shadow(1px 2px 0 rgba(10, 10, 10, 0.35));
 }
 
 .demo-agent-cursor-ring {
   position: absolute;
-  left: calc(var(--hot-x) - 11px);
-  top: calc(var(--hot-y) - 11px);
-  width: 22px;
-  height: 22px;
+  left: calc(var(--hot-x) - 14px);
+  top: calc(var(--hot-y) - 14px);
+  width: 28px;
+  height: 28px;
   border: 2px solid var(--pulse);
   border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
   opacity: 0;
   pointer-events: none;
-}
-
-.demo-agent-cursor.is-moving {
-  animation: demo-agent-bob 1.2s ease-in-out infinite;
+  box-sizing: border-box;
 }
 
 .demo-agent-cursor.is-idle {
@@ -110,76 +110,63 @@
 
 .demo-agent-cursor.is-click .demo-agent-cursor-ring {
   opacity: 1;
-  animation: demo-agent-ring 250ms ease-out;
+  animation: demo-agent-ring 300ms ease-out;
 }
 
-@keyframes demo-agent-bob {
-  0%,
-  100% {
-    transform: translate(calc(-1 * var(--hot-x)), calc(-1 * var(--hot-y)))
-      rotate(-20deg) translateY(0);
-  }
-  50% {
-    transform: translate(calc(-1 * var(--hot-x)), calc(-1 * var(--hot-y)))
-      rotate(-20deg) translateY(2px);
-  }
-}
-
+/* 3 px tap along pointing axis (local +X). */
 @keyframes demo-agent-tap {
   0%,
   70%,
   100% {
     transform: translate(calc(-1 * var(--hot-x)), calc(-1 * var(--hot-y)))
-      rotate(-20deg) translate(0, 0);
+      rotate(-15deg) translateX(0);
   }
   82% {
     transform: translate(calc(-1 * var(--hot-x)), calc(-1 * var(--hot-y)))
-      rotate(-20deg) translate(-4px, -4.5px);
+      rotate(-15deg) translateX(3px);
   }
   90% {
     transform: translate(calc(-1 * var(--hot-x)), calc(-1 * var(--hot-y)))
-      rotate(-20deg) translate(0, 0);
+      rotate(-15deg) translateX(0);
   }
 }
 
-/* Press along pointing direction (~up-left at −20°). */
 @keyframes demo-agent-press {
   0%,
   100% {
     transform: translate(calc(-1 * var(--hot-x)), calc(-1 * var(--hot-y)))
-      rotate(-20deg) scale(1);
+      rotate(-15deg) scale(1);
   }
   50% {
-    transform: translate(calc(-1 * var(--hot-x) + 2px), calc(-1 * var(--hot-y) + 2.5px))
-      rotate(-20deg) scale(0.94);
+    transform: translate(calc(-1 * var(--hot-x)), calc(-1 * var(--hot-y)))
+      rotate(-15deg) translateX(2px) scale(0.95);
   }
 }
 
 @keyframes demo-agent-ring {
   0% {
-    transform: scale(1);
+    transform: scale(0.55);
     opacity: 1;
   }
   100% {
-    transform: scale(2.4);
+    transform: scale(1);
     opacity: 0;
   }
 }
 
 .demo-agent-cursor-tag {
   position: absolute;
-  left: 30px;
-  top: 30px;
+  left: 2px;
+  top: 20px;
   background: #d8321f;
   color: #f2e8d5;
   font-size: 9px;
   font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.06em;
-  padding: 2px 5px;
+  padding: 1px 4px;
   border-radius: 2px;
-  border: 1px solid #f2e8d5;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  transform: rotate(20deg);
+  transform: rotate(15deg);
   transform-origin: left top;
 }
 
