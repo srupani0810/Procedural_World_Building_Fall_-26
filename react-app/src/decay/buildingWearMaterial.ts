@@ -268,6 +268,13 @@ float celStrip(float d, float halfW) {
   float aa = max(fwidth(d) * 1.35, 0.01);
   return 1.0 - smoothstep(halfW - aa, halfW + aa, abs(d));
 }
+// Sub-pixel procedural detail → flat average (kills shimmer on orbit/zoom).
+float aaFadeAmt(float coord) {
+  return smoothstep(0.5, 1.0, fwidth(coord));
+}
+float aaPattern(float pattern, float avg, float coord) {
+  return mix(pattern, avg, aaFadeAmt(coord));
+}
 
 // Claim warm-window emissive (set in color_fragment; consumed in emissive_fragment).
 vec3 claimEmitCol = vec3(0.0);
@@ -376,14 +383,24 @@ if (uIllustration > 0.5) {
   col = mix(col, mix(col, deepTone, 0.78), edgeRim * 0.92);
 }
 float winAlong0 = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
-float winCell0 = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong0 * 1.55 + vSeed) - 0.5));
+float winCell0Raw = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong0 * 1.55 + vSeed) - 0.5));
+// Tall facades: vertical window stripes shimmer when thinner than ~2 px — fade out.
+float winCell0 = aaPattern(winCell0Raw, 0.55, winAlong0 * 1.55);
 float winBand0 = smoothstep(0.12, 0.28, relY) * (1.0 - smoothstep(0.72, 0.92, relY));
 float winMask0 = face * winBand0 * winCell0;
 col = mix(col, uGlassSoft, isBox * winMask0 * (1.0 - step(1.5, stage)) * 0.85);
 
-// Large-scale blotches only (posterized) — no high-freq photographic grain.
-float blotch = celTone3(decayValueNoise(vWorld.xz * 0.12 + vSeed * 3.1), 0.4, 0.68);
-float blotch2 = celTone3(decayValueNoise(vWorld.xz * 0.22 + vSeed * 7.7), 0.42, 0.7);
+// Large-scale blotches only (posterized) — fade when sub-pixel (no grain shimmer).
+float blotch = aaPattern(
+  celTone3(decayValueNoise(vWorld.xz * 0.12 + vSeed * 3.1), 0.4, 0.68),
+  0.55,
+  vWorld.x * 0.12 + vWorld.z * 0.12
+);
+float blotch2 = aaPattern(
+  celTone3(decayValueNoise(vWorld.xz * 0.22 + vSeed * 7.7), 0.42, 0.7),
+  0.55,
+  vWorld.x * 0.22 + vWorld.z * 0.22
+);
 
 float bandTint = relY < 0.34 ? vClaimG : (relY < 0.67 ? vClaimM : vClaimT);
 float bandClaimed = step(0.5, bandTint);
@@ -449,12 +466,13 @@ else if (rotQ > 1.5) weatherUv = vec2(-weatherUv0.y, weatherUv0.x);
 else if (rotQ > 0.5) weatherUv = vec2(weatherUv0.y, -weatherUv0.x);
 weatherUv.x = mix(weatherUv.x, 1.0 - weatherUv.x, step(0.5, bh3));
 weatherUv += vec2(side * 0.07 + bhSideA * 0.35, bhSideB * 0.25);
-// Single atlas tap (mipmapped). Posterize again in-shader for crisp cel edges.
+// Single atlas tap (mipmapped texture2D — no textureLod). Fade when sub-pixel.
 vec4 weather = texture2D(uWeatherAtlas, weatherUv);
-float fbmW = celTone3(weather.r, 0.35, 0.65);
-float crackW = celTone3(weather.g, 0.4, 0.7);
-float cellW = celTone3(weather.b, 0.35, 0.62);
-float streakW = celTone3(weather.a, 0.45, 0.72);
+float atlasAa = smoothstep(0.5, 1.0, fwidth(weatherUv.x) + fwidth(weatherUv.y));
+float fbmW = mix(celTone3(weather.r, 0.35, 0.65), 0.55, atlasAa);
+float crackW = mix(celTone3(weather.g, 0.4, 0.7), 0.55, atlasAa);
+float cellW = mix(celTone3(weather.b, 0.35, 0.62), 0.55, atlasAa);
+float streakW = mix(celTone3(weather.a, 0.45, 0.72), 0.55, atlasAa);
 float detail = clamp(uWeatherDetail, 0.0, 1.0);
 float midGate = step(0.2, detail);
 float nearGate = step(0.7, detail);
@@ -523,7 +541,11 @@ pDamp /= pSum; pLeak /= pSum; pRust /= pSum; pPeel /= pSum; pStruct /= pSum; pCl
 float facadeWear = mix(
   0.35,
   1.0,
-  celTone3(decayValueNoise(vWorld.xz * 0.05 + side * 2.1 + vSeed * 1.7 + bh0), 0.38, 0.62)
+  aaPattern(
+    celTone3(decayValueNoise(vWorld.xz * 0.05 + side * 2.1 + vSeed * 1.7 + bh0), 0.38, 0.62),
+    0.55,
+    vWorld.x * 0.05 + vWorld.z * 0.05
+  )
 );
 float claimGate = 1.0 - bandClaimed;
 vec3 fadeBrick = vec3(0.604, 0.353, 0.298); // #9A5A4C
@@ -595,7 +617,12 @@ col = mix(col, mix(col, saltCol, 0.9), saltBand * saltTone * failGate * midGate 
 float winFreq = mix(1.25, 1.85, bh4);
 float winIdx = floor(fract(winAlong * winFreq + vSeed + bh0) * 6.0);
 float winHash = fract(sin((vSeed * 45.1 + winIdx * 19.7 + bh1 * 11.0) * 43758.5453));
-winCell = celStrip(fract(winAlong * winFreq + vSeed + bh2) - 0.5, 0.22);
+float winHalf = max(0.22, fwidth(winAlong * winFreq) * 2.0);
+winCell = aaPattern(
+  celStrip(fract(winAlong * winFreq + vSeed + bh2) - 0.5, winHalf),
+  0.5,
+  winAlong * winFreq
+);
 float winBandLo = mix(0.08, 0.2, bh3);
 float winBandHi = mix(0.68, 0.95, bh5);
 winBand = celStep(relY, winBandLo) * (1.0 - celStep(relY, winBandHi));
@@ -657,11 +684,14 @@ float dripAnchor = max(
   max(parapetBand * step(0.4, bh3), max(dripGutter * step(0.35, bh2), stackBase))
 );
 float streakLen = mix(0.14, 0.42, bh1);
-float halfW = mix(0.035, 0.07, bh2);
-float coreW = halfW * 0.45;
+// Never thinner than ~2 screen pixels (fwidth ≈ 1 px in streakU space).
+float px2 = max(fwidth(streakU) * 2.0, 0.02);
+float halfW = max(mix(0.045, 0.09, bh2), px2);
+float coreW = max(halfW * 0.45, px2 * 0.55);
 float cx = streakSlot - (1.0 - coverCap * 0.5);
-float edgeStrip = activeCol * dripAnchor * celStrip(cx, halfW);
-float coreStrip = activeCol * dripAnchor * celStrip(cx, coreW);
+float streakFade = smoothstep(0.5, 1.0, fwidth(streakU));
+float edgeStrip = activeCol * dripAnchor * celStrip(cx, halfW) * (1.0 - streakFade);
+float coreStrip = activeCol * dripAnchor * celStrip(cx, coreW) * (1.0 - streakFade);
 float anchorY = max(max(0.2 * step(0.01, sillBand), 0.85 * step(0.01, parapetBand)), max(0.94 * step(0.01, dripGutter), 0.08 * step(0.01, stackBase)));
 float below = celStep(relY, anchorY - streakLen) * (1.0 - celStep(relY, anchorY + 0.02));
 // Taper: wider near anchor, narrower toward tip (flat step, not noise).
@@ -814,11 +844,13 @@ col = mix(col, deeper, gutterAmt * gutterGate * gutterEdgeBand * 0.85);
   float sdf = sdf1;
   sdf = mix(sdf, min(sdf, sdf2), use2);
   sdf = mix(sdf, min(sdf, sdf3), use3);
-  // Jagged edge from posterized noise (cel, not grain).
+  // Jagged edge from posterized noise (cel, not grain) — stable, fwidth-softened.
   float jag = (celTone3(fbmW, 0.4, 0.65) - 0.55) * 0.04;
   sdf += jag * damaged;
-  float biteIn = damaged * (1.0 - celStep(sdf, 0.0));
-  if (biteIn > 0.5) {
+  float biteAa = max(fwidth(sdf) * 1.5, 0.012);
+  float biteIn = damaged * (1.0 - smoothstep(-biteAa, biteAa, sdf));
+  // Smooth discard threshold (no hard per-frame edge flicker).
+  if (biteIn > 0.85) {
     discard;
   }
   // Interior rim — flat soot with lighter edge (~15px readable at default zoom).
@@ -868,7 +900,11 @@ if (uGrunge > 0.5) {
   // Rust umber + sparse bright accents.
   vec3 rustU = vec3(0.478, 0.247, 0.133); // #7A3F22
   vec3 rustB = vec3(0.647, 0.322, 0.165); // #A5522A
-  float rustPick = step(0.72, fract(vSeed * 17.1 + alongFace * 0.3));
+  float rustPick = aaPattern(
+    step(0.72, fract(vSeed * 17.1 + alongFace * 0.3)),
+    0.35,
+    alongFace * 0.3
+  );
   col = mix(col, mix(rustU, rustB, rustPick), edge * gAmt * max(isIndustry, isIndBrick) * 0.45 * claimGate);
   // Mildew / muted moss only on ledges + damp.
   float ledgeG = smoothstep(0.06, 0.14, relY) * (1.0 - smoothstep(0.16, 0.24, relY));

@@ -16,7 +16,7 @@ import {
 
 export const WEATHERING_ATLAS_SIZE = 256
 /** Bump when bake layout changes so HMR rebuilds the cached texture. */
-export const WEATHERING_ATLAS_VERSION = 2
+export const WEATHERING_ATLAS_VERSION = 3
 
 /** Fixed hash → 0–1 (no Math.random). */
 function hash2(x: number, y: number, salt: number): number {
@@ -150,7 +150,7 @@ export function getWeatheringAtlas(): DataTexture {
   tex.generateMipmaps = true
   tex.minFilter = LinearMipmapLinearFilter
   tex.magFilter = LinearFilter
-  tex.anisotropy = 8
+  tex.anisotropy = 4
   tex.needsUpdate = true
   tex.name = `decay-weathering-atlas-v${WEATHERING_ATLAS_VERSION}`
   cached = tex
