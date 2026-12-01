@@ -21,11 +21,18 @@ import {
   assignCellBandsProjected,
   cellBandsChanged,
   lodCellIndex,
+  lodPxThresholds,
   LOD_CELL_DIV,
   reportLodTier,
   type DetailLevel,
   type LodBand,
 } from './detailLod.ts'
+import {
+  lodTraceBeginFrame,
+  lodTraceEnabled,
+  lodTraceEndFrame,
+  lodTraceMeshCounts,
+} from './lodTrace.ts'
 
 type PlaceLike = {
   form?: string | null
@@ -238,13 +245,15 @@ export function LodArchetypeMeshes({
 
   useLayoutEffect(() => {
     lastBands.current = null
+    lastCamKey.current = ''
+    lodDirty.current = true
     // Start mid so first frame isn’t all far boxes before useFrame runs.
     const midFill: LodBand[] = new Array(LOD_CELL_DIV * LOD_CELL_DIV).fill('mid')
     applyBands(midFill)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matrices, cellOf, detailLevel, wearMaterial, cellHeights])
 
-  // Wear-only refresh — reuse last band assignment.
+  // Wear-only refresh — reuse last band assignment (attrs only; never rewrite matrices).
   useLayoutEffect(() => {
     const { near, mid, far } = bandIndexRef.current
     const nMesh = nearRef.current
@@ -258,8 +267,9 @@ export function LodArchetypeMeshes({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wearRevision, wearOf, stageOf, reclaimLitOf, claimBandsOf, wearMaterial])
 
-  const frameSkip = useRef(0)
   const lastCamKey = useRef('')
+  /** Single writer: only this path may rewrite tier matrices (dirty flag). */
+  const lodDirty = useRef(true)
   useFrame(({ camera, size }) => {
     if (typeof document !== 'undefined' && document.hidden) return
     // At tight ortho zoom, skip near-band shadow casts — color pass already has
@@ -272,25 +282,55 @@ export function LodArchetypeMeshes({
         : 0
       nearMesh.castShadow = !!castShadows && orthoZoom < 4
     }
-    // Throttle LOD: every 2nd frame, or when camera/zoom moved past threshold.
-    frameSkip.current += 1
+
+    // Camera fingerprint from matrix + zoom (quantized) — pure function input.
     const zoom =
       (camera as { isOrthographicCamera?: boolean; zoom?: number })
         .isOrthographicCamera
         ? (camera as { zoom: number }).zoom
         : 1
-    const camKey = `${camera.position.x.toFixed(1)}|${camera.position.y.toFixed(1)}|${camera.position.z.toFixed(1)}|${zoom.toFixed(3)}|${size.height}`
-    const camMoved = camKey !== lastCamKey.current
-    if (!camMoved && frameSkip.current % 2 !== 0) {
+    const e = camera.matrixWorld.elements
+    const camKey = `${e[12].toFixed(3)}|${e[13].toFixed(3)}|${e[14].toFixed(3)}|${e[0].toFixed(4)}|${e[5].toFixed(4)}|${e[10].toFixed(4)}|${zoom.toFixed(4)}|${size.height}`
+    const camStill = camKey === lastCamKey.current && !lodDirty.current
+
+    if (camStill) {
+      // (a) Camera + timeline unchanged → DO NOTHING: no re-sort, no count/matrix rewrite.
       const { near, mid, far } = bandIndexRef.current
-      reportLodTier(meshIdRef.current, {
-        near: near.length,
-        mid: mid.length,
-        far: far.length,
-      })
+      const counts = { near: near.length, mid: mid.length, far: far.length }
+      reportLodTier(meshIdRef.current, counts)
+      if (lodTraceEnabled()) {
+        lodTraceBeginFrame(true)
+        lodTraceMeshCounts(meshIdRef.current, counts, true)
+        const thr = lodPxThresholds(detailLevel)
+        const samples = []
+        const bands = lastBands.current
+        if (bands) {
+          for (let c = 0; c < bands.length; c++) {
+            samples.push({
+              meshId: meshIdRef.current,
+              cell: c,
+              tier: bands[c]!,
+              px: cellPxRef.current[c] || 0,
+              nearPx: thr.near,
+              midPx: thr.mid,
+            })
+          }
+        }
+        lodTraceEndFrame(
+          true,
+          samples,
+          [],
+          [],
+          new Map([[meshIdRef.current, counts]]),
+        )
+      }
       return
     }
+
     lastCamKey.current = camKey
+    lodDirty.current = false
+    lodTraceBeginFrame(false)
+
     // Hysteresis uses pre-cap bands so the soft near-cap cannot fight the threshold.
     const raw = assignCellBandsProjected({
       camera,
@@ -301,6 +341,7 @@ export function LodArchetypeMeshes({
       cellCounts,
       prevBands: lastBands.current,
       outPx: cellPxRef.current,
+      freezeSmooth: false,
     })
     if (!cellBandsChanged(lastBands.current, raw)) {
       const { near, mid, far } = bandIndexRef.current
@@ -317,6 +358,38 @@ export function LodArchetypeMeshes({
     applyNearInstanceCap(bands, cellPxRef.current, cellCounts)
     applyMidInstanceCap(bands, cellPxRef.current, cellCounts)
     applyBands(bands)
+
+    if (lodTraceEnabled()) {
+      const thr = lodPxThresholds(detailLevel)
+      const seen = new Map<number, number>()
+      const doubleDrawn: number[] = []
+      for (let i = 0; i < places.length; i++) {
+        const cell = cellOf[i]!
+        const b = bands[cell]
+        if (!b || b === 'culled') continue
+        const n = (seen.get(cell) || 0) + 1
+        seen.set(cell, n)
+        if (n > 1) doubleDrawn.push(cell)
+      }
+      const { near, mid, far } = bandIndexRef.current
+      const counts = { near: near.length, mid: mid.length, far: far.length }
+      lodTraceMeshCounts(meshIdRef.current, counts, false)
+      const samples = bands.map((tier, cell) => ({
+        meshId: meshIdRef.current,
+        cell,
+        tier,
+        px: cellPxRef.current[cell] || 0,
+        nearPx: thr.near,
+        midPx: thr.mid,
+      }))
+      lodTraceEndFrame(
+        false,
+        samples,
+        doubleDrawn,
+        [],
+        new Map([[meshIdRef.current, counts]]),
+      )
+    }
   })
 
   const mat = wearMaterial ?? undefined

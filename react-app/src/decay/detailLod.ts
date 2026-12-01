@@ -42,12 +42,16 @@ export const LOD_MID_PX = 8
  * Leave a higher tier only after falling below enterThreshold × this ratio
  * (switch up at S, switch down at 0.85·S). Absolute floor still applies.
  */
-/** 15% dead-band: switch up at S, leave only below 0.85·S. */
-export const LOD_HYSTERESIS_RATIO = 0.85
+/** 20% dead-band: switch up at S, leave only below 0.80·S. */
+export const LOD_HYSTERESIS_RATIO = 0.8
 /** Absolute px floor added to ratio hysteresis (anti-chatter). */
-export const LOD_HYSTERESIS_PX = 1.5
-/** EMA toward new projected size — smooths LOD decisions across frames. */
-export const LOD_PX_SMOOTH = 0.28
+export const LOD_HYSTERESIS_PX = 2
+/** EMA toward new projected size — snap when |delta| < epsilon. */
+export const LOD_PX_SMOOTH = 0.35
+/** Snap smoothed px when within this of raw (stops creep across thresholds). */
+export const LOD_PX_SNAP_EPS = 0.35
+/** Minimum dwell (ms) before a cell may change tier again. */
+export const LOD_TIER_DWELL_MS = 400
 /**
  * Soft cap on near-band instances (city-wide across all LodArchetypeMeshes).
  * Excess smallest projected cells demote to mid so FPS stays ≥ 60.
@@ -189,6 +193,8 @@ export type AssignBandsOpts = {
   /** Projected px scratch (length div²) — filled for callers / demotion. */
   outPx?: Float32Array
   div?: number
+  /** Freeze smoothed px (camera still — no EMA creep). */
+  freezeSmooth?: boolean
 }
 
 const _frustum = new Frustum()
@@ -200,6 +206,8 @@ const _lookDir = new Vector3()
 /** Smoothed projected px per cell (EMA) — shared across assign calls. */
 let _smoothPx = new Float32Array(LOD_CELL_DIV * LOD_CELL_DIV)
 let _smoothPxDiv = LOD_CELL_DIV
+/** Last tier-change timestamp (ms) per cell — dwell lock. */
+let _tierChangeMs = new Float64Array(LOD_CELL_DIV * LOD_CELL_DIV)
 
 /**
  * True when the cell’s world AABB intersects the camera frustum.
@@ -253,6 +261,9 @@ export function assignCellBandsProjected(opts: AssignBandsOpts): LodBand[] {
   const camX = cam.position.x
   const camY = cam.position.y
   const camZ = cam.position.z
+  const nowMs = typeof performance !== 'undefined' ? performance.now() : 0
+  /** When true, freeze EMA (caller already decided camera is still). */
+  const freezeSmooth = opts.freezeSmooth === true
 
   cam.updateMatrixWorld()
   _projScreen.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
@@ -312,12 +323,19 @@ export function assignCellBandsProjected(opts: AssignBandsOpts): LodBand[] {
     if (div !== _smoothPxDiv || _smoothPx.length < div * div) {
       _smoothPx = new Float32Array(div * div)
       _smoothPxDiv = div
+      _tierChangeMs = new Float64Array(div * div)
     }
     const prevPx = _smoothPx[i] ?? 0
-    const px =
-      prevPx > 0
-        ? prevPx * (1 - LOD_PX_SMOOTH) + pxRaw * LOD_PX_SMOOTH
-        : pxRaw
+    let px: number
+    if (freezeSmooth && prevPx > 0) {
+      // Camera still — freeze smoothed size (no creep across thresholds).
+      px = prevPx
+    } else if (prevPx > 0) {
+      px = prevPx * (1 - LOD_PX_SMOOTH) + pxRaw * LOD_PX_SMOOTH
+      if (Math.abs(px - pxRaw) < LOD_PX_SNAP_EPS) px = pxRaw
+    } else {
+      px = pxRaw
+    }
     _smoothPx[i] = px
     pxOut[i] = px
     const prev = opts.prevBands?.[i] ?? null
@@ -331,6 +349,17 @@ export function assignCellBandsProjected(opts: AssignBandsOpts): LodBand[] {
     const midDisk = viewRadius * 0.55
     if (band === 'near' && distFocus > nearDisk) band = distFocus > midDisk ? 'far' : 'mid'
     else if (band === 'mid' && distFocus > midDisk) band = 'far'
+    // Dwell lock: refuse tier change until LOD_TIER_DWELL_MS after last change.
+    if (
+      prev &&
+      prev !== 'culled' &&
+      band !== prev &&
+      nowMs - (_tierChangeMs[i] || 0) < LOD_TIER_DWELL_MS
+    ) {
+      band = prev
+    } else if (prev && band !== prev) {
+      _tierChangeMs[i] = nowMs
+    }
     out[i] = band
   }
   return out
@@ -376,7 +405,10 @@ export function applyNearInstanceCap(
     nearCells.push(i)
   }
   if (nearN <= cap) return 0
-  nearCells.sort((a, b) => (cellPx[a] || 0) - (cellPx[b] || 0))
+  // Stable: tie-break by cell id so equal-size cells never swap order.
+  nearCells.sort(
+    (a, b) => (cellPx[a] || 0) - (cellPx[b] || 0) || a - b,
+  )
   let demoted = 0
   for (const i of nearCells) {
     if (nearN <= cap) break
@@ -407,7 +439,9 @@ export function applyMidInstanceCap(
     midCells.push(i)
   }
   if (midN <= cap) return 0
-  midCells.sort((a, b) => (cellPx[a] || 0) - (cellPx[b] || 0))
+  midCells.sort(
+    (a, b) => (cellPx[a] || 0) - (cellPx[b] || 0) || a - b,
+  )
   let demoted = 0
   for (const i of midCells) {
     if (midN <= cap) break
