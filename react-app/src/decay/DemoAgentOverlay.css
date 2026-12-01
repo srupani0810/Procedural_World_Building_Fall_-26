@@ -1,0 +1,217 @@
+.demo-agent-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  pointer-events: none;
+  overflow: hidden;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.demo-agent-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.demo-agent-lot {
+  animation: demo-agent-pulse 0.8s ease-in-out infinite;
+}
+
+@keyframes demo-agent-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    stroke-width: 3;
+  }
+  50% {
+    opacity: 1;
+    stroke-width: 4;
+  }
+}
+
+.demo-agent-chip {
+  position: absolute;
+  transform: translateY(-50%);
+  max-width: 320px;
+  pointer-events: none;
+}
+
+.demo-agent-chip-lot {
+  background: rgba(10, 10, 10, 0.85);
+  color: #f2e6c8;
+  font-size: 14px;
+  line-height: 1.35;
+  padding: 6px 10px;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.demo-agent-chip-action {
+  margin-top: 4px;
+  display: inline-block;
+  background: rgba(10, 10, 10, 0.85);
+  border: 1px solid;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  padding: 4px 8px;
+  border-radius: 3px;
+  text-transform: uppercase;
+}
+
+.demo-agent-cursor {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  transform: translate(-4px, -2px);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.demo-agent-cursor-ptr {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  border-left: 11px solid #e23b2f;
+  border-right: 7px solid transparent;
+  border-bottom: 16px solid transparent;
+  filter: drop-shadow(0 0 0 2px #fff) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+}
+
+.demo-agent-cursor-ring {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #e23b2f;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7);
+  opacity: 0.95;
+}
+
+.demo-agent-cursor.is-click {
+  animation: demo-agent-click 250ms ease-in-out;
+}
+
+.demo-agent-cursor.is-click .demo-agent-cursor-ring {
+  animation: demo-agent-ring 250ms ease-out;
+}
+
+@keyframes demo-agent-click {
+  0%,
+  100% {
+    transform: translate(-4px, -2px) scale(1);
+  }
+  45% {
+    transform: translate(-4px, -2px) scale(0.8);
+  }
+}
+
+@keyframes demo-agent-ring {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+.demo-agent-cursor-tag {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  background: #e23b2f;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 5px;
+  border-radius: 2px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.demo-agent-ticker {
+  position: absolute;
+  left: 16px;
+  bottom: 108px;
+  min-width: 240px;
+  max-width: min(420px, 46vw);
+  background: rgba(10, 10, 10, 0.82);
+  border: 1px solid rgba(242, 230, 200, 0.18);
+  padding: 8px 10px;
+  border-radius: 4px;
+  color: #f2e6c8;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.demo-agent-ticker-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.demo-agent-ticker-t {
+  color: #e23b2f;
+  margin-right: 8px;
+}
+
+.demo-agent-paused {
+  margin-top: 4px;
+  color: #e8a84a;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.demo-agent-counters {
+  position: absolute;
+  top: 58px;
+  right: 16px;
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.demo-agent-counters span {
+  background: rgba(10, 10, 10, 0.88);
+  color: #f2e6c8;
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(242, 230, 200, 0.2);
+  transition: transform 0.25s ease, background 0.25s ease;
+}
+
+.demo-agent-counters span.is-bump {
+  transform: scale(1.12);
+  background: #e23b2f;
+  color: #fff;
+}
+
+.demo-agent-toggle {
+  position: absolute;
+  left: 16px;
+  bottom: 72px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(10, 10, 10, 0.82);
+  color: #f2e6c8;
+  font-size: 11px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  pointer-events: auto;
+  cursor: pointer;
+  border: 1px solid rgba(242, 230, 200, 0.18);
+}
+
+.demo-agent-toggle input {
+  accent-color: #e23b2f;
+}

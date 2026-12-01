@@ -583,7 +583,7 @@ export function jobFromClaimAction(
 }
 
 export function jobFromAdoptAction(
-  action: Extract<AgentAction, { kind: 'adopt' }>,
+  action: Extract<AgentAction, { kind: 'adopt' | 'add' }>,
   geom: {
     yaw: number
     width: number
