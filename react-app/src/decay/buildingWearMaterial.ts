@@ -268,12 +268,16 @@ float celStrip(float d, float halfW) {
   float aa = max(fwidth(d) * 1.35, 0.01);
   return 1.0 - smoothstep(halfW - aa, halfW + aa, abs(d));
 }
-// Sub-pixel procedural detail → flat average (kills shimmer on orbit/zoom).
+// Pattern period in screen px < 3 → fade to mean (fwidth / dFdx).
 float aaFadeAmt(float coord) {
-  return smoothstep(0.5, 1.0, fwidth(coord));
+  return smoothstep(0.33, 1.0, fwidth(coord) * 3.0);
 }
 float aaPattern(float pattern, float avg, float coord) {
   return mix(pattern, avg, aaFadeAmt(coord));
+}
+// Quantise 0–1 hash to 8 steps (world-stable, camera-independent).
+float toneJitter8(float h) {
+  return floor(clamp(h, 0.0, 0.999) * 8.0) / 7.0;
 }
 
 // Claim warm-window emissive (set in color_fragment; consumed in emissive_fragment).
@@ -300,10 +304,13 @@ const FRAG_CHUNK = /* glsl */ `
 
 float wear = clamp(vWear, 0.0, 3.0);
 float stage = floor(vStage + 0.5);
+// Stage New (wear≈0) → no weathering. Ramp only with age.
+float wearAlive = smoothstep(0.0, 0.1, wear);
+float stageNew = 1.0 - smoothstep(0.05, 0.55, stage);
 // Big failures follow stage; continuous wear drives base soot / fade / dust / light streaks.
-float abandoned = smoothstep(1.45, 2.05, stage);
-float reclaim = smoothstep(2.45, 2.95, stage);
-float settledGate = smoothstep(0.45, 1.05, stage);
+float abandoned = smoothstep(1.45, 2.05, stage) * wearAlive;
+float reclaim = smoothstep(2.45, 2.95, stage) * wearAlive;
+float settledGate = smoothstep(0.45, 1.05, stage) * wearAlive;
 float failGate = clamp(abandoned + reclaim, 0.0, 1.0);
 float isIndustry = 1.0 - step(0.5, vLandUse);
 
@@ -317,9 +324,9 @@ float panelCap = uGeoGate.y;
 float gutterAmt = uGeoGate.z;
 float gutterStart = uGeoGate.w;
 
-// Base dust/grime scale with continuous wear (present on settled lots by 48s).
-float dustAmt = mix(0.06, 0.34, clamp(wear / 2.2, 0.0, 1.0));
-float grimeAmt = mix(0.05, 0.42, clamp(wear / 2.4, 0.0, 1.0)) * 0.7;
+// Dust/grime: zero at New (wear 0); ramp with age only.
+float dustAmt = mix(0.0, 0.34, clamp(wear / 2.2, 0.0, 1.0)) * wearAlive;
+float grimeAmt = mix(0.0, 0.42, clamp(wear / 2.4, 0.0, 1.0)) * 0.7 * wearAlive;
 // Housing mildest: less dust/grime/rust than industry / commerce.
 float isHousing = step(1.5, vLandUse) * (1.0 - step(2.5, vLandUse));
 float isCommerce = step(0.5, vLandUse) * (1.0 - step(1.5, vLandUse));
@@ -358,11 +365,23 @@ float creamWall = step(2.5, vMatId) * (1.0 - step(3.5, vMatId));
 
 // Kit: baked Before vertex colors. City boxes / far shells: wall-family tone.
 vec3 vertBase = diffuseColor.rgb * vBakeColor;
-// Brick-family boxes: seed picks base maroon vs light rust so orbit still reads walkup.
+// Brick-family boxes: 8-step world hash picks clean new-wall vs aged base (not reclaimed deep).
 float isBrick0 = 1.0 - step(0.5, vMatId);
-vec3 boxTone = mix(baseTone, lightTone, isBrick0 * step(0.5, vSeed));
+float seed8 = toneJitter8(vSeed);
+vec3 newWallTone = mix(baseTone, lightTone, 0.62); // clean New — never deepTone/reclaimed
+vec3 agedBoxTone = mix(baseTone, lightTone, isBrick0 * step(0.5, seed8));
+vec3 boxTone = mix(newWallTone, agedBoxTone, wearAlive);
 vec3 col = mix(boxTone, vertBase, step(0.5, uUseVertexBase));
 col *= 1.0 + 0.0 * uEra;
+
+// Continuous LOD detail fade from projected building height (px) + uniform.
+// Far / far-mid → 0: flat wall+roof+stage tint only (no stripes/grain/rims).
+float projectedBuildingPx = 1.0 / max(fwidth(relY), 1e-5);
+float screenDetail = smoothstep(6.0, 22.0, projectedBuildingPx);
+float detailFade = clamp(uWeatherDetail, 0.0, 1.0) * screenDetail;
+float midGate = smoothstep(0.12, 0.38, detailFade);
+float nearGate = smoothstep(0.62, 0.88, detailFade);
+float farOnly = 1.0 - midGate;
 
 // City boxes: slate roof, storyboard trim, lilac glass (no new attrs).
 float isBox = 1.0 - step(0.5, uUseVertexBase);
@@ -373,34 +392,33 @@ float beltBand = smoothstep(0.28, 0.32, relY) * (1.0 - smoothstep(0.34, 0.38, re
 // Cream trim on brick and dusty-blue commerce (Stage 3); no brick accents on commerce.
 vec3 trimTone = uToneCream;
 col = mix(col, uToneSlate, isBox * roofCap);
-float trimAmt = isBox * max(max(corniceBand, stoopBand * 0.55), beltBand);
+float trimAmt = isBox * max(max(corniceBand, stoopBand * 0.55), beltBand) * midGate;
 col = mix(col, trimTone, trimAmt);
-// Illustration: thin darker rim at roof edge + building base (existing local Y, no outline pass).
+// Illustration rims — only when weathered + near/mid detail (no New halos / far shimmer).
 if (uIllustration > 0.5) {
   float roofRim = smoothstep(0.86, 0.92, relY) * (1.0 - smoothstep(0.96, 0.995, relY));
   float baseRim = 1.0 - smoothstep(0.0, 0.045, relY);
-  float edgeRim = max(roofRim, baseRim);
+  float edgeRim = max(roofRim, baseRim) * wearAlive * midGate;
   col = mix(col, mix(col, deepTone, 0.78), edgeRim * 0.92);
 }
 float winAlong0 = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
-float winCell0Raw = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong0 * 1.55 + vSeed) - 0.5));
-// Tall facades: vertical window stripes shimmer when thinner than ~2 px — fade out.
+float winCell0Raw = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong0 * 1.55 + seed8) - 0.5));
 float winCell0 = aaPattern(winCell0Raw, 0.55, winAlong0 * 1.55);
 float winBand0 = smoothstep(0.12, 0.28, relY) * (1.0 - smoothstep(0.72, 0.92, relY));
-float winMask0 = face * winBand0 * winCell0;
+float winMask0 = face * winBand0 * winCell0 * midGate;
 col = mix(col, uGlassSoft, isBox * winMask0 * (1.0 - step(1.5, stage)) * 0.85);
 
-// Large-scale blotches only (posterized) — fade when sub-pixel (no grain shimmer).
+// Large-scale blotches — off at New and far; fade when sub-pixel.
 float blotch = aaPattern(
   celTone3(decayValueNoise(vWorld.xz * 0.12 + vSeed * 3.1), 0.4, 0.68),
   0.55,
   vWorld.x * 0.12 + vWorld.z * 0.12
-);
+) * wearAlive * midGate;
 float blotch2 = aaPattern(
   celTone3(decayValueNoise(vWorld.xz * 0.22 + vSeed * 7.7), 0.42, 0.7),
   0.55,
   vWorld.x * 0.22 + vWorld.z * 0.22
-);
+) * wearAlive * midGate;
 
 float bandTint = relY < 0.34 ? vClaimG : (relY < 0.67 ? vClaimM : vClaimT);
 float bandClaimed = step(0.5, bandTint);
@@ -412,7 +430,7 @@ vec3 deeper = mix(col, deepTone, 0.82);
 vec3 abandonWall = mix(col, vec3(0.604, 0.353, 0.298), 0.72); // #9A5A4C
 // Quantize dust/grime strength to 2–3 flat tones.
 float dustTone = celTone3(dustAmt * useMild, 0.12, 0.24);
-col = mix(col, lighter, dustTone * 0.55);
+col = mix(col, lighter, dustTone * 0.55 * midGate);
 col = mix(col, abandonWall, abandoned * (0.35 + 0.45 * isIndustry + 0.2 * isIndBrick) * useMild * (1.0 - bandClaimed));
 float baseGrime = 1.0 - celStep(relY, 0.42);
 float grimeMask = baseGrime * mix(0.55, 1.0, step(0.4, blotch2));
@@ -442,12 +460,12 @@ float alongFace = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
 // Per-building hash from instance world xz + aSeed (plot proxy). No new attrs.
 // (GLSL ES 1.0: no nested functions — inline hash.)
 // Few base hashes; derive the rest (cheaper than 14× sin per fragment).
-float bh0 = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 0.11, vec2(127.1, 311.7))) * 43758.5453);
-float bh1 = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 1.73, vec2(127.1, 311.7))) * 43758.5453);
-float bh2 = fract(bh0 * 17.13 + bh1 * 9.71);
-float bh3 = fract(bh1 * 13.27 + bh0 * 5.93);
-float bh4 = fract(bh0 * 23.01 + 0.37);
-float bh5 = fract(bh1 * 19.47 + 0.61);
+float bh0 = toneJitter8(fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 0.11, vec2(127.1, 311.7))) * 43758.5453));
+float bh1 = toneJitter8(fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 1.73, vec2(127.1, 311.7))) * 43758.5453));
+float bh2 = toneJitter8(fract(bh0 * 17.13 + bh1 * 9.71));
+float bh3 = toneJitter8(fract(bh1 * 13.27 + bh0 * 5.93));
+float bh4 = toneJitter8(fract(bh0 * 23.01 + 0.37));
+float bh5 = toneJitter8(fract(bh1 * 19.47 + 0.61));
 float bhSideA = fract(bh2 + side * 0.17);
 float bhSideB = fract(bh3 + side * 0.29);
 float bhMoss = fract(bh0 * 11.0 + 0.19);
@@ -473,10 +491,8 @@ float fbmW = mix(celTone3(weather.r, 0.35, 0.65), 0.55, atlasAa);
 float crackW = mix(celTone3(weather.g, 0.4, 0.7), 0.55, atlasAa);
 float cellW = mix(celTone3(weather.b, 0.35, 0.62), 0.55, atlasAa);
 float streakW = mix(celTone3(weather.a, 0.45, 0.72), 0.55, atlasAa);
-float detail = clamp(uWeatherDetail, 0.0, 1.0);
-float midGate = step(0.2, detail);
-float nearGate = step(0.7, detail);
-float farOnly = 1.0 - midGate;
+// midGate / nearGate / farOnly / detailFade set above from projected px + uWeatherDetail.
+float detail = detailFade;
 // Absence age A in years (wear 0–3 ↔ 0–60y). Onset table matches weatheringYears.ts.
 float years = clamp(wear, 0.0, 3.0) * 20.0;
 // Housing mild / industry leads — maintenance lag proxy without new attrs.
@@ -555,12 +571,13 @@ vec3 mossMid = vec3(0.498, 0.561, 0.353); // #7F8F5A
 vec3 ivyDeep = vec3(0.310, 0.420, 0.271); // #4F6B45
 vec3 sageM = vec3(0.604, 0.655, 0.478); // #9AA77A
 vec3 lichenC = vec3(0.788, 0.824, 0.659); // #C9D2A8
-// ±4% value shift inside stage palettes (never new hues).
+// ±4% value shift — 8-step world hash; muted at New / far.
 float valShift = mix(0.96, 1.04, bh0);
+valShift = mix(1.0, valShift, wearAlive * midGate);
 fadeBrick *= valShift;
-chalkPlaster *= mix(0.96, 1.04, bh1);
-rustBleed *= mix(0.96, 1.04, bh2);
-mossMid *= mix(0.96, 1.04, bh3);
+chalkPlaster *= mix(1.0, mix(0.96, 1.04, bh1), wearAlive * midGate);
+rustBleed *= mix(1.0, mix(0.96, 1.04, bh2), wearAlive * midGate);
+mossMid *= mix(1.0, mix(0.96, 1.04, bh3), wearAlive * midGate);
 
 // Far: colour ramp only — mild desat / darken + roof tone.
 {
@@ -590,7 +607,7 @@ float winCell = 0.0;
 float winMask = 0.0;
 vec3 rustCol = max(mix(rustBleed, mix(uRustBase, uRustDeep, 0.4), 0.35), uDeepPlaster * 0.85);
 
-if (midGate > 0.5) {
+if (midGate > 0.02) {
 
 // Soot under cornices / stacks — flat band (2 tones).
 float sootBand = max(celStep(relY, 0.86) * (1.0 - celStep(relY, 0.97)), isIndBrick * face * 0.35);
@@ -732,7 +749,7 @@ col = mix(col, mix(col, vec3(0.22, 0.28, 0.2), 0.72), northFace * dampMask * cel
 } // midGate
 
 // —— P2 NEAR only: cracks, spall, mortar, lichen, ivy (skipped when detail < 0.7) ——
-if (nearGate > 0.5) {
+if (nearGate > 0.02) {
 float ivyH = mix(0.18, 0.85, ivyM * mix(0.7, 1.15, bhIvy));
 float ivyColU = fract(alongFace * mix(0.35, 0.55, bh2) + bh3);
 float ivyCol = step(0.82, ivyColU) * celStrip(ivyColU - 0.91, 0.04);
@@ -823,7 +840,7 @@ col = mix(col, deeper, gutterAmt * gutterGate * gutterEdgeBand * 0.85);
 {
   float rimQ = clamp(length(vWorld.xz) / 240.0, 0.0, 1.0);
   float qualify = 0.32 + isIndustry * 0.2 + rimQ * 0.18 + wear * 0.08 - isHousing * 0.1;
-  float damaged = step(1.0 - clamp(qualify, 0.2, 0.55), bh0) * celGate(wear, 1.15) * midGate;
+  float damaged = step(1.0 - clamp(qualify, 0.2, 0.55), bh0) * celGate(wear, 1.15) * midGate * wearAlive;
   // Bite 1: parapet / cornice chunk.
   vec3 b1c = vec3(mix(-0.35, 0.35, bh1), 0.88, mix(-0.35, 0.35, bh2));
   vec3 b1h = vec3(mix(0.12, 0.22, bh3), mix(0.08, 0.16, bh4), mix(0.12, 0.22, bh5));
@@ -870,7 +887,8 @@ col = mix(col, deeper, gutterAmt * gutterGate * gutterEdgeBand * 0.85);
 
 // —— Grungy end palette (PART A): continuous wear ramp, typology end mapping ——
 if (uGrunge > 0.5) {
-  float gAmt = clamp(wear / 3.0, 0.0, 1.0);
+  // Grungy end palette must stay 0 at New (wear 0 / STAGE New).
+  float gAmt = clamp(wear / 3.0, 0.0, 1.0) * wearAlive;
   // Settled: slight dim / warm soot film before full abandon.
   float settledDim = smoothstep(0.4, 1.15, wear) * (1.0 - smoothstep(1.6, 2.2, wear));
   col *= 1.0 - settledDim * 0.12;
@@ -1112,10 +1130,10 @@ export function syncWearUniforms(
   u.uIllustration.value = illustration ? 1 : 0
   u.uWeatherAtlas.value = getWeatheringAtlas()
   u.uGrunge.value = grunge ? 1 : 0
-  // Illustration (city + kits): mid-tier only — cel patches, no near cracks/mortar/spall.
-  // Lab / 3D non-illustration kits keep near-tier fine cues.
+  // Detail is continuous in-shader via projectedBuildingPx (far→0, near→1).
+  // Illustration keeps full budget; far tiers flatten via screenDetail fade.
   if (illustration) {
-    u.uWeatherDetail.value = 0.45
+    u.uWeatherDetail.value = 1
   } else if (u.uUseVertexBase.value > 0.5) {
     u.uWeatherDetail.value = 1
   } else if (u.uWeatherDetail.value < 0.05) {
