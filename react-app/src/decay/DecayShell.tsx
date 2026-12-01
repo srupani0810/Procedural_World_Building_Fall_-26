@@ -38,6 +38,7 @@ import {
   LAND_USE_RULE_TEXT,
   type LandUseViewMode,
 } from './landUse.ts'
+import { JUMP_IN_ENABLED } from './jumpInFlags.ts'
 import type {
   BuildingParams,
   DecayLogFilter,
@@ -445,15 +446,17 @@ export function DecayShell({
             </button>
           </div>
           <div className="decay-tab-group" role="group" aria-label="Mode">
-            <button
-              type="button"
-              role="tab"
-              className={viewTab === 'jump' ? 'is-active' : undefined}
-              aria-selected={viewTab === 'jump'}
-              onClick={() => onViewTab('jump')}
-            >
-              Jump in
-            </button>
+            {JUMP_IN_ENABLED ? (
+              <button
+                type="button"
+                role="tab"
+                className={viewTab === 'jump' ? 'is-active' : undefined}
+                aria-selected={viewTab === 'jump'}
+                onClick={() => onViewTab('jump')}
+              >
+                Jump in
+              </button>
+            ) : null}
             {screen === 'phase1' || screen === 'phase2' ? (
               <>
                 <button

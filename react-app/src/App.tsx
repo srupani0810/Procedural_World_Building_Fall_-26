@@ -16,6 +16,7 @@ import DecayScene from './decay/DecayScene.tsx'
 import type { JumpDebugInfo } from './decay/DecayFirstPerson.tsx'
 import { DecayLoadingOverlay } from './decay/DecayLoadingOverlay.tsx'
 import { DecayShell } from './decay/DecayShell.tsx'
+import { JUMP_IN_ENABLED } from './decay/jumpInFlags.ts'
 import type { TutorialFlow } from './decay/tutorial/index.ts'
 import { clearDecayCityCache } from './decay/cityCaches.ts'
 import {
@@ -800,6 +801,13 @@ function App() {
 
   const [decayJumpFail, setDecayJumpFail] = useState<string | null>(null)
   const [decayJumpDebug, setDecayJumpDebug] = useState<string | null>(null)
+  useEffect(() => {
+    if (!JUMP_IN_ENABLED && decayViewTab === 'jump') {
+      setDecayViewTab('3d')
+      setDecayJumpFail(null)
+      setDecayJumpDebug(null)
+    }
+  }, [decayViewTab])
   const onJumpDebug = useCallback((info: JumpDebugInfo) => {
     recordJumpDebug(info)
     setDecayJumpDebug(
@@ -1059,6 +1067,7 @@ function App() {
           onScreen={onDecayScreen}
           viewTab={decayViewTab}
           onViewTab={(t) => {
+            if (t === 'jump' && !JUMP_IN_ENABLED) return
             if (t === 'jump') setDecayJumpFail(null)
             setDecayViewTab(t)
           }}
