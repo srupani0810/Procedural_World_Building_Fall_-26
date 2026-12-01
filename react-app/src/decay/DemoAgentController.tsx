@@ -156,7 +156,17 @@ export function DemoAgentController({
             const claimedSeeds: { x: number; z: number }[] = []
             for (const c of claimsRef.current) {
               const p = plots.find((pp) => pp.id === c.plotId)
-              if (p) claimedSeeds.push({ x: p.cx, z: p.cz })
+              if (p) {
+                const ring = p.buildingLine.length >= 3 ? p.buildingLine : p.ring
+                let sx = 0
+                let sz = 0
+                for (const q of ring) {
+                  sx += q.x
+                  sz += q.z
+                }
+                const n = Math.max(1, ring.length)
+                claimedSeeds.push({ x: sx / n, z: sz / n })
+              }
             }
             for (const sc of shellClaimsRef.current) {
               const sh = shells.find((b) => b.plotId === sc.plotId)
@@ -169,10 +179,18 @@ export function DemoAgentController({
               const lu = luMap.get(p.id)
               if (!lu) continue
               const cf = cityFieldsById?.get(p.id)
+              const ring = p.buildingLine.length >= 3 ? p.buildingLine : p.ring
+              let sx = 0
+              let sz = 0
+              for (const q of ring) {
+                sx += q.x
+                sz += q.z
+              }
+              const n = Math.max(1, ring.length)
               openLots.push({
                 plotId: p.id,
-                x: p.cx,
-                z: p.cz,
+                x: sx / n,
+                z: sz / n,
                 centrality: cf?.centrality ?? 0.4,
                 roadAccess: cf?.roadAccess ?? 0.4,
                 districtNoise: cf?.districtNoise ?? 0.5,

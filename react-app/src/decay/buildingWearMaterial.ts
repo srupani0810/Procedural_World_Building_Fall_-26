@@ -1100,7 +1100,10 @@ export function createBuildingWearMaterial(mat: MaterialityParams): {
     side: DoubleSide,
   })
   // fwidth() cel edges — enable derivatives on WebGL1.
-  material.extensions = { ...(material.extensions ?? {}), derivatives: true }
+  const matExt = material as MeshStandardMaterial & {
+    extensions?: { derivatives?: boolean }
+  }
+  matExt.extensions = { ...(matExt.extensions ?? {}), derivatives: true }
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWearLayers = uniforms.uWearLayers
     shader.uniforms.uWearLayers2 = uniforms.uWearLayers2

@@ -39,14 +39,9 @@ export type AssemblyJob = {
 const MAX_JOBS = 6
 const MAX_PARTS = 48
 
-const COL_NEW = new Color('#E8D4B8')
-const COL_FOUND = new Color('#C4B49A')
 const COL_FACADE = new Color('#F0E6D2')
 const COL_WINDOW = new Color('#7EB8C8')
-const COL_ROOF = new Color('#5A6E78')
-const COL_PROP = new Color('#D46852')
 const COL_SCAFF = new Color('#C9A227')
-const COL_PLANK = new Color('#A89070')
 const COL_PATCH = new Color('#EBD9B4')
 
 const _m = new Matrix4()

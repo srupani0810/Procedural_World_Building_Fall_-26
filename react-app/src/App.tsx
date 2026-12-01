@@ -383,26 +383,6 @@ function App() {
     }
   }, [])
 
-  // Auto-start Demo Agent when Phase 1 timeline ends (Phase 2) if armed / ?demo=1.
-  useEffect(() => {
-    if (!DEMO_AGENT_ENABLED) return
-    if (decayDemoPausedRef.current) return
-    if (mode !== 'decay') return
-    if (decayScreen !== 'phase2' && decayTimelineT < DECAY_INTRO_DURATION - 0.05)
-      return
-    if (decayTimelineT < DECAY_INTRO_DURATION - 0.05 && decayScreen !== 'phase2')
-      return
-    try {
-      const q = new URLSearchParams(window.location.search).get('demo')
-      if (q === '1' || decayDemoAgent) {
-        setDecayDemoAgent(true)
-        setDecayView((c) => ({ ...c, illustrationView: true }))
-      }
-    } catch {
-      /* ignore */
-    }
-  }, [decayTimelineT, decayScreen, mode, decayDemoAgent])
-
   // Pause agent on canvas click (manual interaction); ignore chrome/UI.
   useEffect(() => {
     if (!DEMO_AGENT_ENABLED || !decayDemoAgent) return
@@ -527,6 +507,25 @@ function App() {
   const [decayCensus, setDecayCensus] = useState<RoadCensus>(emptyRoadCensus)
   const [decayGraphReset, setDecayGraphReset] = useState(0)
   const [decayScreen, setDecayScreen] = useState<DecayScreen>('entry')
+  // Auto-start Demo Agent when Phase 1 timeline ends (Phase 2) if armed / ?demo=1.
+  useEffect(() => {
+    if (!DEMO_AGENT_ENABLED) return
+    if (decayDemoPausedRef.current) return
+    if (mode !== 'decay') return
+    if (decayScreen !== 'phase2' && decayTimelineT < DECAY_INTRO_DURATION - 0.05)
+      return
+    if (decayTimelineT < DECAY_INTRO_DURATION - 0.05 && decayScreen !== 'phase2')
+      return
+    try {
+      const q = new URLSearchParams(window.location.search).get('demo')
+      if (q === '1' || decayDemoAgent) {
+        setDecayDemoAgent(true)
+        setDecayView((c) => ({ ...c, illustrationView: true }))
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [decayTimelineT, decayScreen, mode, decayDemoAgent])
   /** City canvas mounts on first Enter/Watch and stays until Leave DECAY (reuse on Exit field). */
   const [decayCityLive, setDecayCityLive] = useState(false)
   const [decayTutorialOpen, setDecayTutorialOpen] = useState(false)
