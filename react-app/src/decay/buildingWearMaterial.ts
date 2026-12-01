@@ -368,7 +368,8 @@ vec3 vertBase = diffuseColor.rgb * vBakeColor;
 // Brick-family boxes: 8-step world hash picks clean new-wall vs aged base (not reclaimed deep).
 float isBrick0 = 1.0 - step(0.5, vMatId);
 float seed8 = toneJitter8(vSeed);
-vec3 newWallTone = mix(baseTone, lightTone, 0.62); // clean New — never deepTone/reclaimed
+// Clean New = light ramp only (never deepTone / reclaimed oxblood base).
+vec3 newWallTone = lightTone;
 vec3 agedBoxTone = mix(baseTone, lightTone, isBrick0 * step(0.5, seed8));
 vec3 boxTone = mix(newWallTone, agedBoxTone, wearAlive);
 vec3 col = mix(boxTone, vertBase, step(0.5, uUseVertexBase));
@@ -377,7 +378,8 @@ col *= 1.0 + 0.0 * uEra;
 // Continuous LOD detail fade from projected building height (px) + uniform.
 // Far / far-mid → 0: flat wall+roof+stage tint only (no stripes/grain/rims).
 float projectedBuildingPx = 1.0 / max(fwidth(relY), 1e-5);
-float screenDetail = smoothstep(6.0, 22.0, projectedBuildingPx);
+// Fade sub-pixel facade detail earlier so far/mid-far stay flat wall+roof.
+float screenDetail = smoothstep(10.0, 36.0, projectedBuildingPx);
 float detailFade = clamp(uWeatherDetail, 0.0, 1.0) * screenDetail;
 float midGate = smoothstep(0.12, 0.38, detailFade);
 float nearGate = smoothstep(0.62, 0.88, detailFade);
@@ -1248,24 +1250,23 @@ totalEmissiveRadiance += claimEmitCol * claimEmitAmt;
     const claimRestore = /* glsl */ `
 if (claimWinMask > 0.5) gl_FragColor.rgb = claimWinOut;
 else if (uIllustration > 0.5) {
-  // Illustration: N·L shade bands on WEATHERED albedo (wallKeepOut = col after atlas).
-  // Do not restore clean New tones — that wiped mid-LOD damp/streaks/rust.
+  // Illustration: N·L shade bands. At New (wearAlive=0) keep clean albedo — no maroon AO/halos.
   vec3 lin = max(wallKeepMask > 0.35 ? wallKeepOut : diffuseColor.rgb, vec3(0.0));
   vec3 srgb = mix(lin * 12.92, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), lin));
   vec3 deepLin = max(wallKeepDeep, vec3(0.0));
   vec3 deepS = mix(deepLin * 12.92, 1.055 * pow(deepLin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), deepLin));
   float greenBake = step(srgb.r + 0.02, srgb.g) * step(srgb.b * 0.88, srgb.g);
   float stoneBake = step(0.55, srgb.r) * step(0.45, srgb.g) * step(abs(srgb.r - srgb.g), 0.12);
-  vec3 shHue = srgb * 0.72;
-  shHue = mix(shHue, vec3(0.541, 0.184, 0.165), brickFamG * (1.0 - isIndBrickG) * 0.55);
-  shHue = mix(shHue, vec3(0.431, 0.161, 0.165), isIndBrickG * 0.55);
-  shHue = mix(shHue, vec3(0.682, 0.482, 0.235), isCreamG * 0.45);
-  shHue = mix(shHue, vec3(0.243, 0.416, 0.306), greenBake * 0.4);
-  shHue = mix(shHue, vec3(0.604, 0.518, 0.475), stoneBake * (1.0 - greenBake) * (1.0 - isCreamG) * 0.35);
-  shHue = mix(shHue, deepS, 0.22);
+  vec3 shHue = srgb * mix(0.88, 0.72, wearAlive);
+  shHue = mix(shHue, vec3(0.541, 0.184, 0.165), brickFamG * (1.0 - isIndBrickG) * 0.55 * wearAlive);
+  shHue = mix(shHue, vec3(0.431, 0.161, 0.165), isIndBrickG * 0.55 * wearAlive);
+  shHue = mix(shHue, vec3(0.682, 0.482, 0.235), isCreamG * 0.45 * wearAlive);
+  shHue = mix(shHue, vec3(0.243, 0.416, 0.306), greenBake * 0.4 * wearAlive);
+  shHue = mix(shHue, vec3(0.604, 0.518, 0.475), stoneBake * (1.0 - greenBake) * (1.0 - isCreamG) * 0.35 * wearAlive);
+  shHue = mix(shHue, deepS, 0.22 * wearAlive);
   vec3 litC = srgb;
-  vec3 midC = mix(srgb, shHue, 0.32);
-  vec3 shadeC = mix(shHue, deepS, 0.18);
+  vec3 midC = mix(srgb, shHue, 0.32 * mix(0.35, 1.0, wearAlive));
+  vec3 shadeC = mix(shHue, deepS, 0.18 * wearAlive);
 #if NUM_DIR_LIGHTS > 0
   float ndl = clamp(dot(normalize(normal), directionalLights[0].direction), 0.0, 1.0);
 #else
@@ -1273,9 +1274,9 @@ else if (uIllustration > 0.5) {
 #endif
   vec3 shown = ndl > 0.55 ? litC : (ndl > 0.22 ? midC : shadeC);
   float baseAo = 1.0 - smoothstep(0.0, 0.06, relY);
-  shown = mix(shown, mix(shown, deepS, 0.4), baseAo * 0.7);
-  // Flat extra grime tone only (no soft photographic smear over cel patches).
-  float wearBlend = step(0.22, wallKeepDust * 0.5 + wallKeepGrime * 0.55) * 0.28;
+  shown = mix(shown, mix(shown, deepS, 0.4), baseAo * 0.7 * wearAlive * midGate);
+  // Flat extra grime tone only when weathered.
+  float wearBlend = step(0.22, wallKeepDust * 0.5 + wallKeepGrime * 0.55) * 0.28 * wearAlive;
   shown = mix(shown, mix(shown, deepS, 0.5), wearBlend);
   float anyClaimedIll = step(0.5, max(vClaimG, max(vClaimM, vClaimT)));
   float winDarkIll = step(1.5, stage) * (1.0 - anyClaimedIll);
@@ -1294,17 +1295,17 @@ else if (wallKeepMask > 0.35) {
   vec3 srgb = mix(lin * 12.92, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), lin));
   float greenBake = step(srgb.r + 0.02, srgb.g) * step(srgb.b * 0.88, srgb.g);
   float stoneBake = step(0.55, srgb.r) * step(0.45, srgb.g) * step(abs(srgb.r - srgb.g), 0.12);
-  vec3 sh = srgb * 0.78;
-  sh = mix(sh, vec3(0.541, 0.184, 0.165), brickFamG * (1.0 - isIndBrickG) * 0.45);
-  sh = mix(sh, vec3(0.431, 0.161, 0.165), isIndBrickG * 0.45);
-  sh = mix(sh, vec3(0.682, 0.482, 0.235), isCreamG * 0.4);
-  sh = mix(sh, vec3(0.243, 0.416, 0.306), greenBake * 0.35);
-  sh = mix(sh, vec3(0.604, 0.518, 0.475), stoneBake * (1.0 - greenBake) * (1.0 - isCreamG) * 0.3);
+  vec3 sh = srgb * mix(0.9, 0.78, wearAlive);
+  sh = mix(sh, vec3(0.541, 0.184, 0.165), brickFamG * (1.0 - isIndBrickG) * 0.45 * wearAlive);
+  sh = mix(sh, vec3(0.431, 0.161, 0.165), isIndBrickG * 0.45 * wearAlive);
+  sh = mix(sh, vec3(0.682, 0.482, 0.235), isCreamG * 0.4 * wearAlive);
+  sh = mix(sh, vec3(0.243, 0.416, 0.306), greenBake * 0.35 * wearAlive);
+  sh = mix(sh, vec3(0.604, 0.518, 0.475), stoneBake * (1.0 - greenBake) * (1.0 - isCreamG) * 0.3 * wearAlive);
   vec3 lit = srgb;
   vec3 shown = mix(sh, lit, wallKeepShade);
   vec3 deepLin = max(wallKeepDeep, vec3(0.0));
   vec3 deepS = mix(deepLin * 12.92, 1.055 * pow(deepLin, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), deepLin));
-  float wearBlend = step(0.22, wallKeepDust * 0.5 + wallKeepGrime * 0.55) * 0.28;
+  float wearBlend = step(0.22, wallKeepDust * 0.5 + wallKeepGrime * 0.55) * 0.28 * wearAlive;
   gl_FragColor.rgb = mix(shown, mix(shown, deepS, 0.5), wearBlend);
 }
 `
@@ -1322,7 +1323,7 @@ else if (wallKeepMask > 0.35) {
       shader.fragmentShader += `\n${claimRestore}\n`
     }
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v81-struct-bites'
+  material.customProgramCacheKey = () => 'decay-building-wear-v82-new-far'
   material.needsUpdate = true
   return { material, uniforms }
 }
