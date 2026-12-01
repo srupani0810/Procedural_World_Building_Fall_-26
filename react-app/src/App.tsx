@@ -715,6 +715,16 @@ function App() {
   }, [])
   /** Debug mode — off by default; persisted. When false, no debug systems mount. */
   const [decayDebug, setDecayDebug] = useState(() => readDebugEnabled())
+  /**
+   * Debug UI / overlays / collectors only in the main app view.
+   * Never on welcome (`entry`) or during welcome→app loading transition.
+   */
+  const decayDebugVisible =
+    decayDebug &&
+    decayScreen !== 'entry' &&
+    decayCityLive &&
+    !decayLoading &&
+    !decayLoadingFade
   /** Typology lab overlay — opened from Debug; reuses form builders only. */
   const [decayTypologyLab, setDecayTypologyLab] = useState(false)
   useEffect(() => {
@@ -725,20 +735,20 @@ function App() {
   const [decayRowMeshRevision, setDecayRowMeshRevision] = useState(0)
   const setDecayDebugPersist = useCallback((on: boolean) => {
     writeDebugEnabled(on)
-    setDebugRuntimeEnabled(on)
     setDecayDebug(on)
   }, [])
 
-  // Keep module runtime in sync (also on first mount from localStorage).
+  // Keep module runtime in sync with visible Debug (off on welcome / transition).
   useEffect(() => {
-    setDebugRuntimeEnabled(decayDebug)
-  }, [decayDebug])
+    setDebugRuntimeEnabled(decayDebugVisible)
+  }, [decayDebugVisible])
 
-  // Debug toggle: backtick (`) while in DECAY. Skip when typing in fields.
+  // Debug toggle: backtick (`) in the main app only. No-op on welcome.
   useEffect(() => {
     if (mode !== 'decay') return
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== 'Backquote' || e.repeat) return
+      if (decayScreen === 'entry') return
       const t = e.target as HTMLElement | null
       if (
         t &&
@@ -753,17 +763,16 @@ function App() {
       setDecayDebug((prev) => {
         const next = !prev
         writeDebugEnabled(next)
-        setDebugRuntimeEnabled(next)
         return next
       })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [mode])
+  }, [mode, decayScreen])
 
-  // Key state for Debug panel — only while Debug is on.
+  // Key state for Debug panel — only while Debug is visible in the main app.
   useEffect(() => {
-    if (mode !== 'decay' || !decayDebug) return
+    if (mode !== 'decay' || !decayDebugVisible) return
     const down = new Set<string>()
     const publish = () => recordKeysDown([...down].sort())
     const onDown = (e: KeyboardEvent) => {
@@ -787,7 +796,7 @@ function App() {
       window.removeEventListener('blur', onBlur)
       recordKeysDown([])
     }
-  }, [mode, decayDebug])
+  }, [mode, decayDebugVisible])
 
   const [decayJumpFail, setDecayJumpFail] = useState<string | null>(null)
   const [decayJumpDebug, setDecayJumpDebug] = useState<string | null>(null)
@@ -964,7 +973,7 @@ function App() {
               roads={decayRoads}
               buildings={decayBuildings}
               materialityLive={decayMateriality}
-              debugEnabled={decayDebug}
+              debugEnabled={decayDebugVisible}
               onAppendLog={appendDecayLog}
               onRowMeshRebuild={() => setDecayRowMeshRevision((n) => n + 1)}
               onApplyMateriality={setDecayMateriality}
@@ -1026,7 +1035,7 @@ function App() {
               }}
               onAppendJumpLog={(line) => appendDecayLog([line])}
               onJumpDebug={onJumpDebug}
-              debugEnabled={decayDebug}
+              debugEnabled={decayDebugVisible}
               rowMeshRevision={decayRowMeshRevision}
             />
           )
@@ -1211,7 +1220,7 @@ function App() {
       {mode === 'decay' ? (
         <TypologyLab open={decayTypologyLab} onClose={() => setDecayTypologyLab(false)} />
       ) : null}
-      {mode === 'decay' && decayDebug ? (
+      {mode === 'decay' && decayDebugVisible ? (
         <DecayDebugPanel
           viewTab={decayViewTab}
           timelineT={decayTimelineT}
