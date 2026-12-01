@@ -87,6 +87,15 @@ export type BuildingRecipe = {
   scaleD: number
   scaleY: number
   yawJitter: number
+  /**
+   * Continuous weathering fields (NOT in archetype key).
+   * Moisture 0–1 from site; failure modes by part for shader/geo.
+   */
+  moisture: number
+  failureWall: number
+  failureRoof: number
+  failureMetal: number
+  failureGlass: number
 }
 
 export type GrammarContext = {

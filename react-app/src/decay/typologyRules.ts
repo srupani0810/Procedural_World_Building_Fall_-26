@@ -807,6 +807,94 @@ const INSTANCE_SCALE_FROM_PLOT: TypologyRule = {
   },
 }
 
+/**
+ * Moisture from site conditions — low flatness, low road access, deeper lots
+ * (more shaded rear) raise moisture. Continuous 0–1; no seed/% rolls.
+ */
+const MOISTURE_FROM_SITE: TypologyRule = {
+  name: 'MOISTURE_FROM_SITE',
+  inputs: ['flatness', 'roadAccess', 'plotDepth', 'plotWidth', 'landUse', 'wear'],
+  output: 'moisture',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const { w, d } = siteDims(ctx)
+    const lowFlat = 1 - clamp01(ctx.flatness)
+    const lowAccess = 1 - clamp01(ctx.roadAccess)
+    const deepShade = clamp01((d / Math.max(1, w) - 0.8) / 1.4)
+    const industryYard =
+      ctx.landUse === 'industry' || ctx.landUse === 'yard' ? 0.12 : 0
+    const wearPull = clamp01(ctx.wear / 3) * 0.2
+    const moisture = clamp01(
+      lowFlat * 0.38 + lowAccess * 0.28 + deepShade * 0.22 + industryYard + wearPull,
+    )
+    draft.moisture = moisture
+    push(
+      trace,
+      'MOISTURE_FROM_SITE',
+      `flat ${ctx.flatness.toFixed(2)} road ${ctx.roadAccess.toFixed(2)} depthRatio ${(d / w).toFixed(2)} land ${ctx.landUse} wear ${ctx.wear.toFixed(2)}`,
+      `moisture ${moisture.toFixed(3)}`,
+      'low flatness + low road access + deep/shaded lot → more moisture',
+    )
+  },
+}
+
+/**
+ * Material failure by part — wall / roof / metal / glass each have their own
+ * mode, scaled by moisture + wear. Thresholds only (no seed % N).
+ */
+const MATERIAL_FAILURE_BY_PART: TypologyRule = {
+  name: 'MATERIAL_FAILURE_BY_PART',
+  inputs: ['form', 'wear', 'moisture', 'landUse', 'roof'],
+  output: 'failureWall/Roof/Metal/Glass',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const moisture = draft.moisture ?? 0.35
+    const wearN = clamp01(ctx.wear / 3)
+    const industry =
+      ctx.landUse === 'industry' || ctx.landUse === 'yard' ? 1 : 0
+    const housing = ctx.landUse === 'housing' ? 1 : 0
+    // Brick / render / concrete walls: damp + wear → spalling / mortar loss.
+    const wallBase =
+      ctx.form === 'factory' ||
+      ctx.form === 'warehouse' ||
+      ctx.form === 'heavyPlant' ||
+      ctx.form === 'railYard'
+        ? 0.55
+        : ctx.form === 'civic' || ctx.form === 'officeTower'
+          ? 0.35
+          : 0.45
+    const failureWall = clamp01(
+      wallBase * (0.35 + 0.65 * moisture) * (0.25 + 0.75 * wearN) * (1 - housing * 0.35),
+    )
+    // Slate / flat membrane: enclosure fails with wear; moisture accelerates.
+    const roofKind = draft.roof ?? 'flatCornice'
+    const membrane =
+      roofKind === 'flatCornice' || roofKind === 'sawtooth' ? 0.15 : 0
+    const failureRoof = clamp01(
+      (0.4 + membrane) * (0.3 + 0.7 * wearN) * (0.45 + 0.55 * moisture),
+    )
+    // Metal stacks / tanks / trim — industry leads corrosion.
+    const failureMetal = clamp01(
+      (0.25 + industry * 0.45) * (0.2 + 0.8 * wearN) * (0.4 + 0.6 * moisture),
+    )
+    // Glass — panes dark/missing once enclosure fails.
+    const failureGlass = clamp01(
+      (0.3 + 0.2 * industry) * Math.max(0, wearN - 0.28) * (0.5 + 0.5 * moisture),
+    )
+    draft.failureWall = failureWall
+    draft.failureRoof = failureRoof
+    draft.failureMetal = failureMetal
+    draft.failureGlass = failureGlass
+    push(
+      trace,
+      'MATERIAL_FAILURE_BY_PART',
+      `form ${ctx.form} roof ${roofKind} moisture ${moisture.toFixed(2)} wear ${ctx.wear.toFixed(2)}`,
+      `wall ${failureWall.toFixed(2)} roof ${failureRoof.toFixed(2)} metal ${failureMetal.toFixed(2)} glass ${failureGlass.toFixed(2)}`,
+      'each part fails by its own mode; industry metal / glass faster; housing milder',
+    )
+  },
+}
+
 export const TYPOLOGY_RULES: readonly TypologyRule[] = [
   TONE_FROM_DISTRICT,
   MASSING,
@@ -816,6 +904,8 @@ export const TYPOLOGY_RULES: readonly TypologyRule[] = [
   FACADE_FROM_BAYS,
   TRIM_SET,
   INSTANCE_SCALE_FROM_PLOT,
+  MOISTURE_FROM_SITE,
+  MATERIAL_FAILURE_BY_PART,
 ]
 
 export function ruleInputsFromGrammar(
@@ -880,6 +970,11 @@ export function evaluateTypologyRules(inputs: RuleInputs): RuleEvalResult {
   recipe.scaleD = recipe.scaleD ?? 1
   recipe.scaleY = recipe.scaleY ?? 1
   recipe.yawJitter = recipe.yawJitter ?? 0
+  recipe.moisture = recipe.moisture ?? 0.35
+  recipe.failureWall = recipe.failureWall ?? 0
+  recipe.failureRoof = recipe.failureRoof ?? 0
+  recipe.failureMetal = recipe.failureMetal ?? 0
+  recipe.failureGlass = recipe.failureGlass ?? 0
   void FORM_PALETTE_REV
   return { recipe, trace }
 }
