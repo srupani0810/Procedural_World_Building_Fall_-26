@@ -12,10 +12,19 @@ import type { ShellForm } from './reuse.ts'
 import { vacateNoise01 } from './timeline.ts'
 
 export const AGENT_SEED_DEFAULT = 6197
-/** Target placements over ~60s at 1× (interval 1.2–2.0s). */
+/** Target placements over ~60s at 1×. */
 export const AGENT_TARGET_PLACEMENTS = 18
-export const AGENT_INTERVAL_MIN = 1.2
-export const AGENT_INTERVAL_MAX = 2.0
+/** Fixed pacing for recording: one action every ~2.5s (preview+claim+assemble). */
+export const AGENT_ACTION_INTERVAL_MS = 2500
+/** Preview highlight before claim. */
+export const AGENT_PREVIEW_MS = 800
+/** Cursor ease to target. */
+export const AGENT_CURSOR_MS = 700
+/** Click pulse duration. */
+export const AGENT_CLICK_MS = 250
+/** @deprecated use AGENT_ACTION_INTERVAL_MS */
+export const AGENT_INTERVAL_MIN = 2.4
+export const AGENT_INTERVAL_MAX = 2.6
 /** ~40% derelict adoption, ~60% empty open-lot claims. */
 export const AGENT_ADOPT_FRACTION = 0.4
 
@@ -42,6 +51,8 @@ export type AgentShellCandidate = {
   districtNoise: number
 }
 
+export type AgentVisualKind = 'claim' | 'adopt' | 'add'
+
 export type AgentAction =
   | {
       kind: 'claim'
@@ -52,15 +63,24 @@ export type AgentAction =
       z: number
       rules: string
       log: string
+      district: number
+      field: number
+      ring: { x: number; z: number }[]
     }
   | {
-      kind: 'adopt'
+      kind: 'adopt' | 'add'
       plotId: number
       form: ShellForm
       x: number
       z: number
       rules: string
       log: string
+      district: number
+      field: number
+      ring: { x: number; z: number }[]
+      /** ADD: 'story' | 'annex' */
+      addMode?: 'story' | 'annex'
+      stageLabel?: string
     }
 
 /** Deterministic 0–1 from agent seed + step + salt (hash mix, not seed % N). */
@@ -68,10 +88,10 @@ export function agentHash01(seed: number, step: number, salt: number): number {
   return vacateNoise01(((seed * 131 + step) * 17 + salt) | 0, salt ^ 0x5f3759df)
 }
 
-/** Interval until next action (1.2–2.0s), rule-based. */
+/** Interval until next action — fixed ~2.5s with tiny deterministic jitter. */
 export function agentIntervalSec(seed: number, step: number): number {
   const u = agentHash01(seed, step, 11)
-  return AGENT_INTERVAL_MIN + u * (AGENT_INTERVAL_MAX - AGENT_INTERVAL_MIN)
+  return AGENT_ACTION_INTERVAL_MS / 1000 + (u - 0.5) * 0.12
 }
 
 export function agentWantsAdopt(seed: number, step: number): boolean {
@@ -252,14 +272,20 @@ export function planAgentAction(opts: {
     )
     if (shell) {
       const rules = 'AGENT_PICK_LOT+ADOPT_ORDER_FROM_GRAMMAR'
+      const plot = plotsById.get(shell.plotId)
+      const ring = plotRingOf(plot)
+      const c = ringCentroid(ring)
       return {
         kind: 'adopt',
         plotId: shell.plotId,
         form: shell.form,
-        x: shell.x,
-        z: shell.z,
+        x: ring.length ? c.x : shell.x,
+        z: ring.length ? c.z : shell.z,
         rules,
         log: `[agent] adopts p${shell.plotId} → ${shell.form} inhabited · rule ${rules}`,
+        district: shell.districtNoise,
+        field: shell.centrality,
+        ring: ring.length ? ring : [{ x: shell.x, z: shell.z }],
       }
     }
   }
@@ -283,14 +309,20 @@ export function planAgentAction(opts: {
     )
     if (!shell) return null
     const rules = 'AGENT_PICK_LOT+ADOPT_ORDER_FROM_GRAMMAR'
+    const plot = plotsById.get(shell.plotId)
+    const ring = plotRingOf(plot)
+    const c = ringCentroid(ring)
     return {
       kind: 'adopt',
       plotId: shell.plotId,
       form: shell.form,
-      x: shell.x,
-      z: shell.z,
+      x: ring.length ? c.x : shell.x,
+      z: ring.length ? c.z : shell.z,
       rules,
       log: `[agent] adopts p${shell.plotId} → ${shell.form} inhabited · rule ${rules}`,
+      district: shell.districtNoise,
+      field: shell.centrality,
+      ring: ring.length ? ring : [{ x: shell.x, z: shell.z }],
     }
   }
   const typo = agentPickTypology(
@@ -300,6 +332,7 @@ export function planAgentAction(opts: {
     seed,
     step,
   )
+  const ring = plotRingOf(plotsById.get(lot.plotId))
   return {
     kind: 'claim',
     plotId: lot.plotId,
@@ -309,6 +342,9 @@ export function planAgentAction(opts: {
     z: lot.z,
     rules: typo.rules,
     log: `[agent] claims p${lot.plotId} → ${typo.landUse} · ${typo.stories}st · rule ${typo.rules}`,
+    district: lot.districtNoise,
+    field: lot.centrality,
+    ring: ring.length ? ring : [{ x: lot.x, z: lot.z }],
   }
 }
 
@@ -336,14 +372,35 @@ export const ADOPT_ORDER_FROM_GRAMMAR = {
   windows: 1,
 } as const
 
-/** Assembly duration 4–8s from hash. */
+/** Assembly duration 1.5–2.5s (visible within action interval). */
 export function assemblyDurationSec(plotId: number, seed: number): number {
-  return 4 + agentHash01(seed, plotId, 101) * 4
+  return 1.5 + agentHash01(seed, plotId, 101) * 1.0
 }
 
-/** Adoption visual duration 6–10s. */
+/** Adoption visual duration 1.5–2.5s. */
 export function adoptDurationSec(plotId: number, seed: number): number {
-  return 6 + agentHash01(seed, plotId, 103) * 4
+  return 1.5 + agentHash01(seed, plotId, 103) * 1.0
+}
+
+function ringCentroid(ring: { x: number; z: number }[]): {
+  x: number
+  z: number
+} {
+  if (ring.length === 0) return { x: 0, z: 0 }
+  let sx = 0
+  let sz = 0
+  for (const q of ring) {
+    sx += q.x
+    sz += q.z
+  }
+  const n = ring.length
+  return { x: sx / n, z: sz / n }
+}
+
+export function plotRingOf(plot: MorphPlot | undefined): { x: number; z: number }[] {
+  if (!plot) return []
+  const ring = plot.buildingLine.length >= 3 ? plot.buildingLine : plot.ring
+  return ring.map((q) => ({ x: q.x, z: q.z }))
 }
 
 /** Same seed + step sequence → identical action kinds/plotIds. */
