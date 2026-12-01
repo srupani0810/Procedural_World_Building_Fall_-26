@@ -1940,11 +1940,10 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  /* Scale gives crop room; position lifts peaks to ~65% under Skip-tutorial. */
-  object-position: center 78%;
-  transform: scale(1.2);
+  /* Full-frame cover; skyline below CTAs. Position only — no translate. */
+  object-position: center 86%;
+  transform: scale(1.16);
   transform-origin: center center;
-  filter: none;
   display: block;
 }
 
@@ -2344,12 +2343,12 @@
   padding: 40px 24px 28px;
   box-sizing: border-box;
   pointer-events: auto;
-  /* Soft scrim so legend/phase stay readable over the city base. */
+  /* Soft darken for legend only — cream dissolve lives on the still vignette. */
   background: linear-gradient(
     180deg,
     transparent 0%,
-    rgba(20, 10, 14, 0.28) 48%,
-    rgba(20, 10, 14, 0.58) 100%
+    rgba(20, 10, 14, 0.22) 55%,
+    rgba(20, 10, 14, 0.48) 100%
   );
 }
 
