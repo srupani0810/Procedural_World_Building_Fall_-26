@@ -38,8 +38,15 @@ export function captureForceNearLod(): boolean {
 export const LOD_NEAR_PX = 18
 /** Mid LOD when projected height ≥ this (and below near). */
 export const LOD_MID_PX = 8
-/** Hysteresis band so cells don’t flicker at the threshold. */
-export const LOD_HYSTERESIS_PX = 2.5
+/**
+ * Leave a higher tier only after falling below enterThreshold × this ratio
+ * (switch up at S, switch down at 0.85·S). Absolute floor still applies.
+ */
+export const LOD_HYSTERESIS_RATIO = 0.85
+/** Absolute px floor added to ratio hysteresis (anti-chatter). */
+export const LOD_HYSTERESIS_PX = 1.5
+/** EMA toward new projected size — smooths LOD decisions across frames. */
+export const LOD_PX_SMOOTH = 0.35
 /**
  * Soft cap on near-band instances (city-wide across all LodArchetypeMeshes).
  * Excess smallest projected cells demote to mid so FPS stays ≥ 60.
@@ -118,18 +125,22 @@ export function classifyLodByPx(
   midPx: number,
   prev: LodBand | null,
   hyst = LOD_HYSTERESIS_PX,
+  hystRatio = LOD_HYSTERESIS_RATIO,
 ): LodBand {
+  const nearLeave = Math.max(0, nearPx * hystRatio - hyst)
+  const midLeave = Math.max(0, midPx * hystRatio - hyst)
   if (prev === 'near') {
-    if (px >= nearPx - hyst) return 'near'
-    if (px >= midPx - hyst) return 'mid'
+    // Stay near until below 0.85·S (plus absolute floor).
+    if (px >= nearLeave) return 'near'
+    if (px >= midLeave) return 'mid'
     return 'far'
   }
   if (prev === 'mid') {
     if (px >= nearPx) return 'near'
-    if (px >= midPx - hyst) return 'mid'
+    if (px >= midLeave) return 'mid'
     return 'far'
   }
-  // prev far or null — enter at the named thresholds
+  // prev far or null — enter at the named thresholds S
   if (px >= nearPx) return 'near'
   if (px >= midPx) return 'mid'
   return 'far'
@@ -185,6 +196,9 @@ const _cellBox = new Box3()
 const _cellMin = new Vector3()
 const _cellMax = new Vector3()
 const _lookDir = new Vector3()
+/** Smoothed projected px per cell (EMA) — shared across assign calls. */
+let _smoothPx = new Float32Array(LOD_CELL_DIV * LOD_CELL_DIV)
+let _smoothPxDiv = LOD_CELL_DIV
 
 /**
  * True when the cell’s world AABB intersects the camera frustum.
@@ -293,7 +307,17 @@ export function assignCellBandsProjected(opts: AssignBandsOpts): LodBand[] {
       continue
     }
     const dist3 = Math.hypot(c.x - camX, worldH * 0.5 - camY, c.z - camZ)
-    const px = projectedHeightPx(cam, worldH, dist3, opts.canvasHeight)
+    const pxRaw = projectedHeightPx(cam, worldH, dist3, opts.canvasHeight)
+    if (div !== _smoothPxDiv || _smoothPx.length < div * div) {
+      _smoothPx = new Float32Array(div * div)
+      _smoothPxDiv = div
+    }
+    const prevPx = _smoothPx[i] ?? 0
+    const px =
+      prevPx > 0
+        ? prevPx * (1 - LOD_PX_SMOOTH) + pxRaw * LOD_PX_SMOOTH
+        : pxRaw
+    _smoothPx[i] = px
     pxOut[i] = px
     const prev = opts.prevBands?.[i] ?? null
     // Culled → treat as far for hysteresis so re-entry uses enter thresholds.

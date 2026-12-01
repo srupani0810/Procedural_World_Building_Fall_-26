@@ -257,7 +257,10 @@ export function LodArchetypeMeshes({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wearRevision, wearOf, stageOf, reclaimLitOf, claimBandsOf, wearMaterial])
 
+  const frameSkip = useRef(0)
+  const lastCamKey = useRef('')
   useFrame(({ camera, size }) => {
+    if (typeof document !== 'undefined' && document.hidden) return
     // At tight ortho zoom, skip near-band shadow casts — color pass already has
     // the detail; the shadow map was pushing quarter-zoom over 2.5M tris.
     const nearMesh = nearRef.current
@@ -268,6 +271,25 @@ export function LodArchetypeMeshes({
         : 0
       nearMesh.castShadow = !!castShadows && orthoZoom < 4
     }
+    // Throttle LOD: every 2nd frame, or when camera/zoom moved past threshold.
+    frameSkip.current += 1
+    const zoom =
+      (camera as { isOrthographicCamera?: boolean; zoom?: number })
+        .isOrthographicCamera
+        ? (camera as { zoom: number }).zoom
+        : 1
+    const camKey = `${camera.position.x.toFixed(1)}|${camera.position.y.toFixed(1)}|${camera.position.z.toFixed(1)}|${zoom.toFixed(3)}|${size.height}`
+    const camMoved = camKey !== lastCamKey.current
+    if (!camMoved && frameSkip.current % 2 !== 0) {
+      const { near, mid, far } = bandIndexRef.current
+      reportLodTier(meshIdRef.current, {
+        near: near.length,
+        mid: mid.length,
+        far: far.length,
+      })
+      return
+    }
+    lastCamKey.current = camKey
     // Hysteresis uses pre-cap bands so the soft near-cap cannot fight the threshold.
     const raw = assignCellBandsProjected({
       camera,
