@@ -255,7 +255,7 @@ export function DecayShell({
   tutorialFading = false,
   claimPulse = false,
   onTutorialOpen,
-  onTutorialToggle,
+  onTutorialToggle: _onTutorialToggle,
   onTutorialClose,
   onWatchTimeline,
   onSkipToPhase2,
@@ -396,56 +396,75 @@ export function DecayShell({
       </div>
 
       {screen !== 'entry' ? (
-        <div className="decay-top-tabs" role="tablist" aria-label="View">
-          <button
-            type="button"
-            role="tab"
-            className={viewTab === '3d' && !view.illustrationView ? 'is-active' : undefined}
-            aria-selected={viewTab === '3d' && !view.illustrationView}
-            onClick={() => {
-              onViewTab('3d')
-              onView({ illustrationView: false })
-            }}
-          >
-            3D
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className={view.illustrationView && viewTab !== 'lab' && viewTab !== 'jump' ? 'is-active' : undefined}
-            aria-selected={!!view.illustrationView && viewTab !== 'lab' && viewTab !== 'jump'}
-            title="Orthographic isometric camera"
-            onClick={() => {
-              onViewTab('3d')
-              onView({ illustrationView: true })
-            }}
-          >
-            ILLUSTRATION VIEW
-          </button>
-          <button type="button" role="tab" disabled title="Not available — no 2D field map yet">
-            2D
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className={viewTab === 'jump' ? 'is-active' : undefined}
-            aria-selected={viewTab === 'jump'}
-            onClick={() => onViewTab('jump')}
-          >
-            Jump In
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className={`decay-tutorial-tab${tutorialOpen ? ' is-active' : ''}`}
-            aria-selected={tutorialOpen}
-            aria-label="Tutorial"
-            title="Tutorial (?)"
-            onClick={() => onTutorialToggle?.()}
-          >
-            TUTORIAL
-          </button>
-          <div className="decay-lab-tab-wrap" ref={labMenuRef}>
+        <div className="decay-top-tabs" role="tablist" aria-label="View and mode">
+          <div className="decay-tab-group" role="group" aria-label="View">
+            <button
+              type="button"
+              role="tab"
+              className={viewTab === '3d' && !view.illustrationView ? 'is-active' : undefined}
+              aria-selected={viewTab === '3d' && !view.illustrationView}
+              onClick={() => {
+                onViewTab('3d')
+                onView({ illustrationView: false })
+              }}
+            >
+              3D
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className={
+                view.illustrationView && viewTab !== 'lab' && viewTab !== 'jump'
+                  ? 'is-active'
+                  : undefined
+              }
+              aria-selected={
+                !!view.illustrationView && viewTab !== 'lab' && viewTab !== 'jump'
+              }
+              title="Orthographic isometric camera"
+              onClick={() => {
+                onViewTab('3d')
+                onView({ illustrationView: true })
+              }}
+            >
+              Illustration view
+            </button>
+          </div>
+          <div className="decay-tab-group" role="group" aria-label="Mode">
+            <button
+              type="button"
+              role="tab"
+              className={viewTab === 'jump' ? 'is-active' : undefined}
+              aria-selected={viewTab === 'jump'}
+              onClick={() => onViewTab('jump')}
+            >
+              Jump in
+            </button>
+            {screen === 'phase1' || screen === 'phase2' ? (
+              <>
+                <button
+                  type="button"
+                  role="tab"
+                  data-tour="claim-mode"
+                  className={`${claimMode ? 'is-active' : ''}${claimPulse ? ' decay-claim-pulse' : ''}`.trim() || undefined}
+                  aria-selected={!!claimMode}
+                  onClick={() => onClaimMode?.(!claimMode)}
+                >
+                  Claim mode
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  data-tour="claim-by-rule"
+                  className={claimPulse ? 'decay-claim-pulse' : undefined}
+                  onClick={() => onClaimByRule?.()}
+                >
+                  Claim by rule
+                </button>
+              </>
+            ) : null}
+          </div>
+          <div className="decay-tab-group decay-lab-tab-wrap" ref={labMenuRef}>
             <button
               type="button"
               role="tab"
@@ -462,7 +481,7 @@ export function DecayShell({
                 }
               }}
             >
-              {viewTab === 'lab' ? labTabLabel : 'LAB'}
+              {viewTab === 'lab' ? labTabLabel : 'Lab'}
             </button>
             {labMenuOpen ? (
               <div className="decay-lab-menu" role="menu" aria-label="Lab pages">
@@ -501,31 +520,11 @@ export function DecayShell({
               </div>
             ) : null}
           </div>
-          {screen === 'phase1' || screen === 'phase2' ? (
-            <div className="decay-claim-bar" role="group" aria-label="Claim reuse">
-              <button
-                type="button"
-                data-tour="claim-mode"
-                className={`${claimMode ? 'is-active' : ''}${claimPulse ? ' decay-claim-pulse' : ''}`.trim() || undefined}
-                onClick={() => onClaimMode?.(!claimMode)}
-              >
-                Claim mode
-              </button>
-              <button
-                type="button"
-                data-tour="claim-by-rule"
-                className={claimPulse ? 'decay-claim-pulse' : undefined}
-                onClick={() => onClaimByRule?.()}
-              >
-                Claim by rule
-              </button>
-              {claimStats ? (
-                <span className="decay-stage-counts">
-                  claimed {claimStats.claimed} · uses {claimStats.stacks} · open{' '}
-                  {claimStats.abandonedUnclaimed}
-                </span>
-              ) : null}
-            </div>
+          {claimStats && (screen === 'phase1' || screen === 'phase2') ? (
+            <span className="decay-toolbar-status" aria-live="polite">
+              claimed {claimStats.claimed} · uses {claimStats.stacks} · open{' '}
+              {claimStats.abandonedUnclaimed}
+            </span>
           ) : null}
         </div>
       ) : null}
@@ -922,6 +921,9 @@ export function DecayShell({
                 disabled={regenerating || !onRoadsCommit}
                 onClick={() => {
                   if (regenerating) return
+                  // Regenerate returns to the default Illustration plate.
+                  onViewTab('3d')
+                  onView({ illustrationView: true })
                   onRoadsCommit?.()
                 }}
               >

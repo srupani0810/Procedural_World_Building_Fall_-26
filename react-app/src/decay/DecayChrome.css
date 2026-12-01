@@ -96,62 +96,106 @@
 
 /* —— Top view tabs —— */
 .decay-top-tabs {
+  /* Sit between brand (left) and right panel — never overlap either. */
   position: absolute;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 12px;
+  left: 300px;
+  right: 300px;
+  z-index: 4;
   display: flex;
   flex-wrap: nowrap;
-  align-items: stretch;
-  gap: 0;
-  border: 1px solid var(--d-rule);
-  background: var(--d-panel);
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   pointer-events: auto;
   white-space: nowrap;
+  max-width: calc(100% - 600px);
+  margin: 0 auto;
 }
 
-.decay-top-tabs button {
-  min-width: 88px;
+.decay-tab-group {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  border: 1px solid var(--d-rule);
+  background: var(--d-panel);
+  flex: 0 0 auto;
+}
+
+.decay-tab-group > button,
+.decay-lab-tab-wrap > button {
+  min-width: 0;
   height: 28px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 0;
   border-right: 1px solid var(--d-rule);
   background: transparent;
   color: var(--d-bone-dim);
   font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-transform: none;
   white-space: nowrap;
   flex: 0 0 auto;
 }
 
-.decay-top-tabs button.decay-tutorial-tab {
-  min-width: 0;
-  padding: 0 12px;
-}
-
-.decay-top-tabs button:last-child {
+.decay-tab-group > button:last-child,
+.decay-lab-tab-wrap > button:last-child {
   border-right: 0;
 }
 
-.decay-top-tabs button.is-active {
+.decay-tab-group > button.is-active,
+.decay-lab-tab-wrap > button.is-active {
   background: var(--d-red);
   color: #fff;
 }
 
-@media (max-width: 1280px) {
-  .decay-top-tabs button {
-    letter-spacing: 0.08em;
-    padding: 0 10px;
-    min-width: 72px;
+.decay-toolbar-status {
+  margin-left: auto;
+  padding: 0 4px;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--d-bone-dim);
+  opacity: 0.75;
+  white-space: nowrap;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+  pointer-events: none;
+}
+
+@media (max-width: 1360px) {
+  .decay-top-tabs {
+    left: 250px;
+    right: 250px;
+    max-width: calc(100% - 500px);
+    gap: 6px;
   }
 
-  .decay-top-tabs button.decay-tutorial-tab {
+  .decay-tab-group > button,
+  .decay-lab-tab-wrap > button {
     padding: 0 8px;
+    letter-spacing: 0.04em;
   }
 
-  .decay-claim-bar .decay-stage-counts {
-    letter-spacing: 0.02em;
+  .decay-toolbar-status {
+    max-width: 140px;
+  }
+}
+
+@media (max-width: 1280px) {
+  .decay-top-tabs {
+    /* Clear brand column (~12 + 220) so label/exit never sit under tabs. */
+    left: 248px;
+    right: 200px;
+    max-width: calc(100% - 448px);
+  }
+
+  .decay-toolbar-status {
+    max-width: 120px;
   }
 }
 
@@ -235,6 +279,7 @@
   cursor: not-allowed;
 }
 
+
 /* —— Fold-out panel —— */
 .decay-fold {
   border: 1px solid var(--d-rule);
@@ -270,22 +315,25 @@
 
 .decay-left {
   position: absolute;
-  top: 64px;
+  /* Clear brand + exit + toolbar row so nothing clips at 1280×720. */
+  top: 88px;
   left: 12px;
   width: 268px;
-  max-height: calc(100% - 150px);
+  max-height: calc(100% - 174px);
   overflow: auto;
   pointer-events: auto;
+  z-index: 2;
 }
 
 .decay-right {
   position: absolute;
-  top: 64px;
+  top: 88px;
   right: 12px;
   width: 280px;
-  max-height: calc(100% - 150px);
+  max-height: calc(100% - 174px);
   overflow: auto;
   pointer-events: auto;
+  z-index: 2;
 }
 
 .decay-dock {
@@ -442,28 +490,7 @@
   white-space: nowrap;
 }
 
-.decay-claim-bar {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 0.45rem;
-  margin-left: 0.75rem;
-  white-space: nowrap;
-}
-
-.decay-claim-bar button {
-  white-space: nowrap;
-}
-
-.decay-claim-bar .decay-stage-counts {
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: var(--d-bone-dim);
-}
-
-.decay-claim-bar .is-active {
-  outline: 1px solid #c44;
-}
+/* Claim controls live in .decay-tab-group (toolbar); status is .decay-toolbar-status. */
 
 .decay-panel-kicker {
   margin: 8px 0 4px;
@@ -576,10 +603,11 @@
   position: absolute;
   top: 12px;
   left: 12px;
-  z-index: 3;
+  z-index: 5;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+  max-width: 220px;
   pointer-events: auto;
 }
 
@@ -588,7 +616,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px;
-  max-width: 280px;
+  max-width: 220px;
 }
 
 .decay-brand-course {

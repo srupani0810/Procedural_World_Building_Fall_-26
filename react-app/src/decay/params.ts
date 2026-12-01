@@ -168,7 +168,8 @@ export const defaultDecayView: DecayViewParams = {
   showOpenPlots: true,
   showBuildings: true,
   detailLevel: 'medium',
-  illustrationView: false,
+  /** Default: orthographic isometric plate (tan sky, shadows, smoke). */
+  illustrationView: true,
   cityFieldOverlay: 'off',
   centerStrength: 0.55,
   districtSize: 0.5,
