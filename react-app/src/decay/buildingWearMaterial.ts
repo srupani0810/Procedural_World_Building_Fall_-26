@@ -855,12 +855,12 @@ col = mix(col, deeper, gutterAmt * gutterGate * gutterEdgeBand * 0.85);
   vec3 interior = vec3(0.122, 0.106, 0.102); // #1F1B1A
   vec3 innerEdge = mix(interior, vec3(0.28, 0.24, 0.22), 0.55);
   col = mix(col, mix(interior, innerEdge, celGate(sdf, 0.03)), rimBite);
-  // Exposed floor slab cue + thin rust rebar at large bites.
+  // Exposed floor slab cue — soft rust blotch (no vertical rebar hairlines).
   float slab = damaged * celGate(wear, 1.8) * celStep(sdf, 0.0) * (1.0 - celStep(sdf, 0.1))
     * step(0.35, abs(vLocal.y - b1c.y));
   col = mix(col, vec3(0.35, 0.32, 0.3), slab * 0.55);
-  float rebar = slab * step(0.85, fract(alongFace * 8.0 + bh3)) * face;
-  col = mix(col, vec3(0.478, 0.247, 0.133), rebar * 0.7); // rust umber
+  float rebar = slab * celGate(fbmW, 0.62) * face;
+  col = mix(col, vec3(0.478, 0.247, 0.133), rebar * 0.55); // rust umber
   // Far LOD: roof tone darkens only (no bites when midGate=0).
   col = mix(col, vec3(0.165, 0.184, 0.200), roofCap * farOnly * celGate(wear, 1.5) * step(1.0 - clamp(qualify, 0.2, 0.55), bh0) * 0.55);
 }
