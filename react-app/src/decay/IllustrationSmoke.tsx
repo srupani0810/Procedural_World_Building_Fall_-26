@@ -1,7 +1,7 @@
 /**
  * Illustration-view industry smoke plumes.
  * Streaming ribbons of squashed icosphere lobes + ink outline hulls.
- * 2 draw calls total (lobes + outlines). Capture/live share this mesh.
+ * Motion uses wall-clock elapsed time (not the timeline). 2 draw calls.
  */
 
 import { useFrame } from '@react-three/fiber'
@@ -24,34 +24,34 @@ import {
   stageAtTime,
   type AbsenceClockParams,
   type BuildingVacateProfile,
+  type LotStage,
 } from './timeline.ts'
+
+/** Flip to false only as a last-resort kill switch. */
+export const SMOKE_ENABLED = true
 
 const CREAM = new Color('#EFE6D2')
 const UNDERSIDE = new Color('#B9B0C4')
 const OUTLINE = new Color('#3A2523')
 
-/** Shared wind — mostly +X in world, slight +Y (reference: trails sideways). */
-const WIND0 = new Vector3(1, 0.12, 0.08).normalize()
+/** Shared wind — mostly horizontal, slight rise (reference trails sideways). */
+const WIND0 = new Vector3(1, 0.14, 0.1).normalize()
 
-const LOBE_LIFE = 7.5
-const LOBES_CHIMNEY = 7
-const LOBES_VENT = 3
-/** Hide plumes on the far city plate. */
+const LOBE_LIFE = 7.2
+const LOBES_FULL = 7
+const LOBES_THIN = 3
 const FAR_ORTHO_ZOOM = 1.15
-/**
- * Chimney shaft in mesh-local X (indBandedStack ~0.12–0.2).
- * World width = local × footprint; keep plumes readable vs cream sky.
- */
-const STACK_LOCAL_W = 0.2
+/** Local shaft width in industry mesh space (indBandedStack tip ~0.12–0.14). */
+const STACK_LOCAL_W = 0.14
 
 type Emitter = {
   x: number
   y: number
   z: number
-  /** World chimney width ≈ max lobe size. */
   width: number
   seed: number
-  kind: 'chimney' | 'vent'
+  /** 1 = full plume, <1 = abandoned thinning. */
+  strength: number
   plotId: number
 }
 
@@ -75,33 +75,38 @@ function stackLocals(v: IndustryVariant): { lx: number; lz: number }[] {
   return []
 }
 
+function emissionStrength(stage: LotStage): number {
+  // New / settled: full. Abandoned: thin. Reclaimed: off.
+  if (stage === 'reclaimed') return 0
+  if (stage === 'abandoned') return 0.35
+  return 1
+}
+
+/**
+ * World tip of an indBandedStack: local (lx,lz) on footprint, tip Y =
+ * floorY + (meshStories + stackH + lip) * scaleY.
+ */
 function tipWorld(
   inst: BuildingInstance,
   lx: number,
   lz: number,
-  /** Mesh-local stack height (from industry variant stories). */
   stackH: number,
-  /** Mesh archetype story count (geometry is authored at this height). */
   meshStories: number,
 ): { x: number; y: number; z: number; width: number } {
   const live = Math.max(1, Math.round(inst.stories))
   const storyH = inst.storyHeight ?? 3
   const meshS = Math.max(1, meshStories)
-  // Matches IndustryDetailLayer scaleY: storyH * (live / meshStories).
   const sy = storyH * (live / meshS)
-  const yaw = inst.yaw
-  const cos = Math.cos(yaw)
-  const sin = Math.sin(yaw)
+  const cos = Math.cos(inst.yaw)
+  const sin = Math.sin(inst.yaw)
   const wx = lx * inst.width
   const wz = lz * inst.depth
   const rx = wx * cos - wz * sin
   const rz = wx * sin + wz * cos
-  // Stack tip in mesh-local story units (indBandedStack cap ≈ y0 + height + 0.03).
-  // Sit just above the lip so the ribbon roots on the chimney, not floating.
-  const tipLocalY = meshS + stackH - 0.05
+  // Cap lip top: y0 + height + 0.03 + half lip (0.03) ≈ height + 0.06.
+  const tipLocalY = meshS + stackH + 0.06
   const y = inst.floorY + tipLocalY * sy
-  // World chimney width = local shaft × footprint scale (cap ≈ one stack width).
-  const width = Math.max(0.7, Math.min(1.8, STACK_LOCAL_W * inst.width))
+  const width = Math.max(0.55, Math.min(1.4, STACK_LOCAL_W * inst.width))
   return { x: inst.x + rx, y, z: inst.z + rz, width }
 }
 
@@ -115,58 +120,43 @@ function collectEmitters(
   for (const inst of instances) {
     if (inst.part && inst.part !== 'shell') continue
     const kind = inst.industryKind
-    if (kind !== 'factory' && kind !== 'heavy' && kind !== 'warehouse') continue
+    // Only factory / heavy stacks — no roof vents, no warehouse wisps.
+    if (kind !== 'factory' && kind !== 'heavy') continue
+
     const { stage } = stageAtTime(
       inst.plotId,
       timelineT,
       vacateById,
       absenceClock,
     )
-    // Smoke stops when abandoned/reclaimed (factory emptied).
-    if (stage === 'abandoned' || stage === 'reclaimed') continue
+    const strength = emissionStrength(stage)
+    if (strength <= 0) continue
 
     const liveStories = Math.max(1, Math.round(inst.stories))
     const v = industryVariantFromSeed(inst.plotId, kind, liveStories)
+    const locals = stackLocals(v)
+    if (locals.length === 0) continue
+
     const meshStories = Math.max(1, v.stories)
     const stackH = 2.8 + meshStories * 0.85
-    const locals = stackLocals(v)
     let ei = 0
     for (const { lx, lz } of locals) {
       const tip = tipWorld(inst, lx, lz, stackH, meshStories)
+      // Guard: never emit at origin / underground.
+      if (!Number.isFinite(tip.x) || !Number.isFinite(tip.y) || !Number.isFinite(tip.z)) {
+        continue
+      }
+      if (tip.y < inst.floorY + 1) continue
       out.push({
         x: tip.x,
         y: tip.y,
         z: tip.z,
         width: tip.width,
         seed: hash01(inst.plotId * 19.1 + ei * 7.3),
-        kind: 'chimney',
+        strength,
         plotId: inst.plotId,
       })
       ei += 1
-    }
-    // Short rooftop vent wisps only when there is no tall stack (and not every warehouse).
-    if (locals.length === 0 && kind !== 'warehouse') {
-      const tip = tipWorld(inst, -0.15, -0.22, 0.35, meshStories)
-      out.push({
-        x: tip.x,
-        y: tip.y,
-        z: tip.z,
-        width: Math.max(0.35, tip.width * 0.5),
-        seed: hash01(inst.plotId * 41.7 + 3.1),
-        kind: 'vent',
-        plotId: inst.plotId,
-      })
-    } else if (kind === 'warehouse' && hash01(inst.plotId * 3.7) > 0.72) {
-      const tip = tipWorld(inst, -0.12, -0.2, 0.28, meshStories)
-      out.push({
-        x: tip.x,
-        y: tip.y,
-        z: tip.z,
-        width: Math.max(0.32, tip.width * 0.45),
-        seed: hash01(inst.plotId * 41.7 + 3.1),
-        kind: 'vent',
-        plotId: inst.plotId,
-      })
     }
   }
   return out
@@ -176,7 +166,7 @@ function buildSlots(emitters: Emitter[]): LobeSlot[] {
   const slots: LobeSlot[] = []
   for (let e = 0; e < emitters.length; e++) {
     const em = emitters[e]!
-    const n = em.kind === 'chimney' ? LOBES_CHIMNEY : LOBES_VENT
+    const n = em.strength < 0.5 ? LOBES_THIN : LOBES_FULL
     for (let i = 0; i < n; i++) {
       slots.push({
         emitter: e,
@@ -188,22 +178,19 @@ function buildSlots(emitters: Emitter[]): LobeSlot[] {
   return slots
 }
 
-/** Cream top / lavender underside with soft 3-band N·L (opaque, inkable). */
 function makeLobeMaterial(): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: {
       uCream: { value: CREAM.clone() },
       uUnder: { value: UNDERSIDE.clone() },
-      uLightDir: { value: new Vector3(0.45, 0.85, 0.25).normalize() },
+      uLightDir: { value: new Vector3(0.4, 0.9, 0.2).normalize() },
     },
     vertexShader: /* glsl */ `
       varying vec3 vN;
       void main() {
-        // Approximate normal xform (squash is mild 0.6 Y).
         mat4 im = modelMatrix * instanceMatrix;
         vN = normalize(mat3(im) * normal);
-        vec4 wp = im * vec4(position, 1.0);
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        gl_Position = projectionMatrix * viewMatrix * im * vec4(position, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
@@ -215,10 +202,9 @@ function makeLobeMaterial(): ShaderMaterial {
         vec3 n = normalize(vN);
         float ndl = clamp(dot(n, uLightDir), 0.0, 1.0);
         float band = ndl < 0.33 ? 0.0 : (ndl < 0.66 ? 0.5 : 1.0);
-        // Bias toward lavender underside so plumes separate from cream sky.
-        float up = clamp(n.y * 0.75 + 0.2, 0.0, 1.0);
+        float up = clamp(n.y * 0.7 + 0.25, 0.0, 1.0);
         vec3 base = mix(uUnder, uCream, up);
-        vec3 col = mix(base * 0.7, base, band);
+        vec3 col = mix(base * 0.72, base, band);
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -232,15 +218,14 @@ function makeOutlineMaterial(): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: {
       uColor: { value: OUTLINE.clone() },
-      uGrow: { value: 0.12 },
+      uGrow: { value: 0.1 },
     },
     side: BackSide,
     vertexShader: /* glsl */ `
       uniform float uGrow;
       void main() {
         vec3 p = position + normal * uGrow;
-        vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(p, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
@@ -275,14 +260,13 @@ export function IllustrationSmoke({
   const tmp = useMemo(() => new Vector3(), [])
   const wind = useMemo(() => WIND0.clone(), [])
   const smokeTime = useRef(0)
-  const lastTimelineT = useRef<number | null>(null)
 
   const vacate = vacateById ?? emptyVacate
   const clockParams = absenceClock ?? emptyAbsence
 
   const emitters = useMemo(
     () =>
-      active
+      active && SMOKE_ENABLED
         ? collectEmitters(instances, timelineT, vacate, clockParams)
         : [],
     [instances, active, timelineT, vacate, clockParams],
@@ -290,7 +274,17 @@ export function IllustrationSmoke({
   const slots = useMemo(() => buildSlots(emitters), [emitters])
   const cap = Math.max(8, slots.length)
 
-  // detail 0 = 20 tris — low-poly billowy lobes, keeps smoke cheap at city scale.
+  useLayoutEffect(() => {
+    const w = window as unknown as {
+      __decaySmokeReport?: { chimneys: number; plumes: number; lobes: number }
+    }
+    w.__decaySmokeReport = {
+      chimneys: emitters.length,
+      plumes: emitters.length,
+      lobes: slots.length,
+    }
+  }, [emitters, slots])
+
   const geo = useMemo(() => new IcosahedronGeometry(0.5, 0), [])
   const lobeMat = useMemo(() => makeLobeMaterial(), [])
   const outlineMat = useMemo(() => makeOutlineMaterial(), [])
@@ -303,10 +297,12 @@ export function IllustrationSmoke({
     }
   }, [geo, lobeMat, outlineMat])
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera, clock }) => {
     const lobes = lobeRef.current
     const outlines = outlineRef.current
-    if (!lobes || !outlines || !active || slots.length === 0) return
+    if (!lobes || !outlines || !active || !SMOKE_ENABLED || slots.length === 0) {
+      return
+    }
 
     const ortho = camera as { isOrthographicCamera?: boolean; zoom?: number }
     const zoom = ortho.isOrthographicCamera ? (ortho.zoom ?? 1) : 99
@@ -316,22 +312,14 @@ export function IllustrationSmoke({
       return
     }
 
-    // Advance only while the timeline moves (paused → frozen plumes).
-    // Scrub jumps also advance smoke so capture sequences stay in sync.
-    const prevT = lastTimelineT.current
-    if (prevT != null) {
-      const dT = timelineT - prevT
-      if (dT !== 0) smokeTime.current = Math.max(0, smokeTime.current + dT)
-    } else {
-      smokeTime.current = timelineT
-    }
-    lastTimelineT.current = timelineT
-
+    // Wall-clock motion — keeps streaming while timeline is paused / at 0s.
+    smokeTime.current = clock.elapsedTime
     const t = smokeTime.current
-    const sway = Math.sin((t * Math.PI * 2) / 20) * 0.12
+
+    const sway = Math.sin((t * Math.PI * 2) / 20) * 0.1
     wind.copy(WIND0)
     wind.x += sway
-    wind.z -= sway * 0.4
+    wind.z -= sway * 0.35
     wind.normalize()
 
     let written = 0
@@ -340,44 +328,42 @@ export function IllustrationSmoke({
       const em = emitters[slot.emitter]
       if (!em) continue
 
-      const life = LOBE_LIFE * (0.85 + 0.2 * hash01(em.seed * 50 + slot.index))
+      const life = LOBE_LIFE * (0.88 + 0.18 * hash01(em.seed * 50 + slot.index))
       const u = ((t / life + slot.phase) % 1 + 1) % 1
-      // Ease-out along wind — taper at chimney, fat scalloped tail.
       const travel = 1 - (1 - u) * (1 - u)
+      // 3–5 chimney widths along wind (reference ribbon length).
       const pathLen =
-        em.kind === 'chimney'
-          ? em.width * (4.0 + 1.8 * hash01(em.seed + 2))
-          : em.width * (1.8 + 0.7 * hash01(em.seed + 2))
+        em.width * (3.2 + 1.6 * hash01(em.seed + 2)) * (0.55 + 0.45 * em.strength)
 
       tmp.copy(wind).multiplyScalar(travel * pathLen)
-      const rise = travel * em.width * (em.kind === 'chimney' ? 0.7 : 0.35)
+      const rise = travel * em.width * 0.55
       dummy.position.set(em.x + tmp.x, em.y + tmp.y + rise, em.z + tmp.z)
 
-      // Grow ~40% → ~160%, shrink slightly while fading.
+      // Thin at chimney (~40%) → fat scalloped tail (~160%).
       let grow = 0.4 + 1.2 * travel
       let fade = 1
-      if (u < 0.06) fade = u / 0.06
-      else if (u > 0.78) {
-        const f = (u - 0.78) / 0.22
+      if (u < 0.05) fade = u / 0.05
+      else if (u > 0.8) {
+        const f = (u - 0.8) / 0.2
         fade = 1 - f
-        grow *= 1 - 0.22 * f
+        grow *= 1 - 0.2 * f
       }
-      if (fade < 0.04) continue
+      if (fade < 0.05) continue
 
-      const base = em.width * grow
+      const base = em.width * grow * (0.7 + 0.3 * em.strength) * Math.max(0.15, fade)
       // Squashed sphere 1 : 0.6 : 1
       dummy.scale.set(base, base * 0.6, base)
       dummy.rotation.set(
-        hash01(em.seed + slot.index) * 0.35,
+        hash01(em.seed + slot.index) * 0.3,
         hash01(em.seed * 3 + slot.index) * 6.28,
-        hash01(em.seed + 9) * 0.3,
+        hash01(em.seed + 9) * 0.25,
       )
       dummy.updateMatrix()
       lobes.setMatrixAt(written, dummy.matrix)
 
       outlineDummy.position.copy(dummy.position)
       outlineDummy.rotation.copy(dummy.rotation)
-      outlineDummy.scale.set(base * 1.1, base * 0.6 * 1.1, base * 1.1)
+      outlineDummy.scale.set(base * 1.12, base * 0.6 * 1.12, base * 1.12)
       outlineDummy.updateMatrix()
       outlines.setMatrixAt(written, outlineDummy.matrix)
       written++
@@ -387,14 +373,13 @@ export function IllustrationSmoke({
     outlines.count = written
     lobes.instanceMatrix.needsUpdate = true
     outlines.instanceMatrix.needsUpdate = true
-    // Thick ink rim so cream lobes read against cream sky (~2 px near).
     outlineMat.uniforms.uGrow!.value = Math.max(
-      0.1,
-      0.28 * (2.8 / Math.max(1, zoom)),
+      0.08,
+      0.22 * (2.5 / Math.max(1, zoom)),
     )
   })
 
-  if (!active || slots.length === 0) return null
+  if (!active || !SMOKE_ENABLED || slots.length === 0) return null
 
   return (
     <group>
