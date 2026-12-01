@@ -381,10 +381,12 @@ vec3 boxTone = mix(newWallTone, agedBoxTone, wearAlive);
 vec3 col = mix(boxTone, vertBase, step(0.5, uUseVertexBase));
 col *= 1.0 + 0.0 * uEra;
 
-// Far-tier flatten only: full detail when projected height >= 60 px; fade below ~14 px.
+// Far-tier flatten (3D): full detail when projected height >= 60 px; fade below ~14 px.
+// Illustration: ignore projected fade — default orbit keeps mid facade cues (pre-1547).
 float projectedBuildingPx = 1.0 / max(fwidth(relY), 1e-5);
 float screenDetail = smoothstep(14.0, 60.0, projectedBuildingPx);
-float detailFade = clamp(uWeatherDetail, 0.0, 1.0) * screenDetail;
+float detailFade = clamp(uWeatherDetail, 0.0, 1.0) *
+  mix(screenDetail, 1.0, step(0.5, uIllustration));
 // Hard gates (pre-fade style): mid on once past far band; near when clearly large.
 float midGate = step(0.2, detailFade);
 float nearGate = step(0.7, detailFade);
@@ -1143,10 +1145,10 @@ export function syncWearUniforms(
   u.uIllustration.value = illustration ? 1 : 0
   u.uWeatherAtlas.value = getWeatheringAtlas()
   u.uGrunge.value = grunge ? 1 : 0
-  // Detail is continuous in-shader via projectedBuildingPx (far→0, near→1).
-  // Illustration keeps full budget; far tiers flatten via screenDetail fade.
+  // Illustration: mid-tier cues (windows/streaks/trim) like pre-1c56777.
+  // 3D kits: near budget; far shells bump off 0 via screenDetail in-shader.
   if (illustration) {
-    u.uWeatherDetail.value = 1
+    u.uWeatherDetail.value = 0.45
   } else if (u.uUseVertexBase.value > 0.5) {
     u.uWeatherDetail.value = 1
   } else if (u.uWeatherDetail.value < 0.05) {
