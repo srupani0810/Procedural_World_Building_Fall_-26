@@ -1890,7 +1890,7 @@
   inset: 0;
   z-index: 5;
   pointer-events: auto;
-  /* Match illustration sky so the shortened still fades cleanly into the foot. */
+  /* Cream fallback only — still covers the full frame. */
   background: #d5c59f;
   overflow: hidden;
   display: block;
@@ -1914,7 +1914,8 @@
 }
 
 .decay-welcome-letterbox-bot {
-  bottom: 0;
+  /* No bottom letterbox — it left a hard edge under the skyline. */
+  display: none;
 }
 
 @keyframes decay-letterbox-in {
@@ -1928,8 +1929,7 @@
 
 .decay-welcome-still {
   position: absolute;
-  /* Clear the full foot stack (legend + phase + letterbox). */
-  inset: 0 0 max(24vh, 200px) 0;
+  inset: 0;
   z-index: 1;
   overflow: hidden;
 }
@@ -1940,10 +1940,10 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  /* Enlarge skyline; pin to bottom of the still so the band sits mid-low. */
-  object-position: center 88%;
-  transform: scale(1.28);
-  transform-origin: center bottom;
+  /* Full-frame cover; skyline below CTAs. Position only — no translate. */
+  object-position: center 86%;
+  transform: scale(1.16);
+  transform-origin: center center;
   display: block;
 }
 
@@ -1993,6 +1993,14 @@
   inset: 0;
   pointer-events: none;
   background:
+    /* Soft cream dissolve at the foot — no hard image edge under the legend. */
+    linear-gradient(
+      to top,
+      rgba(213, 197, 159, 0.92) 0%,
+      rgba(213, 197, 159, 0.55) 7%,
+      rgba(213, 197, 159, 0.18) 14%,
+      transparent 26%
+    ),
     radial-gradient(ellipse at center, transparent 28%, rgba(0, 0, 0, 0.72) 100%),
     linear-gradient(
       165deg,
@@ -2332,14 +2340,15 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 56px 24px calc(9vh + 14px);
+  padding: 40px 24px 28px;
   box-sizing: border-box;
   pointer-events: auto;
+  /* Soft darken for legend only — cream dissolve lives on the still vignette. */
   background: linear-gradient(
     180deg,
     transparent 0%,
-    rgba(20, 10, 14, 0.35) 42%,
-    rgba(20, 10, 14, 0.7) 100%
+    rgba(20, 10, 14, 0.22) 55%,
+    rgba(20, 10, 14, 0.48) 100%
   );
 }
 
