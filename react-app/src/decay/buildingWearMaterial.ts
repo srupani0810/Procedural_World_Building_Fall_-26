@@ -411,11 +411,12 @@ if (uIllustration > 0.5) {
   col = mix(col, mix(col, deepTone, 0.78), edgeRim * 0.92);
 }
 float winAlong0 = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
-// Wide bay blocks only — no fine vertical mullions (< ~4 screen px).
+// Horizontal window bands by default. Vertical bay splits only when very large on screen
+// (avoids hairline columns at Illustration default/mid zoom).
 float winBayFreq0 = 0.55;
 float winCell0Raw = 1.0 - smoothstep(0.18, 0.42, abs(fract(winAlong0 * winBayFreq0 + seed8) - 0.5));
 float winPeriodPx0 = 1.0 / max(fwidth(winAlong0 * winBayFreq0), 1e-5);
-float winCell0 = winPeriodPx0 >= 4.0 ? winCell0Raw : 1.0;
+float winCell0 = (uIllustration < 0.5 && winPeriodPx0 >= 14.0) ? winCell0Raw : 1.0;
 float winBand0 = smoothstep(0.1, 0.26, relY) * (1.0 - smoothstep(0.74, 0.94, relY));
 // Facade bay windows: on for mid+ and always under Illustration.
 float winMask0 = face * winBand0 * winCell0 * max(midGate, step(0.5, uIllustration));
@@ -651,7 +652,7 @@ float winIdx = floor(fract(winAlong * winFreq + vSeed + bh0) * 4.0);
 float winHash = fract(sin((vSeed * 45.1 + winIdx * 19.7 + bh1 * 11.0) * 43758.5453));
 float winPeriodPx = 1.0 / max(fwidth(winAlong * winFreq), 1e-5);
 float winHalf = 0.28;
-winCell = winPeriodPx >= 4.0
+winCell = (uIllustration < 0.5 && winPeriodPx >= 14.0)
   ? celStrip(fract(winAlong * winFreq + vSeed + bh2) - 0.5, winHalf)
   : 1.0;
 float winBandLo = mix(0.08, 0.2, bh3);
