@@ -771,18 +771,14 @@ function App() {
         setDecayScreen(s)
         setDecayCityLive(true)
       } else {
-        // Already ready: skip loading bar, 300ms fade into timeline.
-        decayLoadingShownAt.current = performance.now()
-        flushSync(() => {
-          setDecayLoading(true)
-          setDecayLoadingFade(true)
-        })
+        // Already ready: skip loading screen; short delay so welcome→timeline is not a hard cut.
+        decayReadySkip.current = true
         setCityPrebuildProgress({ progress: 1, label: 'Ready' })
+        setDecayLoading(false)
+        setDecayLoadingFade(false)
         setDecayScreen(s)
         setDecayCityLive(true)
         window.setTimeout(() => {
-          setDecayLoading(false)
-          setDecayLoadingFade(false)
           console.info('[decay-load] timeline start', Math.round(performance.now()))
         }, 300)
       }
