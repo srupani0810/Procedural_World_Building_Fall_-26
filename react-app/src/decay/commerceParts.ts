@@ -285,7 +285,7 @@ export function comUpperWindow(x: number, y: number): BufferGeometry[] {
 
 export type ComFace = 'front' | 'back' | 'left' | 'right'
 
-/** Window pane on any façade — lit cream or teal glass + trim sill/lintel. */
+/** Window pane on any façade — glass block only (no thin trim hairlines). */
 export function comFaceWindow(
   face: ComFace,
   u: number,
@@ -295,26 +295,13 @@ export function comFaceWindow(
   const w = opts?.w ?? 0.16
   const h = opts?.h ?? 0.3
   const glassHex = opts?.glassHex ?? COMMERCE_BEFORE.glassBright
-  const trimHex = opts?.trimHex ?? COMMERCE_BEFORE.trim
   const flush = 0.51 + COM_FLUSH
   if (face === 'front' || face === 'back') {
     const z = face === 'front' ? -flush : flush
-    const zs = face === 'front' ? -0.52 : 0.52
-    return [
-      comBox(w + 0.04, h + 0.04, COM_MIN, trimHex, u, y, z * 0.99),
-      comBox(w, h, COM_MIN, glassHex, u, y, z),
-      comBox(w + 0.08, Math.max(COM_MIN, 0.04), 0.05, trimHex, u, y + h * 0.5 + 0.03, zs),
-      comBox(w + 0.06, COM_MIN, 0.04, trimHex, u, y - h * 0.5 - 0.02, zs),
-    ]
+    return [comBox(w, h, Math.max(COM_MIN, 0.04), glassHex, u, y, z)]
   }
   const x = face === 'left' ? -flush : flush
-  const xs = face === 'left' ? -0.52 : 0.52
-  return [
-    comBox(COM_MIN, h + 0.04, w + 0.04, trimHex, x * 0.99, y, u),
-    comBox(COM_MIN, h, w, glassHex, x, y, u),
-    comBox(0.05, Math.max(COM_MIN, 0.04), w + 0.08, trimHex, xs, y + h * 0.5 + 0.03, u),
-    comBox(0.04, COM_MIN, w + 0.06, trimHex, xs, y - h * 0.5 - 0.02, u),
-  ]
+  return [comBox(Math.max(COM_MIN, 0.04), h, w, glassHex, x, y, u)]
 }
 
 /** Bay-rule window grid on all four faces (rows = story bands). */

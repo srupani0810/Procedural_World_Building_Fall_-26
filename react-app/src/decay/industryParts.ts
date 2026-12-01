@@ -422,20 +422,15 @@ export function indAllFaceWindows(
       if (y > stories - 0.12) continue
       for (let i = 0; i < nCols; i++) {
         const x = -spanX * 0.5 + stepX * (i + 0.5)
-        // Front (−Z) and back (+Z)
-        out.push(indBox(w, h, 0.03, IND_GLASS, x, y, faceZ))
-        out.push(indBox(w + 0.02, 0.035, 0.04, INDUSTRY_BEFORE.trim, x, y - h * 0.52, faceZ - 0.01))
-        out.push(indBox(w, h, 0.03, IND_GLASS, x, y, backZ))
-        out.push(indBox(w + 0.02, 0.035, 0.04, INDUSTRY_BEFORE.trim, x, y - h * 0.52, backZ + 0.01))
+        // Glass blocks only — trim sills read as hairlines in Illustration.
+        out.push(indBox(w, h, 0.04, IND_GLASS, x, y, faceZ))
+        out.push(indBox(w, h, 0.04, IND_GLASS, x, y, backZ))
       }
-      // Ends (±X)
       const endCols = Math.max(2, Math.min(3, nCols - 1))
       for (let i = 0; i < endCols; i++) {
         const z = -spanZ * 0.5 + stepZ * (i + 0.5)
-        out.push(indBox(0.03, h, w, IND_GLASS, -0.51, y, z))
-        out.push(indBox(0.04, 0.035, w + 0.02, INDUSTRY_BEFORE.trim, -0.51, y - h * 0.52, z))
-        out.push(indBox(0.03, h, w, IND_GLASS, 0.51, y, z))
-        out.push(indBox(0.04, 0.035, w + 0.02, INDUSTRY_BEFORE.trim, 0.51, y - h * 0.52, z))
+        out.push(indBox(0.04, h, w, IND_GLASS, -0.51, y, z))
+        out.push(indBox(0.04, h, w, IND_GLASS, 0.51, y, z))
       }
     }
   }

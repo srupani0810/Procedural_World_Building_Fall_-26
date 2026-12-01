@@ -328,8 +328,8 @@ export function civWindowGrid(
   for (const y of ys) {
     for (let i = 0; i < cols; i++) {
       const x = -span * 0.5 + step * (i + 0.5)
+      // Glass blocks only — skip thin sill trim (Illustration hairlines).
       out.push(civBox(0.11, 0.26, 0.04, CIVIC_BEFORE.glass, x, y, -0.44))
-      out.push(civBox(0.13, 0.04, 0.05, CIVIC_BEFORE.trim, x, y - 0.16, -0.46))
     }
     for (let i = 0; i < Math.min(3, cols); i++) {
       const z = -0.25 + i * 0.28
