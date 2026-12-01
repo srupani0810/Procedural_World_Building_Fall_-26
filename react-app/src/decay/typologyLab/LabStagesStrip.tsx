@@ -135,9 +135,9 @@ export function LabStagesStrip({
       </div>
       <div className="typology-lab-stages-canvas">
         <Canvas
-          frameloop="demand"
+          frameloop="always"
           dpr={[1, 1.25]}
-          gl={{ antialias: true, alpha: false }}
+          gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true }}
           camera={{ fov: 28, near: 0.05, far: 400, position: [0, 6, 16] }}
         >
           <color attach="background" args={['#14090e']} />

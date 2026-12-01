@@ -570,7 +570,12 @@ export function TypologyLab({
 
       <div className="typology-lab-canvas">
         <Canvas
-          gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
+          gl={{
+            antialias: true,
+            alpha: false,
+            powerPreference: 'high-performance',
+            preserveDrawingBuffer: true,
+          }}
           dpr={[1, 1.5]}
           frameloop="always"
         >
