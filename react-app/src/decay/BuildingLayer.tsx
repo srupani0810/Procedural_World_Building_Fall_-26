@@ -65,6 +65,10 @@ import {
   syncWearUniforms,
   wallFamilyIdForBuilding,
 } from './buildingWearMaterial.ts'
+import {
+  assignUniformZoomBands,
+  weatherDetailFromLodBand,
+} from './detailLod.ts'
 import { subscribeEndPaletteGrungy } from './grungePalette.ts'
 import { IllustrationSmoke } from './IllustrationSmoke.tsx'
 import { LifeLayer } from './LifeLayer.tsx'
@@ -533,6 +537,26 @@ export function BuildingLayer({
     tintMode,
     view.illustrationView,
   ])
+
+  // Illustration: shader detail tracks ortho zoom only (same for every building).
+  const illuDetailBand = useRef<'near' | 'mid' | 'far' | 'culled' | null>(null)
+  useFrame(({ camera, size }) => {
+    if (!view.illustrationView) return
+    const { band } = assignUniformZoomBands({
+      camera,
+      canvasHeight: size.height,
+      detailLevel: view.detailLevel ?? 'medium',
+      prevBand: illuDetailBand.current,
+    })
+    illuDetailBand.current = band
+    const d = weatherDetailFromLodBand(band)
+    if (wearUniforms.uWeatherDetail.value !== d) {
+      wearUniforms.uWeatherDetail.value = d
+    }
+    if (partsWearUniforms.uWeatherDetail.value !== d) {
+      partsWearUniforms.uWeatherDetail.value = d
+    }
+  })
 
   useEffect(
     () => () => {

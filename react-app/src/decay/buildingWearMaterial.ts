@@ -381,13 +381,12 @@ vec3 boxTone = mix(newWallTone, agedBoxTone, wearAlive);
 vec3 col = mix(boxTone, vertBase, step(0.5, uUseVertexBase));
 col *= 1.0 + 0.0 * uEra;
 
-// Far-tier flatten (3D): full detail when projected height >= 60 px; fade below ~14 px.
-// Illustration: ignore projected fade — default orbit keeps mid facade cues (pre-1547).
+// Detail gates: Illustration uses uWeatherDetail only (JS sets from ortho zoom —
+// same for every building). 3D may still soften by projected height.
 float projectedBuildingPx = 1.0 / max(fwidth(relY), 1e-5);
 float screenDetail = smoothstep(14.0, 60.0, projectedBuildingPx);
 float detailFade = clamp(uWeatherDetail, 0.0, 1.0) *
   mix(screenDetail, 1.0, step(0.5, uIllustration));
-// Hard gates (pre-fade style): mid on once past far band; near when clearly large.
 float midGate = step(0.2, detailFade);
 float nearGate = step(0.7, detailFade);
 float farOnly = 1.0 - midGate;

@@ -85,6 +85,59 @@ export function lodPxThresholds(level: DetailLevel): {
  * Projected height in CSS pixels.
  * Perspective: distance + FOV. Orthographic: camera.zoom × frustum (drei pixel frustum).
  */
+/**
+ * Shared reference height for Illustration zoom→LOD.
+ * Tall thin towers and wide boxes must share the same screen px at the same ortho zoom.
+ */
+export const LOD_ILLUSTRATION_REF_H = 12
+
+/** Map a single projected-px value (from REF_H × zoom) to a LOD band. */
+export function lodBandFromZoomPx(
+  px: number,
+  detailLevel: DetailLevel,
+  prev: LodBand | null,
+): LodBand {
+  const thr = lodPxThresholds(detailLevel)
+  const prevBand = prev === 'culled' ? null : prev
+  return classifyLodByPx(px, thr.near, thr.mid, prevBand)
+}
+
+/** Detail uniform 0–1 matching the Illustration zoom band (shader mid/near gates). */
+export function weatherDetailFromLodBand(band: LodBand): number {
+  if (band === 'near') return 1
+  if (band === 'mid') return 0.45
+  return 0.15
+}
+
+/**
+ * Illustration: every cell gets the same band from camera zoom × REF_H.
+ * No per-building height/width, no near/mid caps — neighbours stay consistent.
+ */
+export function assignUniformZoomBands(opts: {
+  camera: Camera
+  canvasHeight: number
+  detailLevel: DetailLevel
+  prevBand: LodBand | null
+  outPx?: Float32Array
+  div?: number
+}): { bands: LodBand[]; band: LodBand; px: number } {
+  const div = opts.div ?? LOD_CELL_DIV
+  const px = projectedHeightPx(
+    opts.camera,
+    LOD_ILLUSTRATION_REF_H,
+    1,
+    opts.canvasHeight,
+  )
+  const band = lodBandFromZoomPx(px, opts.detailLevel, opts.prevBand)
+  const n = div * div
+  const bands: LodBand[] = new Array(n)
+  for (let i = 0; i < n; i++) {
+    bands[i] = band
+    if (opts.outPx && i < opts.outPx.length) opts.outPx[i] = px
+  }
+  return { bands, band, px }
+}
+
 export function projectedHeightPx(
   camera: Camera,
   worldHeight: number,

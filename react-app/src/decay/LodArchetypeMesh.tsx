@@ -19,6 +19,7 @@ import {
   applyMidInstanceCap,
   applyNearInstanceCap,
   assignCellBandsProjected,
+  assignUniformZoomBands,
   cellBandsChanged,
   lodCellIndex,
   lodPxThresholds,
@@ -81,6 +82,11 @@ export function LodArchetypeMeshes({
   wearRevision = 0,
   wallForm,
   castShadows = false,
+  /**
+   * One LOD band from ortho zoom for every building (no per-footprint px).
+   * Defaults on when castShadows (Illustration city).
+   */
+  uniformZoomLod,
 }: {
   places: PlaceLike[]
   detailLevel: DetailLevel
@@ -101,7 +107,9 @@ export function LodArchetypeMeshes({
   wallForm?: string
   /** Illustration view: near+mid bands cast soft shadows onto ground/roads. */
   castShadows?: boolean
+  uniformZoomLod?: boolean
 }) {
+  const useUniformZoom = uniformZoomLod ?? castShadows
   const nearRef = useRef<InstancedMesh>(null)
   const midRef = useRef<InstancedMesh>(null)
   const farRef = useRef<InstancedMesh>(null)
@@ -270,6 +278,8 @@ export function LodArchetypeMeshes({
   const lastCamKey = useRef('')
   /** Single writer: only this path may rewrite tier matrices (dirty flag). */
   const lodDirty = useRef(true)
+  /** Illustration uniform-zoom: one shared previous band (not per-cell). */
+  const lastUniformBand = useRef<LodBand | null>(null)
   useFrame(({ camera, size }) => {
     if (typeof document !== 'undefined' && document.hidden) return
     // At tight ortho zoom, skip near-band shadow casts — color pass already has
@@ -290,7 +300,7 @@ export function LodArchetypeMeshes({
         ? (camera as { zoom: number }).zoom
         : 1
     const e = camera.matrixWorld.elements
-    const camKey = `${e[12].toFixed(3)}|${e[13].toFixed(3)}|${e[14].toFixed(3)}|${e[0].toFixed(4)}|${e[5].toFixed(4)}|${e[10].toFixed(4)}|${zoom.toFixed(4)}|${size.height}`
+    const camKey = `${e[12].toFixed(3)}|${e[13].toFixed(3)}|${e[14].toFixed(3)}|${e[0].toFixed(4)}|${e[5].toFixed(4)}|${e[10].toFixed(4)}|${zoom.toFixed(4)}|${size.height}|uz${useUniformZoom ? 1 : 0}`
     const camStill = camKey === lastCamKey.current && !lodDirty.current
 
     if (camStill) {
@@ -331,18 +341,32 @@ export function LodArchetypeMeshes({
     lodDirty.current = false
     lodTraceBeginFrame(false)
 
-    // Hysteresis uses pre-cap bands so the soft near-cap cannot fight the threshold.
-    const raw = assignCellBandsProjected({
-      camera,
-      canvasHeight: size.height,
-      halfExtent,
-      detailLevel,
-      cellHeights,
-      cellCounts,
-      prevBands: lastBands.current,
-      outPx: cellPxRef.current,
-      freezeSmooth: false,
-    })
+    let raw: LodBand[]
+    if (useUniformZoom) {
+      // One band from zoom × reference height — same for every building.
+      const uni = assignUniformZoomBands({
+        camera,
+        canvasHeight: size.height,
+        detailLevel,
+        prevBand: lastUniformBand.current,
+        outPx: cellPxRef.current,
+      })
+      lastUniformBand.current = uni.band
+      raw = uni.bands
+    } else {
+      // Hysteresis uses pre-cap bands so the soft near-cap cannot fight the threshold.
+      raw = assignCellBandsProjected({
+        camera,
+        canvasHeight: size.height,
+        halfExtent,
+        detailLevel,
+        cellHeights,
+        cellCounts,
+        prevBands: lastBands.current,
+        outPx: cellPxRef.current,
+        freezeSmooth: false,
+      })
+    }
     if (!cellBandsChanged(lastBands.current, raw)) {
       const { near, mid, far } = bandIndexRef.current
       reportLodTier(meshIdRef.current, {
@@ -354,9 +378,11 @@ export function LodArchetypeMeshes({
     }
     lastBands.current = raw.slice() as LodBand[]
     const bands = raw.slice() as LodBand[]
-    // Soft near-cap: demote smallest projected near cells if this mesh alone is huge.
-    applyNearInstanceCap(bands, cellPxRef.current, cellCounts)
-    applyMidInstanceCap(bands, cellPxRef.current, cellCounts)
+    // Caps demote some cells → random flat neighbours. Skip in Illustration.
+    if (!useUniformZoom) {
+      applyNearInstanceCap(bands, cellPxRef.current, cellCounts)
+      applyMidInstanceCap(bands, cellPxRef.current, cellCounts)
+    }
     applyBands(bands)
 
     if (lodTraceEnabled()) {
