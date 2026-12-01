@@ -413,20 +413,21 @@ col = mix(col, deeper, grimeTone * 0.7);
 float alongFace = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
 // Per-building hash from instance world xz + aSeed (plot proxy). No new attrs.
 // (GLSL ES 1.0: no nested functions — inline hash.)
+// Few base hashes; derive the rest (cheaper than 14× sin per fragment).
 float bh0 = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 0.11, vec2(127.1, 311.7))) * 43758.5453);
 float bh1 = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 1.73, vec2(127.1, 311.7))) * 43758.5453);
-float bh2 = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 2.91, vec2(127.1, 311.7))) * 43758.5453);
-float bh3 = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 4.07, vec2(127.1, 311.7))) * 43758.5453);
-float bh4 = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 5.53, vec2(127.1, 311.7))) * 43758.5453);
-float bh5 = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 7.19, vec2(127.1, 311.7))) * 43758.5453);
-float bhSideA = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 8.0 + side, vec2(127.1, 311.7))) * 43758.5453);
-float bhSideB = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 9.3 + side, vec2(127.1, 311.7))) * 43758.5453);
-float bhMoss = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 11.0, vec2(127.1, 311.7))) * 43758.5453);
-float bhGlass = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 12.0, vec2(127.1, 311.7))) * 43758.5453);
-float bhMort = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 13.0, vec2(127.1, 311.7))) * 43758.5453);
-float bhSpall = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 14.0, vec2(127.1, 311.7))) * 43758.5453);
-float bhIvy = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 15.0, vec2(127.1, 311.7))) * 43758.5453);
-float bhSap = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 16.0, vec2(127.1, 311.7))) * 43758.5453);
+float bh2 = fract(bh0 * 17.13 + bh1 * 9.71);
+float bh3 = fract(bh1 * 13.27 + bh0 * 5.93);
+float bh4 = fract(bh0 * 23.01 + 0.37);
+float bh5 = fract(bh1 * 19.47 + 0.61);
+float bhSideA = fract(bh2 + side * 0.17);
+float bhSideB = fract(bh3 + side * 0.29);
+float bhMoss = fract(bh0 * 11.0 + 0.19);
+float bhGlass = fract(bh1 * 12.0 + 0.23);
+float bhMort = fract(bh2 * 13.0 + 0.29);
+float bhSpall = fract(bh3 * 14.0 + 0.31);
+float bhIvy = fract(bh4 * 15.0 + 0.37);
+float bhSap = fract(bh5 * 16.0 + 0.41);
 // Atlas: large patches (~4× lower UV freq) + per-building transform.
 vec2 weatherUv0 = vec2(alongFace * 0.22, relY * 0.3);
 weatherUv0 += vec2(bh0, bh1) * 1.1;
@@ -548,6 +549,15 @@ float gStruct = mix(0.35, 1.6, pStruct) * facadeWear;
 float gClean = mix(0.55, 1.25, pClean);
 float gStone = mix(0.35, 1.55, pStone) * facadeWear;
 float gVerd = mix(0.35, 1.5, pVerd) * facadeWear;
+// Defaults for symbols used outside the mid/near blocks.
+float dampMask = 0.0;
+float winAlong = alongFace;
+float winBand = 0.0;
+float winCell = 0.0;
+float winMask = 0.0;
+vec3 rustCol = max(mix(rustBleed, mix(uRustBase, uRustDeep, 0.4), 0.35), uDeepPlaster * 0.85);
+
+if (midGate > 0.5) {
 
 // Soot under cornices / stacks — flat band (2 tones).
 float sootBand = max(celStep(relY, 0.86) * (1.0 - celStep(relY, 0.97)), isIndBrick * face * 0.35);
@@ -560,7 +570,7 @@ float dampH = mix(0.1, 0.26, dampM * (0.45 + 0.3 * moisture + 0.25 * bh1)) * mix
 float dampStep = mix(-0.03, 0.04, step(0.5, blotch));
 float dampEdge = dampH + dampStep;
 float dampAa = max(fwidth(relY) * 2.0, 0.02);
-float dampMask = face * (1.0 - smoothstep(dampEdge - dampAa, dampEdge + dampAa, relY));
+dampMask = face * (1.0 - smoothstep(dampEdge - dampAa, dampEdge + dampAa, relY));
 vec3 wetCol = mix(mix(col, deepTone, 0.85), fadeBrick, 0.5 * brickFam);
 float dampTone = celTone3(dampM * failGate * gDamp * (0.9 + 0.25 * moisture) * useMild, 0.2, 0.55);
 col = mix(col, wetCol, dampMask * dampTone * midGate * claimGate);
@@ -571,15 +581,14 @@ float saltTone = celGate(saltM * gDamp * max(saltS, 0.6) * useMild, 0.25) * step
 col = mix(col, mix(col, saltCol, 0.9), saltBand * saltTone * failGate * midGate * claimGate);
 
 // Per-window state — discrete dusty / cracked / missing (no soft glass noise).
-float winAlong = alongFace;
 float winFreq = mix(1.25, 1.85, bh4);
 float winIdx = floor(fract(winAlong * winFreq + vSeed + bh0) * 6.0);
 float winHash = fract(sin((vSeed * 45.1 + winIdx * 19.7 + bh1 * 11.0) * 43758.5453));
-float winCell = celStrip(fract(winAlong * winFreq + vSeed + bh2) - 0.5, 0.22);
+winCell = celStrip(fract(winAlong * winFreq + vSeed + bh2) - 0.5, 0.22);
 float winBandLo = mix(0.08, 0.2, bh3);
 float winBandHi = mix(0.68, 0.95, bh5);
-float winBand = celStep(relY, winBandLo) * (1.0 - celStep(relY, winBandHi));
-float winMask = face * winBand * winCell;
+winBand = celStep(relY, winBandLo) * (1.0 - celStep(relY, winBandHi));
+winMask = face * winBand * winCell;
 float upperWin = celStep(relY, 0.55);
 float dusty = celTone3(sootM * 0.25 + wear * 0.12 + abandoned * 0.2, 0.2, 0.45) * gClean;
 float cracked = step(mix(0.45, 0.62, bh0), winHash) * glassM * failGate * (0.5 + 0.5 * rainExp);
@@ -622,8 +631,6 @@ col = mix(col, mix(col, deepTone, 0.72), overflow * midGate * 0.55 * claimGate);
 
 // Sparse rain/rust streaks — under sills / parapets / gutters / stack bases only.
 // Flat-edged tapered strips, 2-tone core+edge; ~15% facade cap; ~4× lower slot freq.
-vec3 rustCol = mix(rustBleed, mix(uRustBase, uRustDeep, 0.4), 0.35);
-rustCol = max(rustCol, uDeepPlaster * 0.85);
 float sillBand = celStep(relY, 0.1) * (1.0 - celStep(relY, 0.3));
 float parapetBand = celStep(relY, 0.78) * (1.0 - celStep(relY, 0.9)) * (1.0 - roofCap);
 float dripGutter = celStep(relY, 0.9) * (1.0 - celStep(relY, 0.98)) * (1.0 - roofCap * 0.35);
@@ -681,37 +688,35 @@ float mossBlob = celGate(fbmW, mix(0.4, 0.55, bh0)) * celGate(cellW, 0.35);
 float mossMidMask = face * mossSiteMid * mossBlob * celGate(mossM * failGate * max(mossS, 0.7) * moisture * gDamp * useMild, 0.25) * midGate * claimGate;
 col = mix(col, mix(col, mossMid, 0.9), mossMidMask);
 col = mix(col, mix(col, vec3(0.22, 0.28, 0.2), 0.72), northFace * dampMask * celGate(mossM * moisture * gDamp, 0.3) * failGate * midGate * 0.35 * claimGate);
+} // midGate
 
-// Ivy — sparse flat columns (no streakW hairlines).
+// —— P2 NEAR only: cracks, spall, mortar, lichen, ivy (skipped when detail < 0.7) ——
+if (nearGate > 0.5) {
 float ivyH = mix(0.18, 0.85, ivyM * mix(0.7, 1.15, bhIvy));
 float ivyColU = fract(alongFace * mix(0.35, 0.55, bh2) + bh3);
 float ivyCol = step(0.82, ivyColU) * celStrip(ivyColU - 0.91, 0.04);
 float ivyVert = ivyCol * celGate(fbmW, mix(0.4, 0.55, bh1));
-float ivyMaskMid = face * ivyVert * (1.0 - rainFace * 0.65) * (1.0 - celStep(relY, ivyH))
-  * celGate(ivyM * failGate * gDamp * useMild * (0.45 + 0.55 * isIndustry), 0.25)
-  * midGate * claimGate * (1.0 - isHousing * 0.45);
-col = mix(col, mix(col, ivyDeep, 0.9), ivyMaskMid);
-
-// —— P2 NEAR only: cracks, spall, mortar, lichen, fine ivy ——
 float nearWin = winMask0 * 0.55 + winMask * 0.45;
 float crackGate = celGate(crackW, 0.55 - 0.12 * crackM);
-float crackMask = face * crackGate * (0.25 + nearWin * 0.5 + edge * 0.3) * celGate(crackM * failGate * gStruct, 0.25) * nearGate * claimGate;
+float crackMask = face * crackGate * (0.25 + nearWin * 0.5 + edge * 0.3) * celGate(crackM * failGate * gStruct, 0.25) * claimGate;
 col = mix(col, mix(col, deepTone, 0.9), crackMask * 0.78);
 col *= 1.0 - crackMask * 0.12;
 
 float spallGate = celGate(cellW, 0.55 - 0.1 * spallM);
-float spallMask = face * spallGate * celGate(spallM * failGate * gStruct * (0.4 + 0.6 * moisture), 0.25) * nearGate * (1.0 - isHousing * 0.4) * claimGate;
+float spallMask = face * spallGate * celGate(spallM * failGate * gStruct * (0.4 + 0.6 * moisture), 0.25) * (1.0 - isHousing * 0.4) * claimGate;
 vec3 under = mix(uDeepBrick, mix(uRustDeep, rustBleed, 0.55), isIndBrick * 0.55);
 col = mix(col, under, spallMask * 0.72);
 col = mix(col, mix(col, deepTone, 0.85), spallMask * celGate(cellW, 0.7) * 0.35);
 float mortar = 1.0 - celGate(cellW, 0.4);
-col = mix(col, mix(col, deepTone, 0.55), mortar * celGate(mortarM * failGate, 0.25) * face * 0.28 * nearGate * claimGate);
+col = mix(col, mix(col, deepTone, 0.55), mortar * celGate(mortarM * failGate, 0.25) * face * 0.28 * claimGate);
 
-float lichen = celGate(fbmW, 0.78) * face * celGate(mossM * failGate * moisture, 0.3) * nearGate * 0.4 * useMild * claimGate;
+float lichen = celGate(fbmW, 0.78) * face * celGate(mossM * failGate * moisture, 0.3) * 0.4 * useMild * claimGate;
 col = mix(col, lichenC, lichen);
-float ivyMaskNear = face * ivyVert * (1.0 - celStep(relY, ivyH))
-  * celGate(ivyM * failGate * (0.45 + 0.55 * isIndustry) * useMild, 0.25) * nearGate * claimGate * (1.0 - isHousing * 0.5);
+float ivyMaskNear = face * ivyVert * (1.0 - rainFace * 0.65) * (1.0 - celStep(relY, ivyH))
+  * celGate(ivyM * failGate * gDamp * (0.45 + 0.55 * isIndustry) * useMild, 0.25)
+  * claimGate * (1.0 - isHousing * 0.45);
 col = mix(col, mix(col, mix(ivyDeep, sageM, 0.35), 0.9), ivyMaskNear);
+} // nearGate
 
 // Cool lavender wet shade — flat band, never a global green wash.
 vec3 lavShadow = vec3(0.549, 0.498, 0.651); // #8C7FA6
@@ -1138,7 +1143,7 @@ else if (wallKeepMask > 0.35) {
       shader.fragmentShader += `\n${claimRestore}\n`
     }
   }
-  material.customProgramCacheKey = () => 'decay-building-wear-v78-cel-stylize'
+  material.customProgramCacheKey = () => 'decay-building-wear-v79-cel-perf'
   material.needsUpdate = true
   return { material, uniforms }
 }
