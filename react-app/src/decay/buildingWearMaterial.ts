@@ -411,13 +411,13 @@ if (uIllustration > 0.5) {
   col = mix(col, mix(col, deepTone, 0.78), edgeRim * 0.92);
 }
 float winAlong0 = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
-float winCell0Raw = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong0 * 1.55 + seed8) - 0.5));
+float winCell0Raw = 1.0 - smoothstep(0.1, 0.36, abs(fract(winAlong0 * 1.35 + seed8) - 0.5));
 // Keep window bands when >= 2 px; only mean-mix true sub-pixel stripes.
-float winCell0 = aaPatternIfSubPx(winCell0Raw, 0.55, winAlong0 * 1.55);
-float winBand0 = smoothstep(0.12, 0.28, relY) * (1.0 - smoothstep(0.72, 0.92, relY));
-// Facade bay windows stay on whenever we are not in the far band.
-float winMask0 = face * winBand0 * winCell0 * max(midGate, step(60.0, projectedBuildingPx));
-col = mix(col, uGlassSoft, isBox * winMask0 * (1.0 - step(1.5, stage)) * 0.85);
+float winCell0 = aaPatternIfSubPx(winCell0Raw, 0.55, winAlong0 * 1.35);
+float winBand0 = smoothstep(0.1, 0.26, relY) * (1.0 - smoothstep(0.74, 0.94, relY));
+// Facade bay windows: on for mid+ and always under Illustration.
+float winMask0 = face * winBand0 * winCell0 * max(midGate, step(0.5, uIllustration));
+col = mix(col, uGlassSoft, isBox * winMask0 * (1.0 - step(1.5, stage)) * 0.9);
 
 // Large-scale blotches — off at New and far; fade only when truly sub-pixel.
 float blotch = aaPatternIfSubPx(
@@ -1146,10 +1146,10 @@ export function syncWearUniforms(
   u.uIllustration.value = illustration ? 1 : 0
   u.uWeatherAtlas.value = getWeatheringAtlas()
   u.uGrunge.value = grunge ? 1 : 0
-  // Illustration: mid-tier cues (windows/streaks/trim) like pre-1c56777.
+  // Illustration: full mid+near cue budget; projected fade is skipped in-shader.
   // 3D kits: near budget; far shells bump off 0 via screenDetail in-shader.
   if (illustration) {
-    u.uWeatherDetail.value = 0.45
+    u.uWeatherDetail.value = 1
   } else if (u.uUseVertexBase.value > 0.5) {
     u.uWeatherDetail.value = 1
   } else if (u.uWeatherDetail.value < 0.05) {
