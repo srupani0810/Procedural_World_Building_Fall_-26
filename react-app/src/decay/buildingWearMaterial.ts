@@ -411,9 +411,11 @@ if (uIllustration > 0.5) {
   col = mix(col, mix(col, deepTone, 0.78), edgeRim * 0.92);
 }
 float winAlong0 = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
-float winCell0Raw = 1.0 - smoothstep(0.1, 0.36, abs(fract(winAlong0 * 1.35 + seed8) - 0.5));
-// Keep window bands when >= 2 px; only mean-mix true sub-pixel stripes.
-float winCell0 = aaPatternIfSubPx(winCell0Raw, 0.55, winAlong0 * 1.35);
+// Wide bay blocks only — no fine vertical mullions (< ~4 screen px).
+float winBayFreq0 = 0.55;
+float winCell0Raw = 1.0 - smoothstep(0.18, 0.42, abs(fract(winAlong0 * winBayFreq0 + seed8) - 0.5));
+float winPeriodPx0 = 1.0 / max(fwidth(winAlong0 * winBayFreq0), 1e-5);
+float winCell0 = winPeriodPx0 >= 4.0 ? winCell0Raw : 1.0;
 float winBand0 = smoothstep(0.1, 0.26, relY) * (1.0 - smoothstep(0.74, 0.94, relY));
 // Facade bay windows: on for mid+ and always under Illustration.
 float winMask0 = face * winBand0 * winCell0 * max(midGate, step(0.5, uIllustration));
@@ -485,9 +487,8 @@ float bhMort = fract(bh2 * 13.0 + 0.29);
 float bhSpall = fract(bh3 * 14.0 + 0.31);
 float bhIvy = fract(bh4 * 15.0 + 0.37);
 float bhSap = fract(bh5 * 16.0 + 0.41);
-// Atlas: large patches (~4× lower UV freq) + per-building transform.
-vec2 weatherUv0 = vec2(alongFace * 0.22, relY * 0.3);
-weatherUv0 += vec2(bh0, bh1) * 1.1;
+// Atlas: isotropic world-xz blotches (no along-face stretch → no vertical columns).
+vec2 weatherUv0 = vWorld.xz * 0.035 + vec2(bh0, bh1) * 1.1;
 float rotQ = floor(bh2 * 4.0);
 vec2 weatherUv = weatherUv0;
 if (rotQ > 2.5) weatherUv = vec2(-weatherUv0.x, -weatherUv0.y);
@@ -503,7 +504,8 @@ float atlasAa = 1.0 - smoothstep(1.0, 1.5, atlasPeriodPx);
 float fbmW = mix(celTone3(weather.r, 0.35, 0.65), 0.55, atlasAa);
 float crackW = mix(celTone3(weather.g, 0.4, 0.7), 0.55, atlasAa);
 float cellW = mix(celTone3(weather.b, 0.35, 0.62), 0.55, atlasAa);
-float streakW = mix(celTone3(weather.a, 0.45, 0.72), 0.55, atlasAa);
+// Drop vertical streak channel — reuse soft blotch (fbm) instead of atlas A columns.
+float streakW = fbmW;
 // midGate / nearGate / farOnly / detailFade set above from projected px + uWeatherDetail.
 float detail = detailFade;
 // Absence age A in years (wear 0–3 ↔ 0–60y). Onset table matches weatheringYears.ts.
@@ -643,18 +645,15 @@ float saltBand = face * celStep(relY, dampEdge - 0.035) * (1.0 - celStep(relY, d
 float saltTone = celGate(saltM * gDamp * max(saltS, 0.6) * useMild, 0.25) * step(0.4, fbmW);
 col = mix(col, mix(col, saltCol, 0.9), saltBand * saltTone * failGate * midGate * claimGate);
 
-// Per-window state — discrete dusty / cracked / missing (no soft glass noise).
-float winFreq = mix(1.25, 1.85, bh4);
-float winIdx = floor(fract(winAlong * winFreq + vSeed + bh0) * 6.0);
+// Per-window state — wide blocks only (no fine vertical mullions / hairlines).
+float winFreq = mix(0.55, 0.85, bh4);
+float winIdx = floor(fract(winAlong * winFreq + vSeed + bh0) * 4.0);
 float winHash = fract(sin((vSeed * 45.1 + winIdx * 19.7 + bh1 * 11.0) * 43758.5453));
-// Original 0.22 half-width; only widen for true sub-pixel stripes.
 float winPeriodPx = 1.0 / max(fwidth(winAlong * winFreq), 1e-5);
-float winHalf = winPeriodPx >= 2.0 ? 0.22 : max(0.22, fwidth(winAlong * winFreq) * 2.0);
-winCell = aaPatternIfSubPx(
-  celStrip(fract(winAlong * winFreq + vSeed + bh2) - 0.5, winHalf),
-  0.5,
-  winAlong * winFreq
-);
+float winHalf = 0.28;
+winCell = winPeriodPx >= 4.0
+  ? celStrip(fract(winAlong * winFreq + vSeed + bh2) - 0.5, winHalf)
+  : 1.0;
 float winBandLo = mix(0.08, 0.2, bh3);
 float winBandHi = mix(0.68, 0.95, bh5);
 winBand = celStep(relY, winBandLo) * (1.0 - celStep(relY, winBandHi));
@@ -694,54 +693,21 @@ col = mix(col, mix(roofLiteC, chalkPlaster, 0.35), abandoned * blister * midGate
 float metalRust = isMetalRoof * celGate(roofLow, 0.52) * mix(0.65, 1.15, gRust);
 col = mix(col, mix(uToneSlate, rustBleed, 0.7), metalRust * midGate * 0.78 * useMild * claimGate);
 col = mix(col, mix(col, mossMid, 0.8), roofCap * celGate(saplingM, 0.35) * failGate * celGate(roofLow, 0.62) * midGate * 0.4 * useMild * gDamp);
-// Overflow drips — sparse flat slots under roof edge.
-float overflowSlot = step(0.82, fract(alongFace * mix(0.25, 0.4, bh5) + bh1));
-float overflow = face * celStep(relY, 0.9) * (1.0 - celStep(relY, 0.99)) * overflowSlot * celGate(gLeak * failGate, 0.3);
+// Overflow / leak under roof — soft blotch (no vertical drip slots).
+float overflowBlotch = celGate(fbmW, 0.58) * celGate(gLeak * failGate, 0.3);
+float overflow = face * celStep(relY, 0.9) * (1.0 - celStep(relY, 0.99)) * overflowBlotch;
 col = mix(col, mix(col, deepTone, 0.72), overflow * midGate * 0.55 * claimGate);
 
-// Sparse rain/rust streaks — under sills / parapets / gutters / stack bases only.
-// Flat-edged tapered strips, 2-tone core+edge; ~15% facade cap; ~4× lower slot freq.
-float sillBand = celStep(relY, 0.1) * (1.0 - celStep(relY, 0.3));
-float parapetBand = celStep(relY, 0.78) * (1.0 - celStep(relY, 0.9)) * (1.0 - roofCap);
-float dripGutter = celStep(relY, 0.9) * (1.0 - celStep(relY, 0.98)) * (1.0 - roofCap * 0.35);
-float stackBase = max(isIndustry, isIndBrick) * (1.0 - celStep(relY, 0.12)) * celGate(roofLow, 0.55);
-// ~4× lower frequency than prior hairline slots.
-float slotFreq = mix(0.18, 0.32, bh5);
-float streakU = alongFace * slotFreq + bh0 * 1.7;
-float streakSlot = fract(streakU);
-float coverCap = mix(0.06, 0.15, clamp(wear / 3.0, 0.0, 1.0));
-float activeCol = step(1.0 - coverCap, streakSlot);
-float dripAnchor = max(
-  sillBand * step(0.45, bh4),
-  max(parapetBand * step(0.4, bh3), max(dripGutter * step(0.35, bh2), stackBase))
-);
-float streakLen = mix(0.14, 0.42, bh1);
-// Restore original stripe widths; only suppress when streak period is < 1.5 px.
-float halfW = mix(0.035, 0.07, bh2);
-float coreW = halfW * 0.45;
-float cx = streakSlot - (1.0 - coverCap * 0.5);
-float streakPeriodPx = 1.0 / max(fwidth(streakU), 1e-5);
-float streakFade = 1.0 - smoothstep(1.0, 1.5, streakPeriodPx);
-float edgeStrip = activeCol * dripAnchor * celStrip(cx, halfW) * (1.0 - streakFade);
-float coreStrip = activeCol * dripAnchor * celStrip(cx, coreW) * (1.0 - streakFade);
-float anchorY = max(max(0.2 * step(0.01, sillBand), 0.85 * step(0.01, parapetBand)), max(0.94 * step(0.01, dripGutter), 0.08 * step(0.01, stackBase)));
-float below = celStep(relY, anchorY - streakLen) * (1.0 - celStep(relY, anchorY + 0.02));
-// Taper: wider near anchor, narrower toward tip (flat step, not noise).
-float taper = mix(0.45, 1.0, celStep(relY, anchorY - streakLen * 0.55));
-float streakMask = face * below * taper * facadeWear * mix(0.7, 1.0, step(0.35, rainExp));
-float streakEdgeAmt = edgeStrip * streakMask * midGate * claimGate * useMild;
-float streakCoreAmt = coreStrip * streakMask * midGate * claimGate * useMild;
-float streakOn = celGate(streakM * failGate * max(rustS, 0.8) * mix(0.65, 1.2, gRust + gLeak), 0.2);
-float sootOn = celGate(sootM * 0.35 * gClean, 0.15);
-col = mix(col, mix(col, deepTone, 0.5), streakEdgeAmt * sootOn * 0.55);
-col = mix(col, mix(col, deepTone, 0.78), streakEdgeAmt * streakOn * 0.7);
-col = mix(col, mix(col, deepTone, 0.9), streakCoreAmt * streakOn);
-col = mix(col, rustCol, streakCoreAmt * celGate(rustM * failGate * gRust * (0.5 + 0.5 * isIndustry), 0.25));
-col = mix(
-  col,
-  mix(rustCol, rustBleed, 0.65),
-  reclaim * max(isIndBrick, isIndustry * 0.75) * streakCoreAmt * 0.55 * useMild * celGate(gRust, 0.3)
-);
+// Vertical rain/rust hairline streaks removed — moisture stays as damp blotches above.
+float streakEdgeAmt = 0.0;
+float streakCoreAmt = 0.0;
+float streakOn = 0.0;
+float sootOn = 0.0;
+// Soft facade soil blotches instead of vertical streaks (esp. dark-red brick grain).
+float soilBlotch = face * celGate(fbmW, mix(0.45, 0.62, bh0)) * celGate(cellW, 0.4)
+  * midGate * claimGate * useMild * facadeWear;
+col = mix(col, mix(col, deepTone, 0.55), soilBlotch * brickFam * 0.28 * wearAlive);
+col = mix(col, mix(col, rustBleed, 0.55), soilBlotch * max(isIndustry, isIndBrick) * 0.22 * failGate);
 // Civic: flat stone soiling + verdigris on trim (no grain).
 vec3 soilBlack = vec3(0.12, 0.11, 0.1);
 float soilPatch = face * celGate(gStone, 0.35) * celGate(roofLow, 0.5) * mix(0.45, 1.0, 1.0 - rainFace);
@@ -766,9 +732,8 @@ col = mix(col, mix(col, vec3(0.22, 0.28, 0.2), 0.72), northFace * dampMask * cel
 // —— P2 NEAR only: cracks, spall, mortar, lichen, ivy (skipped when detail < 0.7) ——
 if (nearGate > 0.02) {
 float ivyH = mix(0.18, 0.85, ivyM * mix(0.7, 1.15, bhIvy));
-float ivyColU = fract(alongFace * mix(0.35, 0.55, bh2) + bh3);
-float ivyCol = step(0.82, ivyColU) * celStrip(ivyColU - 0.91, 0.04);
-float ivyVert = ivyCol * celGate(fbmW, mix(0.4, 0.55, bh1));
+// Ivy as soft blotches — no vertical column strips.
+float ivyVert = celGate(fbmW, mix(0.55, 0.72, bh1)) * celGate(cellW, 0.45);
 float nearWin = winMask0 * 0.55 + winMask * 0.45;
 float crackGate = celGate(crackW, 0.55 - 0.12 * crackM);
 float crackMask = face * crackGate * (0.25 + nearWin * 0.5 + edge * 0.3) * celGate(crackM * failGate * gStruct, 0.25) * claimGate;
