@@ -1463,11 +1463,14 @@ export function BuildingLayer({
         timelineT={timelineT}
         vacateById={vacateById}
         absenceClock={absenceClock}
-        visible={view.showBuildings}
+        visible={!!view.showBuildings && !!view.illustrationView}
       />
       <IllustrationSmoke
         instances={instances}
         active={!!view.illustrationView && !!view.showBuildings}
+        timelineT={timelineT}
+        vacateById={vacateById}
+        absenceClock={absenceClock}
       />
       <instancedMesh
         key={`b-${buildingCap}`}
