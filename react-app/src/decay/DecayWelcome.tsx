@@ -1,6 +1,6 @@
 /**
  * Film-style DECAY title sequence — HTML/CSS overlay only.
- * No 3D work; still is a static pre-rendered skyline frame pair with CSS crossfade.
+ * No 3D work; still is a static pre-rendered illustration-view skyline pair with CSS crossfade.
  *
  * Button 1: Watch the timeline · 48s (guided tutorial).
  * Button 2: Skip to Phase 2 (emptied city + 5-card tutorial).
@@ -10,8 +10,8 @@
 import { useEffect, useState } from 'react'
 import { DECAY_STAGE } from './params.ts'
 
-const SKYLINE_0S = '/welcome/skyline-0s.jpg'
-const SKYLINE_48S = '/welcome/skyline-48s.jpg'
+const SKYLINE_0S = '/welcome/skyline-ill-0s.jpg'
+const SKYLINE_48S = '/welcome/skyline-ill-48s.jpg'
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => {
