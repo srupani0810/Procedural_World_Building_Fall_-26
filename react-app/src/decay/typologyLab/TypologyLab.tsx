@@ -35,6 +35,11 @@ import {
   labStoriesForVariant,
   maxPlotSpan,
 } from './plotSizes.ts'
+import {
+  WEATHERING_YEARS_MAX,
+  wearFromYears,
+  yearsFromWear,
+} from '../weatheringYears.ts'
 import './TypologyLab.css'
 
 export type TypologyFamily = 'all' | 'housing' | 'commerce' | 'industry' | 'civic'
@@ -345,10 +350,22 @@ export function TypologyLab({
   const [seed, setSeed] = useState(initialSeed)
   const [seedDraft, setSeedDraft] = useState(String(initialSeed))
   const [wear, setWear] = useState(initialWear)
+  const [years, setYears] = useState(() => yearsFromWear(initialWear))
   const [viewMode, setViewMode] = useState<TypologyViewMode>('threeQuarter')
   const [showLabels, setShowLabels] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [labFps, setLabFps] = useState(0)
+
+  const setWearSynced = (w: number) => {
+    const ww = Math.max(0, Math.min(3, w))
+    setWear(ww)
+    setYears(yearsFromWear(ww))
+  }
+  const setYearsSynced = (y: number) => {
+    const yy = Math.max(0, Math.min(WEATHERING_YEARS_MAX, y))
+    setYears(yy)
+    setWear(wearFromYears(yy))
+  }
 
   useEffect(() => {
     onLabOpenChange?.(open)
@@ -362,7 +379,7 @@ export function TypologyLab({
     setForm(forms[0] ?? 'row')
     setSeed(initialSeed)
     setSeedDraft(String(initialSeed))
-    setWear(initialWear)
+    setWearSynced(initialWear)
     setViewMode('threeQuarter')
     setShowLabels(false)
     setSelectedIndex(0)
@@ -475,14 +492,27 @@ export function TypologyLab({
             <button
               key={s}
               type="button"
-              className={wear === s ? 'is-on' : undefined}
-              onClick={() => setWear(s)}
+              className={Math.round(wear) === s ? 'is-on' : undefined}
+              onClick={() => setWearSynced(s)}
               data-testid={`typology-wear-${s}`}
             >
               {s}
             </button>
           ))}
         </span>
+
+        <label className="typology-lab-years" data-testid="typology-years">
+          Years
+          <input
+            type="range"
+            min={0}
+            max={WEATHERING_YEARS_MAX}
+            step={0.5}
+            value={years}
+            onChange={(e) => setYearsSynced(Number(e.target.value))}
+          />
+          <span>{years.toFixed(0)}</span>
+        </label>
 
         <span className="typology-lab-stage" aria-label="View">
           <button

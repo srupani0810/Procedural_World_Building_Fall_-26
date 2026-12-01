@@ -182,6 +182,27 @@ body.typology-lab-open .decay-shell {
   color: #9a8a96;
 }
 
+.typology-lab-years {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #cbb9a8;
+}
+
+.typology-lab-years input[type='range'] {
+  width: 120px;
+  accent-color: #d12e1f;
+}
+
+.typology-lab-years span {
+  min-width: 1.6rem;
+  color: #f6ebd2;
+  font-variant-numeric: tabular-nums;
+}
+
 .typology-lab-stages {
   flex: 0 0 auto;
   border-top: 1px solid #2b1a24;

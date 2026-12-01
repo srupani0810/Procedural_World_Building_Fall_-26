@@ -24,11 +24,11 @@ import {
 import { labMassSize } from './plotSizes.ts'
 
 const STAGES = [
-  { wear: 0, label: 'New' },
-  { wear: 1, label: 'Settled' },
-  { wear: 2, label: 'Abandoned' },
+  { wear: 0, label: 'New', years: 0 },
+  { wear: 1, label: 'Settled', years: 20 },
+  { wear: 2, label: 'Abandoned', years: 40 },
   /** 2.9 keeps reclaim look without adopted claim bands. */
-  { wear: 2.9, label: 'Reclaimed' },
+  { wear: 2.9, label: 'Reclaimed', years: 58 },
 ] as const
 
 function stageGeo(form: BuildingFormId, seed: number, wear: number) {
@@ -127,7 +127,9 @@ export function LabStagesStrip({
         <p className="typology-lab-stages-title">Stages</p>
         <div className="typology-lab-stages-labels">
           {STAGES.map((s) => (
-            <span key={s.label}>{s.label}</span>
+            <span key={s.label}>
+              {s.label} · {s.years}y
+            </span>
           ))}
         </div>
       </div>
