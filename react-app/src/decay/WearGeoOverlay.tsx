@@ -397,7 +397,15 @@ export function WearGeoOverlay({
         raycast={() => null}
       >
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.92} metalness={0.02} />
+        <meshStandardMaterial
+          color="#ffffff"
+          roughness={0.92}
+          metalness={0.02}
+          polygonOffset
+          polygonOffsetFactor={1}
+          polygonOffsetUnits={1}
+          depthWrite
+        />
       </instancedMesh>
       <instancedMesh
         ref={roofRef}
@@ -406,7 +414,15 @@ export function WearGeoOverlay({
         raycast={() => null}
       >
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.95} metalness={0.02} />
+        <meshStandardMaterial
+          color="#ffffff"
+          roughness={0.95}
+          metalness={0.02}
+          polygonOffset
+          polygonOffsetFactor={1}
+          polygonOffsetUnits={1}
+          depthWrite
+        />
       </instancedMesh>
       <instancedMesh
         ref={debrisRef}
@@ -415,7 +431,15 @@ export function WearGeoOverlay({
         raycast={() => null}
       >
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.94} metalness={0.02} />
+        <meshStandardMaterial
+          color="#ffffff"
+          roughness={0.94}
+          metalness={0.02}
+          polygonOffset
+          polygonOffsetFactor={1}
+          polygonOffsetUnits={1}
+          depthWrite
+        />
       </instancedMesh>
       <instancedMesh
         ref={rubbleRef}
@@ -424,7 +448,15 @@ export function WearGeoOverlay({
         raycast={() => null}
       >
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.96} metalness={0.02} />
+        <meshStandardMaterial
+          color="#ffffff"
+          roughness={0.96}
+          metalness={0.02}
+          polygonOffset
+          polygonOffsetFactor={1}
+          polygonOffsetUnits={1}
+          depthWrite
+        />
       </instancedMesh>
     </group>
   )

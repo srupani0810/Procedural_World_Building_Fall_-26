@@ -301,15 +301,15 @@ export function IllustrationCamera({
         makeDefault={!illustration}
         position={[0, 340, 12]}
         fov={62}
-        near={0.05}
-        far={4000}
+        near={0.5}
+        far={3200}
       />
       <OrthographicCamera
         ref={orthoRef}
         makeDefault={illustration}
         position={isoPos}
         near={0.5}
-        far={5000}
+        far={3200}
         zoom={1}
       />
     </>
