@@ -1933,22 +1933,54 @@
 }
 
 .decay-welcome-still-img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   /* Bias the still so sky fills the upper band behind the CTA column. */
-  object-position: center 22%;
-  transform: scale(1);
-  animation: decay-kenburns 24s ease-in-out infinite alternate;
+  object-position: center 28%;
   display: block;
 }
 
-@keyframes decay-kenburns {
-  from {
-    transform: scale(1);
+.decay-welcome-still-base {
+  z-index: 0;
+}
+
+/* 0s stays visible; 48s fades in over ~20s, holds, fades out, loops. */
+.decay-welcome-still-decay {
+  z-index: 1;
+  opacity: 0;
+  animation: decay-welcome-crossfade 48s ease-in-out infinite;
+}
+
+@keyframes decay-welcome-crossfade {
+  0%,
+  8% {
+    opacity: 0;
   }
-  to {
-    transform: scale(1.08);
+  /* ~20s of 48s cycle ≈ 42% */
+  50%,
+  58% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.decay-welcome.is-reduced .decay-welcome-still-decay {
+  display: none;
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .decay-welcome-still-decay {
+    display: none !important;
+    animation: none !important;
+  }
+  .decay-welcome-grain {
+    animation: none;
   }
 }
 
@@ -2140,6 +2172,28 @@
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
 }
 
+.decay-welcome-credit {
+  margin: 12px 0 0;
+  max-width: 36rem;
+  font-size: clamp(0.6875rem, 0.9vw, 0.75rem);
+  letter-spacing: 0.06em;
+  line-height: 1.45;
+  color: rgba(246, 235, 210, 0.82);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
+}
+
+.decay-welcome .beat-credit {
+  animation-name: decay-welcome-fade;
+  animation-delay: 3.2s;
+  animation-duration: 0.9s;
+}
+
+.decay-welcome.is-skipped .beat-credit,
+.decay-welcome.is-reduced .beat-credit {
+  opacity: 1;
+  animation: none;
+}
+
 /* Keep intro in the title sequence timing, but out of the final column order. */
 .decay-welcome-intro {
   display: none;
@@ -2171,7 +2225,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 14px;
   width: 280px;
   max-width: calc(100vw - 48px);
 }

@@ -1,6 +1,6 @@
 /**
  * Film-style DECAY title sequence — HTML/CSS overlay only.
- * No 3D work; still is a static pre-rendered street frame.
+ * No 3D work; still is a static pre-rendered street frame pair with CSS crossfade.
  *
  * Button 1: Watch the timeline · 48s (guided tutorial).
  * Button 2: Skip to Phase 2 (emptied city + 5-card tutorial).
@@ -9,6 +9,9 @@
 
 import { useEffect, useState } from 'react'
 import { DECAY_STAGE } from './params.ts'
+
+const STREET_0S = '/welcome/street-v3-0s.jpg'
+const STREET_48S = '/welcome/street-v3-48s.jpg'
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => {
@@ -49,6 +52,7 @@ export function DecayWelcome({
 }: DecayWelcomeProps) {
   const reduced = usePrefersReducedMotion()
   const [skipped, setSkipped] = useState(false)
+  const [decayFrameSrc, setDecayFrameSrc] = useState<string | null>(null)
   const showAll = skipped || reduced
 
   useEffect(() => {
@@ -70,6 +74,39 @@ export function DecayWelcome({
     const t = window.setTimeout(() => onTitleReady(), 6000)
     return () => window.clearTimeout(t)
   }, [showAll, onTitleReady])
+
+  // Preload only 0s for first paint; load 48s after idle (skips when reduced motion).
+  useEffect(() => {
+    if (reduced) return
+    let cancelled = false
+    const load48 = () => {
+      if (cancelled) return
+      const img = new Image()
+      img.decoding = 'async'
+      img.onload = () => {
+        if (!cancelled) setDecayFrameSrc(STREET_48S)
+      }
+      img.src = STREET_48S
+    }
+    const ric = (
+      window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+        cancelIdleCallback?: (id: number) => void
+      }
+    ).requestIdleCallback
+    if (typeof ric === 'function') {
+      const id = ric(load48, { timeout: 2500 })
+      return () => {
+        cancelled = true
+        window.cancelIdleCallback?.(id)
+      }
+    }
+    const t = window.setTimeout(load48, 1200)
+    return () => {
+      cancelled = true
+      window.clearTimeout(t)
+    }
+  }, [reduced])
 
   return (
     <div
@@ -95,13 +132,24 @@ export function DecayWelcome({
 
       <div className="decay-welcome-still" aria-hidden>
         <img
-          className="decay-welcome-still-img"
-          src="/welcome/street-0s.jpg"
+          className="decay-welcome-still-img decay-welcome-still-base"
+          src={STREET_0S}
           alt=""
           decoding="async"
-          width={1496}
+          fetchPriority="high"
+          width={2560}
           height={1440}
         />
+        {decayFrameSrc && !reduced ? (
+          <img
+            className="decay-welcome-still-img decay-welcome-still-decay"
+            src={decayFrameSrc}
+            alt=""
+            decoding="async"
+            width={2560}
+            height={1440}
+          />
+        ) : null}
         <div className="decay-welcome-vignette" />
       </div>
 
@@ -115,6 +163,9 @@ export function DecayWelcome({
         <h1 className="decay-welcome-title decay-welcome-beat beat-title">DECAY</h1>
         <p className="decay-welcome-subtitle decay-welcome-beat beat-sub">
           What stays standing after the upkeep stops.
+        </p>
+        <p className="decay-welcome-credit decay-welcome-beat beat-credit">
+          Sarah Rupani · Cornell DESIGN 6197 · Procedural World Building · Fall 2026
         </p>
         <div className="decay-welcome-intro decay-welcome-beat beat-intro">
           <p className="decay-welcome-line beat-line1">A city grown by rules.</p>
