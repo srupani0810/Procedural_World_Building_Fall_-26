@@ -110,18 +110,18 @@ export function agentPickLot(
   step: number,
   halfExtent: number,
 ): AgentLotCandidate | null {
+  // Prefer buildable land uses; fall back to open park/farm lots (typology remaps).
   const open = candidates.filter(
-    (c) =>
-      c.open &&
-      !claimedIds.has(c.plotId) &&
-      landUseHoldsBuilding(c.landUse),
+    (c) => c.open && !claimedIds.has(c.plotId),
   )
-  if (open.length === 0) return null
+  const buildable = open.filter((c) => landUseHoldsBuilding(c.landUse))
+  const pool = buildable.length > 0 ? buildable : open
+  if (pool.length === 0) return null
   const he = Math.max(1, halfExtent)
   const districtBias = agentHash01(seed, step, 41)
   let best: AgentLotCandidate | null = null
   let bestScore = -1
-  for (const c of open) {
+  for (const c of pool) {
     const rim = Math.min(1, Math.hypot(c.x, c.z) / he)
     let nearClaimed = 0
     if (claimedSeeds.length > 0) {
