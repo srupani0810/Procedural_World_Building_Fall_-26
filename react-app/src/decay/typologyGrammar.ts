@@ -92,6 +92,12 @@ export type BuildingRecipe = {
    * Moisture 0–1 from site; failure modes by part for shader/geo.
    */
   moisture: number
+  /** 0–1 rain-exposure vs fixed SW prevailing rain (lab / traces). */
+  exposure: number
+  /** Years of delayed onset for maintained core lots (0 = outer / industry first). */
+  maintenanceLag: number
+  /** 1–1.2 neighbor-blight age multiplier (deterministic site proxy). */
+  contagion: number
   failureWall: number
   failureRoof: number
   failureMetal: number

@@ -187,12 +187,15 @@ export function buildVacateProfiles(
       rankT * INTRO_DURATION * 0.42 +
       r.useLag +
       stayNew * INTRO_DURATION * 0.18
-    const rate =
+    const baseRate =
       0.55 +
       (1 - rankT) * 0.45 +
       r.industry * 0.35 +
       r.commerce * 0.08 -
       r.housing * 0.18
+    // NEIGHBOR_CONTAGION proxy: rim + industry age up to ~20% faster.
+    const contagion = 1 + Math.min(0.2, r.rim * 0.12 + r.industry * 0.08)
+    const rate = baseRate * contagion
     const parts: string[] = []
     if (r.industry >= 0.5) parts.push('industry')
     else if (r.commerce >= 0.5) parts.push('commerce')
@@ -202,6 +205,7 @@ export function buildVacateProfiles(
     if (r.steep >= 0.45) parts.push('steep')
     if (r.small >= 0.45) parts.push('small-plot')
     if (stayNew > 0.35) parts.push('lingering')
+    if (contagion > 1.08) parts.push('contagion')
     if (parts.length === 0) parts.push('mid-field')
     out.push({
       plotId: r.b.plotId,

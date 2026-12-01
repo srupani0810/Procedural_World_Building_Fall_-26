@@ -808,12 +808,21 @@ const INSTANCE_SCALE_FROM_PLOT: TypologyRule = {
 }
 
 /**
- * Moisture from site conditions — low flatness, low road access, deeper lots
- * (more shaded rear) raise moisture. Continuous 0–1; no seed/% rolls.
+ * Moisture from site — low flatness, low road access, deep/shaded lots,
+ * dense/tall blocks (heightField), near parks/farm (district), industry yards.
  */
 const MOISTURE_FROM_SITE: TypologyRule = {
   name: 'MOISTURE_FROM_SITE',
-  inputs: ['flatness', 'roadAccess', 'plotDepth', 'plotWidth', 'landUse', 'wear'],
+  inputs: [
+    'flatness',
+    'roadAccess',
+    'plotDepth',
+    'plotWidth',
+    'landUse',
+    'wear',
+    'heightField',
+    'districtId',
+  ],
   output: 'moisture',
   applies: () => true,
   apply(ctx, draft, trace) {
@@ -821,19 +830,111 @@ const MOISTURE_FROM_SITE: TypologyRule = {
     const lowFlat = 1 - clamp01(ctx.flatness)
     const lowAccess = 1 - clamp01(ctx.roadAccess)
     const deepShade = clamp01((d / Math.max(1, w) - 0.8) / 1.4)
+    const denseBlock = clamp01(ctx.heightField) * 0.12
+    // District bands 0–1 housing with parks nearby; 4–5 commerce; farm-ish low id noise.
+    const nearGreen =
+      ctx.districtId <= 1 ? 0.1 : ctx.landUse === 'park' || ctx.landUse === 'farm' ? 0.14 : 0
     const industryYard =
       ctx.landUse === 'industry' || ctx.landUse === 'yard' ? 0.12 : 0
-    const wearPull = clamp01(ctx.wear / 3) * 0.2
+    const wearPull = clamp01(ctx.wear / 3) * 0.15
     const moisture = clamp01(
-      lowFlat * 0.38 + lowAccess * 0.28 + deepShade * 0.22 + industryYard + wearPull,
+      lowFlat * 0.32 +
+        lowAccess * 0.24 +
+        deepShade * 0.18 +
+        denseBlock +
+        nearGreen +
+        industryYard +
+        wearPull,
     )
     draft.moisture = moisture
     push(
       trace,
       'MOISTURE_FROM_SITE',
-      `flat ${ctx.flatness.toFixed(2)} road ${ctx.roadAccess.toFixed(2)} depthRatio ${(d / w).toFixed(2)} land ${ctx.landUse} wear ${ctx.wear.toFixed(2)}`,
+      `flat ${ctx.flatness.toFixed(2)} road ${ctx.roadAccess.toFixed(2)} depthRatio ${(d / w).toFixed(2)} hf ${ctx.heightField.toFixed(2)} dist ${ctx.districtId} land ${ctx.landUse}`,
       `moisture ${moisture.toFixed(3)}`,
-      'low flatness + low road access + deep/shaded lot → more moisture',
+      'low flatness + low access + shade/dense/green/industry → more moisture',
+    )
+  },
+}
+
+/**
+ * Facade exposure vs fixed prevailing rain from SW.
+ * Rain faces streak/erode faster; sheltered north faces grow biology faster.
+ * Continuous 0–1 (high = rain-exposed). No seed/% rolls.
+ */
+const EXPOSURE: TypologyRule = {
+  name: 'EXPOSURE',
+  inputs: ['corner', 'plotWidth', 'plotDepth', 'roadAccess', 'nearMain'],
+  output: 'exposure',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const { w, d } = siteDims(ctx)
+    // Wider SW-facing frontage proxy: wider plots + open road + corner catch more rain.
+    const openFront = clamp01(ctx.roadAccess) * 0.35 + (ctx.nearMain ? 0.15 : 0)
+    const aspect = clamp01(w / Math.max(1, d))
+    const cornerCatch = ctx.corner ? 0.18 : 0
+    const exposure = clamp01(0.28 + openFront + aspect * 0.25 + cornerCatch)
+    draft.exposure = exposure
+    push(
+      trace,
+      'EXPOSURE',
+      `prevailing SW · road ${ctx.roadAccess.toFixed(2)} aspect ${(w / d).toFixed(2)} corner ${ctx.corner} main ${ctx.nearMain}`,
+      `exposure ${exposure.toFixed(3)}`,
+      'rain-exposed faces streak faster; north/sheltered faces grow biology',
+    )
+  },
+}
+
+/**
+ * Core lots stay maintained longer (later onset); outer + industry lose upkeep first.
+ * Output: maintenanceLag years 0–12 (added to mechanism onset in lab traces).
+ */
+const MAINTENANCE_HISTORY: TypologyRule = {
+  name: 'MAINTENANCE_HISTORY',
+  inputs: ['centrality', 'landUse', 'roadAccess'],
+  output: 'maintenanceLag',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const core = clamp01(ctx.centrality)
+    const industry =
+      ctx.landUse === 'industry' || ctx.landUse === 'yard' ? 1 : 0
+    const housing = ctx.landUse === 'housing' ? 1 : 0
+    // Industry / rim: lag ≈ 0. Core housing: up to ~12 years later onset.
+    const lag = clamp01(core * 0.55 + housing * 0.35 - industry * 0.5) * 12
+    draft.maintenanceLag = lag
+    push(
+      trace,
+      'MAINTENANCE_HISTORY',
+      `c ${ctx.centrality.toFixed(2)} land ${ctx.landUse} road ${ctx.roadAccess.toFixed(2)}`,
+      `maintenanceLag ${lag.toFixed(1)}y`,
+      'core/housing kept longer; industry and rim lose upkeep first',
+    )
+  },
+}
+
+/**
+ * Neighbor blight proxy — outer / low-centrality lots age up to 20% faster.
+ * Full live neighbor graph is open; site fields stand in deterministically.
+ */
+const NEIGHBOR_CONTAGION: TypologyRule = {
+  name: 'NEIGHBOR_CONTAGION',
+  inputs: ['centrality', 'landUse', 'districtNoise'],
+  output: 'contagion',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const rim = 1 - clamp01(ctx.centrality)
+    const industry =
+      ctx.landUse === 'industry' || ctx.landUse === 'yard' ? 1 : 0
+    const blightField = clamp01(ctx.districtNoise)
+    // 1.0 … 1.2
+    const contagion = 1 + Math.min(0.2, rim * 0.12 + industry * 0.06 + blightField * 0.04)
+    draft.contagion = contagion
+    push(
+      trace,
+      'NEIGHBOR_CONTAGION',
+      `rim ${(rim).toFixed(2)} land ${ctx.landUse} districtNoise ${ctx.districtNoise.toFixed(2)}`,
+      `contagion ×${contagion.toFixed(3)}`,
+      'abandoned-neighbor proxy ages the lot up to 20% faster (deterministic)',
     )
   },
 }
@@ -849,10 +950,17 @@ const MATERIAL_FAILURE_BY_PART: TypologyRule = {
   applies: () => true,
   apply(ctx, draft, trace) {
     const moisture = draft.moisture ?? 0.35
-    const wearN = clamp01(ctx.wear / 3)
+    const exposure = draft.exposure ?? 0.45
+    const lagY = draft.maintenanceLag ?? 0
+    const contagion = draft.contagion ?? 1
+    // Effective wear after maintenance lag + neighbor contagion (still continuous).
+    const wearN = clamp01(
+      Math.max(0, ctx.wear / 3 - lagY / 60) * contagion,
+    )
     const industry =
       ctx.landUse === 'industry' || ctx.landUse === 'yard' ? 1 : 0
     const housing = ctx.landUse === 'housing' ? 1 : 0
+    const commerce = ctx.landUse === 'commerce' ? 1 : 0
     // Brick / render / concrete walls: damp + wear → spalling / mortar loss.
     const wallBase =
       ctx.form === 'factory' ||
@@ -862,24 +970,33 @@ const MATERIAL_FAILURE_BY_PART: TypologyRule = {
         ? 0.55
         : ctx.form === 'civic' || ctx.form === 'officeTower'
           ? 0.35
-          : 0.45
+          : commerce
+            ? 0.48
+            : 0.45
     const failureWall = clamp01(
-      wallBase * (0.35 + 0.65 * moisture) * (0.25 + 0.75 * wearN) * (1 - housing * 0.35),
+      wallBase *
+        (0.35 + 0.65 * moisture) *
+        (0.25 + 0.75 * wearN) *
+        (0.85 + 0.15 * exposure) *
+        (1 - housing * 0.35),
     )
-    // Slate / flat membrane: enclosure fails with wear; moisture accelerates.
     const roofKind = draft.roof ?? 'flatCornice'
     const membrane =
       roofKind === 'flatCornice' || roofKind === 'sawtooth' ? 0.15 : 0
     const failureRoof = clamp01(
       (0.4 + membrane) * (0.3 + 0.7 * wearN) * (0.45 + 0.55 * moisture),
     )
-    // Metal stacks / tanks / trim — industry leads corrosion.
     const failureMetal = clamp01(
-      (0.25 + industry * 0.45) * (0.2 + 0.8 * wearN) * (0.4 + 0.6 * moisture),
+      (0.25 + industry * 0.45) *
+        (0.2 + 0.8 * wearN) *
+        (0.4 + 0.6 * moisture) *
+        (0.8 + 0.2 * exposure),
     )
-    // Glass — panes dark/missing once enclosure fails.
     const failureGlass = clamp01(
-      (0.3 + 0.2 * industry) * Math.max(0, wearN - 0.28) * (0.5 + 0.5 * moisture),
+      (0.3 + 0.2 * industry) *
+        Math.max(0, wearN - 0.22) *
+        (0.5 + 0.5 * moisture) *
+        (0.75 + 0.25 * exposure),
     )
     draft.failureWall = failureWall
     draft.failureRoof = failureRoof
@@ -888,9 +1005,9 @@ const MATERIAL_FAILURE_BY_PART: TypologyRule = {
     push(
       trace,
       'MATERIAL_FAILURE_BY_PART',
-      `form ${ctx.form} roof ${roofKind} moisture ${moisture.toFixed(2)} wear ${ctx.wear.toFixed(2)}`,
+      `form ${ctx.form} roof ${roofKind} moisture ${moisture.toFixed(2)} exposure ${exposure.toFixed(2)} lag ${lagY.toFixed(1)}y ×${contagion.toFixed(2)} wear ${ctx.wear.toFixed(2)}`,
       `wall ${failureWall.toFixed(2)} roof ${failureRoof.toFixed(2)} metal ${failureMetal.toFixed(2)} glass ${failureGlass.toFixed(2)}`,
-      'each part fails by its own mode; industry metal / glass faster; housing milder',
+      'brick/render/concrete · slate/membrane · metal · glass each fail by their own mode',
     )
   },
 }
@@ -905,6 +1022,9 @@ export const TYPOLOGY_RULES: readonly TypologyRule[] = [
   TRIM_SET,
   INSTANCE_SCALE_FROM_PLOT,
   MOISTURE_FROM_SITE,
+  EXPOSURE,
+  MAINTENANCE_HISTORY,
+  NEIGHBOR_CONTAGION,
   MATERIAL_FAILURE_BY_PART,
 ]
 
@@ -971,6 +1091,9 @@ export function evaluateTypologyRules(inputs: RuleInputs): RuleEvalResult {
   recipe.scaleY = recipe.scaleY ?? 1
   recipe.yawJitter = recipe.yawJitter ?? 0
   recipe.moisture = recipe.moisture ?? 0.35
+  recipe.exposure = recipe.exposure ?? 0.45
+  recipe.maintenanceLag = recipe.maintenanceLag ?? 0
+  recipe.contagion = recipe.contagion ?? 1
   recipe.failureWall = recipe.failureWall ?? 0
   recipe.failureRoof = recipe.failureRoof ?? 0
   recipe.failureMetal = recipe.failureMetal ?? 0
