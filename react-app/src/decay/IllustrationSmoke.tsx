@@ -298,7 +298,9 @@ export function IllustrationSmoke({
     }
   }, [geo, lobeMat, outlineMat])
 
-  useFrame(({ camera, clock }) => {
+  const frameMsRef = useRef(16)
+  useFrame(({ camera, clock }, dt) => {
+    if (typeof document !== 'undefined' && document.hidden) return
     const lobes = lobeRef.current
     const outlines = outlineRef.current
     if (!lobes || !outlines || !active || !SMOKE_ENABLED || slots.length === 0) {
@@ -313,6 +315,10 @@ export function IllustrationSmoke({
       return
     }
 
+    frameMsRef.current = frameMsRef.current * 0.85 + dt * 1000 * 0.15
+    const slow = frameMsRef.current > 16
+    const lobeStride = slow ? 2 : 1
+
     // Wall-clock motion — keeps streaming while timeline is paused / at 0s.
     smokeTime.current = clock.elapsedTime
     const t = smokeTime.current
@@ -323,11 +329,27 @@ export function IllustrationSmoke({
     wind.z -= sway * 0.35
     wind.normalize()
 
+    // Off-screen emitters: skip when outside a generous plate disk around look-at.
+    const camX = camera.position.x
+    const camZ = camera.position.z
+    let focusX = camX
+    let focusZ = camZ
+    camera.getWorldDirection(tmp)
+    if (Math.abs(tmp.y) > 1e-4) {
+      const tt = -camera.position.y / tmp.y
+      if (tt > 0 && Number.isFinite(tt)) {
+        focusX = camX + tmp.x * tt
+        focusZ = camZ + tmp.z * tt
+      }
+    }
+    const viewR = 220 / Math.max(0.35, zoom)
+
     let written = 0
-    for (let s = 0; s < slots.length; s++) {
+    for (let s = 0; s < slots.length; s += lobeStride) {
       const slot = slots[s]!
       const em = emitters[slot.emitter]
       if (!em) continue
+      if (Math.hypot(em.x - focusX, em.z - focusZ) > viewR) continue
 
       const life = LOBE_LIFE * (0.88 + 0.18 * hash01(em.seed * 50 + slot.index))
       const u = ((t / life + slot.phase) % 1 + 1) % 1

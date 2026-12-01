@@ -1055,8 +1055,9 @@ export function BuildingLayer({
     () => (plotId: number) => claimBandAttrs(shellClaimById.get(plotId)),
     [shellClaimById],
   )
+  // Coarse revision — avoid rewriting instance attrs every frame while timeline plays.
   const wearRevision =
-    Math.round(timelineT * 10) +
+    Math.round(timelineT * 2) +
     shellClaims.reduce((n, c) => n + c.bands.length * 19, 0)
 
   const hoverIndex = useMemo(() => buildHoverIndex(instances), [instances])

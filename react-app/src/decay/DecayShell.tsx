@@ -348,7 +348,21 @@ export function DecayShell({
 }) {
   const [tutorialSeen, setTutorialSeen] = useState(false)
   const [logFilter, setLogFilter] = useState<DecayLogFilter>('all')
-  const filteredLog = useMemo(() => filterLog(roadLog, logFilter), [roadLog, logFilter])
+  // Throttle Process Log + Lots-by-stage UI to ≤4 Hz (avoid re-render every frame).
+  const [uiLog, setUiLog] = useState(roadLog)
+  const [uiStageCounts, setUiStageCounts] = useState(stageCounts)
+  const [uiStageSeries, setUiStageSeries] = useState(stageSeries)
+  const [uiTimelineT, setUiTimelineT] = useState(timelineT)
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setUiLog(roadLog)
+      setUiStageCounts(stageCounts)
+      setUiStageSeries(stageSeries)
+      setUiTimelineT(timelineT)
+    }, 250)
+    return () => window.clearInterval(id)
+  }, [roadLog, stageCounts, stageSeries, timelineT])
+  const filteredLog = useMemo(() => filterLog(uiLog, logFilter), [uiLog, logFilter])
   const fieldTab = buildings.activeField
   const [labMenuOpen, setLabMenuOpen] = useState(false)
   const labMenuRef = useRef<HTMLDivElement>(null)
@@ -802,20 +816,20 @@ export function DecayShell({
                 <p className="decay-chart-title">Lots by stage over time</p>
                 <div className="decay-chart-counts" aria-label="Stage counts">
                   <span>
-                    <i className="decay-swatch is-new" /> new {stageCounts.new}
+                    <i className="decay-swatch is-new" /> new {uiStageCounts.new}
                   </span>
                   <span>
-                    <i className="decay-swatch is-settled" /> settled {stageCounts.settled}
+                    <i className="decay-swatch is-settled" /> settled {uiStageCounts.settled}
                   </span>
                   <span>
-                    <i className="decay-swatch is-abandoned" /> abandoned {stageCounts.abandoned}
+                    <i className="decay-swatch is-abandoned" /> abandoned {uiStageCounts.abandoned}
                   </span>
                   <span>
-                    <i className="decay-swatch is-reclaimed" /> reclaimed {stageCounts.reclaimed}
+                    <i className="decay-swatch is-reclaimed" /> reclaimed {uiStageCounts.reclaimed}
                   </span>
                 </div>
               </div>
-              <StageTimeChart series={stageSeries} timelineT={timelineT} />
+              <StageTimeChart series={uiStageSeries} timelineT={uiTimelineT} />
               <div className="decay-chart-foot">
                 <span>0s</span>
                 <span>{INTRO_DURATION}s</span>

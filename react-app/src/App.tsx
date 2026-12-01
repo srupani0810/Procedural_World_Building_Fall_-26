@@ -347,7 +347,7 @@ function App() {
   const appendDecayLog = useCallback((lines: string[]) => {
     setDecayRoadLog((prev) => {
       const next = [...prev, ...lines]
-      return next.length > 400 ? next.slice(next.length - 400) : next
+      return next.length > 200 ? next.slice(next.length - 200) : next
     })
   }, [])
   const onDecayClaim = useCallback((plotId: number) => {

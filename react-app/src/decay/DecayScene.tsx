@@ -28,6 +28,7 @@ import { DebugPerfProbe } from './debug/DebugPerfProbe.tsx'
 import { RoadNetwork } from './RoadNetwork.tsx'
 import { DemoAssemblyLayer } from './DemoAssemblyLayer.tsx'
 import {
+  DECAY_MAX_PIXEL_RATIO,
   DECAY_SKY,
   ILLUSTRATION_CREAM,
   JUMP_SKY,
@@ -207,8 +208,11 @@ export default function DecayScene({
     <Canvas
       className="viewport-canvas"
       gl={{ antialias: true }}
-      dpr={[1, 1.75]}
+      dpr={[1, DECAY_MAX_PIXEL_RATIO]}
       shadows
+      onCreated={({ gl }) => {
+        gl.setPixelRatio(Math.min(window.devicePixelRatio, DECAY_MAX_PIXEL_RATIO))
+      }}
     >
       <IllustrationCamera active={!!view.illustrationView} jumpIn={jumpIn} />
       <color
