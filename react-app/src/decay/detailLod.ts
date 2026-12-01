@@ -20,6 +20,20 @@ export type LodBand = 'near' | 'mid' | 'far' | 'culled'
 
 export type LodTierCounts = { near: number; mid: number; far: number }
 
+/**
+ * Capture-only override (welcome stills). Live app never sets this.
+ * When true, every cell is forced to near and caps are skipped.
+ */
+export function captureForceNearLod(): boolean {
+  try {
+    return !!(
+      window as unknown as { __decayForceNearLod?: boolean }
+    ).__decayForceNearLod
+  } catch {
+    return false
+  }
+}
+
 /** Near LOD when a cell’s representative height projects ≥ this many CSS pixels. */
 export const LOD_NEAR_PX = 18
 /** Mid LOD when projected height ≥ this (and below near). */
@@ -207,13 +221,23 @@ export function cellInFrustum(
  */
 export function assignCellBandsProjected(opts: AssignBandsOpts): LodBand[] {
   const div = opts.div ?? LOD_CELL_DIV
+  const out: LodBand[] = new Array(div * div)
+  const pxOut = opts.outPx ?? new Float32Array(div * div)
+
+  // Welcome / screenshot capture: force near for every cell (no cull/disk).
+  if (captureForceNearLod()) {
+    for (let i = 0; i < div * div; i++) {
+      out[i] = 'near'
+      pxOut[i] = 999
+    }
+    return out
+  }
+
   const { near: nearPx, mid: midPx } = lodPxThresholds(opts.detailLevel)
   const cam = opts.camera
   const camX = cam.position.x
   const camY = cam.position.y
   const camZ = cam.position.z
-  const out: LodBand[] = new Array(div * div)
-  const pxOut = opts.outPx ?? new Float32Array(div * div)
 
   cam.updateMatrixWorld()
   _projScreen.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
@@ -318,6 +342,7 @@ export function applyNearInstanceCap(
   cellCounts: ArrayLike<number>,
   cap = LOD_NEAR_INSTANCE_CAP,
 ): number {
+  if (captureForceNearLod()) return 0
   let nearN = 0
   const nearCells: number[] = []
   for (let i = 0; i < bands.length; i++) {
@@ -348,6 +373,7 @@ export function applyMidInstanceCap(
   cellCounts: ArrayLike<number>,
   cap = LOD_MID_INSTANCE_CAP,
 ): number {
+  if (captureForceNearLod()) return 0
   let midN = 0
   const midCells: number[] = []
   for (let i = 0; i < bands.length; i++) {
