@@ -465,3 +465,68 @@ export function stageLabelTitle(stage: LotStage): string {
 export function formatStageCountsLine(counts: StageCounts): string {
   return `N ${counts.new} · S ${counts.settled} · A ${counts.abandoned} · R ${counts.reclaimed}`
 }
+
+/**
+ * Assert every lot is "new" at t=0 and stage indices never decrease across
+ * sample times. Caps may only shorten delay / raise rate (earlier on the
+ * intro clock); stage is always stageFromAge(vacateAge) so it stays monotonic
+ * in lot age. Returns mismatches for Lab / verify scripts.
+ */
+export function runStageMonotonicityTest(
+  buildings: BuildingInstance[],
+  halfExtent: number,
+  clock: AbsenceClockParams = defaultAbsenceClock,
+  sampleTimes: number[] = [0, 12, 24, 36, 48],
+): {
+  ok: boolean
+  compared: number
+  mismatches: string[]
+  countsAt: Record<string, StageCounts>
+} {
+  const profiles = buildVacateProfiles(buildings, halfExtent)
+  const map = profileMap(profiles)
+  const mismatches: string[] = []
+  let compared = 0
+  const times = sampleTimes.slice().sort((a, b) => a - b)
+  const countsAt: Record<string, StageCounts> = {}
+
+  for (const t of times) {
+    countsAt[String(t)] = countStages(buildings, t, map, clock)
+  }
+
+  for (const b of buildings) {
+    if (b.part === 'accent' || b.part === 'unit') continue
+    const p = map.get(b.plotId)
+    if (!p) {
+      mismatches.push(`p${b.plotId} missing vacate profile`)
+      continue
+    }
+    if (p.delay < 0) {
+      mismatches.push(`p${b.plotId} negative delay ${p.delay}`)
+    }
+    let prevIdx = -1
+    for (const t of times) {
+      const { stage, age } = stageAtTime(b.plotId, t, map, clock)
+      compared += 1
+      const idx = stageIndex(stage)
+      if (t <= 0 && stage !== 'new') {
+        mismatches.push(
+          `p${b.plotId} at t=${t}: expected new, got ${stage} (age ${age.toFixed(3)} delay ${p.delay.toFixed(3)})`,
+        )
+      }
+      if (prevIdx >= 0 && idx < prevIdx) {
+        mismatches.push(
+          `p${b.plotId} non-monotonic at t=${t}: idx ${prevIdx}→${idx} (${stage})`,
+        )
+      }
+      prevIdx = idx
+    }
+  }
+
+  return {
+    ok: mismatches.length === 0,
+    compared,
+    mismatches: mismatches.slice(0, 40),
+    countsAt,
+  }
+}

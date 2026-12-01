@@ -100,6 +100,7 @@ import {
   formatStageLog,
   isReclaimedOccupied,
   profileMap,
+  runStageMonotonicityTest,
   sampleStageSeries,
   stageAtTime,
   stageIndex,
@@ -924,6 +925,24 @@ export function BuildingLayer({
     () => buildVacateProfiles(seedShells, halfExtent),
     [seedShells, halfExtent],
   )
+
+  useEffect(() => {
+    ;(
+      window as unknown as {
+        __decayRunStageMonotonicityTest?: () => ReturnType<
+          typeof runStageMonotonicityTest
+        >
+      }
+    ).__decayRunStageMonotonicityTest = () =>
+      runStageMonotonicityTest(seedShells, halfExtent, absenceClock)
+    return () => {
+      delete (
+        window as unknown as {
+          __decayRunStageMonotonicityTest?: unknown
+        }
+      ).__decayRunStageMonotonicityTest
+    }
+  }, [seedShells, halfExtent, absenceClock])
   const vacateById = useMemo(() => {
     const m = profileMap(seedVacateProfiles)
     for (const c of claims) m.set(c.plotId, claimVacateProfile(c))
@@ -1161,7 +1180,12 @@ export function BuildingLayer({
       const st = stageAtTime(b.plotId, timelineT, vacateById, absenceClock)
       nextPrev.set(b.plotId, st.stage)
       const was = prev.get(b.plotId)
-      if (was != null && was !== st.stage) {
+      // Forward-only: scrubbing backward must not log reclaimed→new etc.
+      if (
+        was != null &&
+        was !== st.stage &&
+        stageIndex(st.stage) > stageIndex(was)
+      ) {
         stageLogs.push(formatStageLog(b.plotId, was, st.stage, st.rule, timelineT))
       }
     }
