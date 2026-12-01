@@ -301,6 +301,16 @@ export function IllustrationSmoke({
   const frameMsRef = useRef(16)
   useFrame(({ camera, clock }, dt) => {
     if (typeof document !== 'undefined' && document.hidden) return
+    // Still-frame / lodtrace verify: freeze plume motion so pixel diffs measure buildings only.
+    try {
+      if (
+        (window as unknown as { __decayFreezeFx?: boolean }).__decayFreezeFx
+      ) {
+        return
+      }
+    } catch {
+      /* ignore */
+    }
     const lobes = lobeRef.current
     const outlines = outlineRef.current
     if (!lobes || !outlines || !active || !SMOKE_ENABLED || slots.length === 0) {
