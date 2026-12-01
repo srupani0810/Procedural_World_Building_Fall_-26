@@ -2210,10 +2210,12 @@
   animation-fill-mode: both;
 }
 
-.decay-welcome .beat-actions {
-  animation-name: decay-welcome-fade;
-  animation-delay: 5.2s;
-  animation-duration: 0.8s;
+/* Actions are interactive from the first welcome paint — no intro lock. */
+.decay-welcome .beat-actions,
+.decay-welcome .beat-actions.is-actions-ready {
+  opacity: 1;
+  animation: none;
+  pointer-events: auto;
 }
 
 .decay-welcome.is-skipped .decay-welcome-beat,
@@ -2222,6 +2224,65 @@
 .decay-welcome.is-reduced .decay-welcome-line {
   opacity: 1;
   animation: none;
+}
+
+/* Welcome CTA hover — transform only, no layout shift. */
+.welcome-btn {
+  transition:
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 160ms ease,
+    background-color 160ms ease,
+    text-underline-offset 160ms ease,
+    color 160ms ease;
+  will-change: transform;
+}
+
+.welcome-btn:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+}
+
+.welcome-btn:active {
+  transform: translateY(0);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  transition-duration: 60ms;
+}
+
+.welcome-btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.welcome-btn-primary:hover {
+  background: #e24333;
+}
+
+.welcome-btn-secondary:hover {
+  background: rgba(242, 232, 213, 0.12);
+}
+
+.welcome-btn-link {
+  box-shadow: none !important;
+}
+
+.welcome-btn-link:hover {
+  transform: translateX(2px);
+  box-shadow: none !important;
+  text-underline-offset: 5px;
+}
+
+.welcome-btn-link:active {
+  transform: translateX(0);
+  box-shadow: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-btn,
+  .welcome-btn:hover,
+  .welcome-btn:active {
+    transition: none;
+    transform: none;
+  }
 }
 
 @keyframes decay-welcome-fade {
@@ -2324,7 +2385,8 @@
   color: #fff4dc;
 }
 
-.decay-welcome-actions .decay-btn-fill:hover {
+.decay-welcome-actions .decay-btn-fill:hover,
+.decay-welcome-actions .welcome-btn-primary:hover {
   background: #e24333;
   border: 0;
   color: #fff4dc;
@@ -2336,8 +2398,9 @@
   color: #f6ebd2;
 }
 
-.decay-welcome-actions .decay-btn-ghost:hover {
-  background: rgba(20, 10, 14, 0.62);
+.decay-welcome-actions .decay-btn-ghost:hover,
+.decay-welcome-actions .welcome-btn-secondary:hover {
+  background: rgba(242, 232, 213, 0.12);
   border-color: #fff4dc;
   color: #fff4dc;
 }

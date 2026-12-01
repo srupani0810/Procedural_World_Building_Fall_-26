@@ -65,15 +65,30 @@ export function DecayWelcome({
     return () => window.removeEventListener('keydown', onKey)
   }, [showAll])
 
+  // Start city prebuild after first paint (rAF×2) so welcome CTAs stay interactive.
   useEffect(() => {
     if (!onTitleReady) return
-    if (showAll) {
-      onTitleReady()
-      return
+    let cancelled = false
+    let raf2 = 0
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        if (!cancelled) onTitleReady()
+      })
+    })
+    try {
+      ;(
+        window as unknown as { __decayWelcomePaint?: number }
+      ).__decayWelcomePaint = performance.now()
+      console.info('[decay-load] welcome paint', Math.round(performance.now()))
+    } catch {
+      /* ignore */
     }
-    const t = window.setTimeout(() => onTitleReady(), 6000)
-    return () => window.clearTimeout(t)
-  }, [showAll, onTitleReady])
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(raf1)
+      if (raf2) cancelAnimationFrame(raf2)
+    }
+  }, [onTitleReady])
 
   // Preload only 0s for first paint; load 48s after idle (skips when reduced motion).
   useEffect(() => {
@@ -170,11 +185,11 @@ export function DecayWelcome({
           <p className="decay-welcome-line beat-line3">Then given a second use.</p>
         </div>
 
-        <div className="decay-welcome-actions decay-welcome-beat beat-actions">
+        <div className="decay-welcome-actions beat-actions is-actions-ready">
           <div className="decay-welcome-action">
             <button
               type="button"
-              className="decay-btn decay-btn-fill"
+              className="decay-btn decay-btn-fill welcome-btn welcome-btn-primary"
               data-tour="welcome-watch"
               onClick={onWatchTimeline}
             >
@@ -187,7 +202,7 @@ export function DecayWelcome({
           <div className="decay-welcome-action">
             <button
               type="button"
-              className="decay-btn decay-btn-ghost"
+              className="decay-btn decay-btn-ghost welcome-btn welcome-btn-secondary"
               data-tour="welcome-phase2"
               onClick={onSkipToPhase2}
             >
@@ -197,7 +212,7 @@ export function DecayWelcome({
           </div>
           <button
             type="button"
-            className="decay-welcome-skip-direct"
+            className="decay-welcome-skip-direct welcome-btn welcome-btn-link"
             data-tour="welcome-skip"
             onClick={onSkipTutorial}
           >
