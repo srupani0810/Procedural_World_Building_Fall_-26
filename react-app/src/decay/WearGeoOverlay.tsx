@@ -1,11 +1,11 @@
 /**
- * Geometry weathering overlays — prebuilt boards / roof void / debris by wear.
- * Claimed floor bands: boards come off (shader adoption only — no annex geometry).
- * Local, capped, late. Never removes the building. Deterministic.
+ * Geometry weathering overlays — boards / rust streaks / roof void / plants.
+ * Same three InstancedMeshes (draw-call count unchanged). Instance colors
+ * distinguish boards vs rust vs moss plants. Never removes the building.
  */
 
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { InstancedMesh, Object3D } from 'three'
+import { Color, InstancedBufferAttribute, InstancedMesh, Object3D } from 'three'
 import type { BuildingInstance } from './buildings.ts'
 import { exposedFailSide } from './materiality.ts'
 import { seedFromPlot } from './buildingWearMaterial.ts'
@@ -19,9 +19,17 @@ import {
   type AbsenceClockParams,
   type BuildingVacateProfile,
 } from './timeline.ts'
+import { MOSS_MID, RUST_STREAK, MEADOW_GROUND } from './decayPalette.ts'
 
 const MAX_BOARD = 2400
 const MAX_ROOF = 800
+
+const COL_BOARD = new Color('#C99A6B')
+const COL_RUST = new Color(RUST_STREAK)
+const COL_MOSS = new Color(MOSS_MID)
+const COL_MEADOW = new Color(MEADOW_GROUND)
+const COL_ROOF = new Color('#3A4468')
+const COL_DEBRIS = new Color('#6B2A18')
 
 function failFace(fail: number) {
   if (fail === 1) return { x: 0.52, z: 0, yaw: Math.PI * 0.5 }
@@ -44,6 +52,10 @@ function worldFromLocal(
     y: b.floorY + (ly + 0.5) * h,
     z: b.z - lx * b.width * s + lz * b.depth * c,
   }
+}
+
+function isIndustryLot(b: BuildingInstance) {
+  return b.landUse === 'industry' || b.landUse === 'yard'
 }
 
 export function WearGeoOverlay({
@@ -83,19 +95,72 @@ export function WearGeoOverlay({
     const debris = debrisRef.current
     if (!board || !roof || !debris) return
 
+    if (!board.instanceColor) {
+      board.instanceColor = new InstancedBufferAttribute(
+        new Float32Array(MAX_BOARD * 3),
+        3,
+      )
+    }
+    if (!roof.instanceColor) {
+      roof.instanceColor = new InstancedBufferAttribute(
+        new Float32Array(MAX_ROOF * 3),
+        3,
+      )
+    }
+    if (!debris.instanceColor) {
+      debris.instanceColor = new InstancedBufferAttribute(
+        new Float32Array(MAX_BOARD * 3),
+        3,
+      )
+    }
+
     let bi = 0
     let ri = 0
     let di = 0
 
     for (const b of shells) {
-      const { wear } = stageAtTime(b.plotId, timelineT, vacateById, absenceClock)
+      const { wear, stage } = stageAtTime(
+        b.plotId,
+        timelineT,
+        vacateById,
+        absenceClock,
+      )
       const fail = exposedFailSide(b.x, b.z, b.yaw)
       const face = failFace(fail)
       const h = Math.max(0.2, b.stories * b.storyHeight)
       const claim = claimById.get(b.plotId)
+      const industry = isIndustryLot(b)
+      const housing = b.landUse === 'housing'
 
-      // Boarded windows — wear ≥ 2.5; skip bands that are claimed (boards come off).
-      if (wear >= 2.5 && bi < MAX_BOARD) {
+      // Abandoned: vertical rust streaks under sills / on industry stacks (trim geo).
+      if (wear >= 1.85 && wear < 2.95 && bi < MAX_BOARD && !housing) {
+        const nStreak = industry
+          ? Math.min(4, 2 + Math.floor(seedFromPlot(b.plotId + 11) * 2.5))
+          : seedFromPlot(b.plotId + 11) > 0.55
+            ? 1
+            : 0
+        for (let k = 0; k < nStreak && bi < MAX_BOARD; k++) {
+          const along = (seedFromPlot(b.plotId * 19 + k) - 0.5) * 0.7
+          const story = 0.12 + seedFromPlot(b.plotId + k * 7) * 0.45
+          const w = worldFromLocal(
+            b,
+            face.x * 0.99 + (fail === 1 || fail === 3 ? 0 : along),
+            story - 0.5,
+            face.z * 0.99 + (fail === 0 || fail === 2 ? 0 : along),
+          )
+          const streakH = h * (industry ? 0.28 : 0.16)
+          dummy.position.set(w.x, w.y - streakH * 0.25, w.z)
+          dummy.rotation.set(0, b.yaw + face.yaw, 0)
+          dummy.scale.set(0.045, streakH, 0.04)
+          dummy.updateMatrix()
+          board.setMatrixAt(bi, dummy.matrix)
+          board.setColorAt(bi, COL_RUST)
+          bi++
+        }
+      }
+
+      // Boarded windows — wear ≥ 2.5; skip claimed bands.
+      if (wear >= 2.5 && wear < 2.95 && bi < MAX_BOARD) {
         const nBoard = Math.min(3, 1 + Math.floor(seedFromPlot(b.plotId + 5) * 2.5))
         for (let k = 0; k < nBoard && bi < MAX_BOARD; k++) {
           const along = (seedFromPlot(b.plotId * 13 + k) - 0.5) * 0.55
@@ -113,11 +178,82 @@ export function WearGeoOverlay({
           dummy.rotation.set(0, b.yaw + face.yaw, 0)
           dummy.scale.set(bw, bh, 0.04)
           dummy.updateMatrix()
-          board.setMatrixAt(bi++, dummy.matrix)
+          board.setMatrixAt(bi, dummy.matrix)
+          board.setColorAt(bi, COL_BOARD)
+          bi++
         }
       }
 
-      // Missing roof section + ground debris — wear ≥ 3.0 (wear only, not claim props).
+      // Reclaimed: ivy at stack/tank bases + small roof / yard plants (same draw slots).
+      if (wear >= 2.85 || stage === 'reclaimed') {
+        if (industry && bi < MAX_BOARD) {
+          const ivyN = Math.min(3, 1 + Math.floor(seedFromPlot(b.plotId + 29) * 2))
+          for (let k = 0; k < ivyN && bi < MAX_BOARD; k++) {
+            const along = (seedFromPlot(b.plotId * 23 + k) - 0.5) * 0.6
+            const w = worldFromLocal(
+              b,
+              face.x * 0.95 + (fail === 1 || fail === 3 ? 0 : along),
+              -0.42,
+              face.z * 0.95 + (fail === 0 || fail === 2 ? 0 : along),
+            )
+            dummy.position.set(w.x, b.floorY + h * 0.12, w.z)
+            dummy.rotation.set(0, b.yaw + face.yaw, 0)
+            dummy.scale.set(0.08, h * 0.22, 0.05)
+            dummy.updateMatrix()
+            board.setMatrixAt(bi, dummy.matrix)
+            board.setColorAt(bi, COL_MOSS)
+            bi++
+          }
+        }
+
+        // Roof saplings / plants — sparse; industry denser than housing.
+        const plantChance = housing ? 0.28 : industry ? 0.72 : 0.45
+        if (seedFromPlot(b.plotId + 61) < plantChance && di < MAX_BOARD) {
+          const nPlant = housing
+            ? 1
+            : Math.min(3, 1 + Math.floor(seedFromPlot(b.plotId + 8) * 2.2))
+          for (let s = 0; s < nPlant && di < MAX_BOARD; s++) {
+            const along = (seedFromPlot(b.plotId * 31 + s) - 0.5) * 0.55
+            const onRoof = seedFromPlot(b.plotId + s * 5) > 0.35
+            dummy.position.set(
+              b.x + Math.cos(b.yaw) * along * b.width * 0.35,
+              onRoof ? b.floorY + h * 0.98 : b.floorY + 0.15,
+              b.z + Math.sin(b.yaw) * along * b.width * 0.35,
+            )
+            dummy.rotation.set(0, b.yaw, 0)
+            const size = onRoof ? 0.18 + seedFromPlot(b.plotId + s) * 0.14 : 0.22
+            dummy.scale.set(size * 0.55, size * (onRoof ? 1.4 : 0.7), size * 0.55)
+            dummy.updateMatrix()
+            debris.setMatrixAt(di, dummy.matrix)
+            debris.setColorAt(di, onRoof ? COL_MOSS : COL_MEADOW)
+            di++
+          }
+        }
+
+        // Industry yard meadow patches (ground cue without new draw calls).
+        if (industry && di < MAX_BOARD && seedFromPlot(b.plotId + 77) > 0.25) {
+          const patches = Math.min(2, 1 + Math.floor(seedFromPlot(b.plotId + 2) * 2))
+          for (let s = 0; s < patches && di < MAX_BOARD; s++) {
+            const along = (seedFromPlot(b.plotId * 41 + s) - 0.5) * 0.85
+            const w = worldFromLocal(
+              b,
+              face.x * 0.7 + (fail === 1 || fail === 3 ? 0 : along),
+              -0.48,
+              face.z * 0.7 + (fail === 0 || fail === 2 ? 0 : along),
+            )
+            dummy.position.set(w.x, b.floorY + 0.04, w.z)
+            dummy.rotation.set(0, b.yaw, 0)
+            const size = 0.45 + seedFromPlot(b.plotId + s * 3) * 0.35
+            dummy.scale.set(size, 0.05, size * 0.7)
+            dummy.updateMatrix()
+            debris.setMatrixAt(di, dummy.matrix)
+            debris.setColorAt(di, COL_MEADOW)
+            di++
+          }
+        }
+      }
+
+      // Missing roof section — wear ≥ 3.0 (shell remains; localized only).
       if (wear >= 3.0) {
         if (ri < MAX_ROOF && !isBandClaimed(claim, 'top')) {
           const along = (seedFromPlot(b.plotId + 41) - 0.5) * 0.35
@@ -129,33 +265,42 @@ export function WearGeoOverlay({
           dummy.rotation.set(0.05, b.yaw, 0.03)
           dummy.scale.set(b.width * 0.35, h * 0.08, b.depth * 0.4)
           dummy.updateMatrix()
-          roof.setMatrixAt(ri++, dummy.matrix)
+          roof.setMatrixAt(ri, dummy.matrix)
+          roof.setColorAt(ri, COL_ROOF)
+          ri++
         }
-        const scraps = Math.min(3, 1 + Math.floor(seedFromPlot(b.plotId + 3) * 2))
-        for (let s = 0; s < scraps && di < MAX_BOARD; s++) {
-          const along = (seedFromPlot(b.plotId * 17 + s) - 0.5) * 0.7
-          const w = worldFromLocal(
-            b,
-            face.x * 0.55 + (fail === 1 || fail === 3 ? 0 : along),
-            -0.48,
-            face.z * 0.55 + (fail === 0 || fail === 2 ? 0 : along),
-          )
-          const size = 0.22 + seedFromPlot(b.plotId + s * 3) * 0.2
-          dummy.position.set(w.x, b.floorY + size * 0.3, w.z)
-          dummy.rotation.set(0, b.yaw + 0.2, 0)
-          dummy.scale.set(size, size * 0.4, size * 0.65)
-          dummy.updateMatrix()
-          debris.setMatrixAt(di++, dummy.matrix)
+        if (wear < 2.85) {
+          const scraps = Math.min(3, 1 + Math.floor(seedFromPlot(b.plotId + 3) * 2))
+          for (let s = 0; s < scraps && di < MAX_BOARD; s++) {
+            const along = (seedFromPlot(b.plotId * 17 + s) - 0.5) * 0.7
+            const w = worldFromLocal(
+              b,
+              face.x * 0.55 + (fail === 1 || fail === 3 ? 0 : along),
+              -0.48,
+              face.z * 0.55 + (fail === 0 || fail === 2 ? 0 : along),
+            )
+            const size = 0.22 + seedFromPlot(b.plotId + s * 3) * 0.2
+            dummy.position.set(w.x, b.floorY + size * 0.3, w.z)
+            dummy.rotation.set(0, b.yaw + 0.2, 0)
+            dummy.scale.set(size, size * 0.4, size * 0.65)
+            dummy.updateMatrix()
+            debris.setMatrixAt(di, dummy.matrix)
+            debris.setColorAt(di, COL_DEBRIS)
+            di++
+          }
         }
       }
     }
 
     board.count = bi
     board.instanceMatrix.needsUpdate = true
+    if (board.instanceColor) board.instanceColor.needsUpdate = true
     roof.count = ri
     roof.instanceMatrix.needsUpdate = true
+    if (roof.instanceColor) roof.instanceColor.needsUpdate = true
     debris.count = di
     debris.instanceMatrix.needsUpdate = true
+    if (debris.instanceColor) debris.instanceColor.needsUpdate = true
   }, [shells, timelineT, vacateById, absenceClock, claimById, dummy])
 
   if (!visible) return null
@@ -169,7 +314,7 @@ export function WearGeoOverlay({
         raycast={() => null}
       >
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#C99A6B" roughness={0.92} metalness={0.02} />
+        <meshStandardMaterial color="#ffffff" roughness={0.92} metalness={0.02} />
       </instancedMesh>
       <instancedMesh
         ref={roofRef}
@@ -178,7 +323,7 @@ export function WearGeoOverlay({
         raycast={() => null}
       >
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#3A4468" roughness={0.95} metalness={0.02} />
+        <meshStandardMaterial color="#ffffff" roughness={0.95} metalness={0.02} />
       </instancedMesh>
       <instancedMesh
         ref={debrisRef}
@@ -187,7 +332,7 @@ export function WearGeoOverlay({
         raycast={() => null}
       >
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#6B2A18" roughness={0.94} metalness={0.02} />
+        <meshStandardMaterial color="#ffffff" roughness={0.94} metalness={0.02} />
       </instancedMesh>
     </group>
   )

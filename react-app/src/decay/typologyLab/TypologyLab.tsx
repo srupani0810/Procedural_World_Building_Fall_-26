@@ -27,6 +27,7 @@ import {
   TYPOLOGY_FORMS,
   TYPOLOGY_VARIANT_COUNT,
 } from './formNearGeo.ts'
+import { LabStagesStrip } from './LabStagesStrip.tsx'
 import {
   LAB_PLOT_SIZE,
   LAB_STORY_HEIGHT,
@@ -555,6 +556,8 @@ export function TypologyLab({
           />
         </Canvas>
       </div>
+
+      <LabStagesStrip form={form} seed={seed} />
     </div>
   )
 }

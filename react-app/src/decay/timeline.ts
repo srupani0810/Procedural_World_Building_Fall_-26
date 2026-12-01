@@ -118,8 +118,8 @@ export function wearFromAge(age: number, marks: StageThresholds): number {
 }
 
 /**
- * Onset: industry first, then outer/rim, steep/small pull earlier.
- * Seeded noise staggers neighbors; some core non-industry stay new longer.
+ * Onset: industry leads by ~6–8s, commerce next, housing last / mildest.
+ * Rim / steep / small still stagger neighbors; no catastrophe wipe.
  */
 export function buildVacateProfiles(
   buildings: BuildingInstance[],
@@ -140,8 +140,12 @@ export function buildVacateProfiles(
     steep: number
     small: number
     industry: number
+    commerce: number
+    housing: number
     noise: number
     score: number
+    /** Extra intro delay so use-class leads read on the 48s clock. */
+    useLag: number
   }
   const ranked: Ranked[] = buildings.map((b) => {
     const rim = Math.min(1, Math.hypot(b.x, b.z) / Math.max(1, halfExtent))
@@ -149,15 +153,21 @@ export function buildVacateProfiles(
     const small = 1 - Math.min(1, b.area / maxArea)
     const industry =
       b.landUse === 'industry' || b.landUse === 'yard' ? 1 : 0
+    const commerce = b.landUse === 'commerce' || b.landUse === 'civic' ? 1 : 0
+    const housing = b.landUse === 'housing' ? 1 : 0
     const noise = vacateNoise01(b.plotId, 23)
-    // Industry leads; rim before core; noise keeps the emptying uneven.
+    // Industry first; commerce mid; housing last. Rim before core.
     const score =
-      industry * 0.42 +
-      rim * 0.32 +
-      steep * 0.12 +
-      small * 0.08 +
-      noise * 0.06
-    return { b, rim, steep, small, industry, noise, score }
+      industry * 0.48 +
+      commerce * 0.18 +
+      rim * 0.22 +
+      steep * 0.08 +
+      small * 0.04 +
+      noise * 0.05 -
+      housing * 0.12
+    // ~7s industry lead over commerce; housing another ~5s behind.
+    const useLag = industry >= 0.5 ? 0 : commerce >= 0.5 ? 7 : housing >= 0.5 ? 12 : 5
+    return { b, rim, steep, small, industry, commerce, housing, noise, score, useLag }
   })
 
   ranked.sort((a, b) => {
@@ -170,13 +180,23 @@ export function buildVacateProfiles(
   for (let i = 0; i < n; i++) {
     const r = ranked[i]!
     const rankT = n <= 1 ? 0 : i / (n - 1)
-    // Late ranks (core / non-industry) stretch later so some stay new longer.
-    const stayNew = (1 - r.industry) * (1 - r.rim) * (0.35 + 0.65 * r.noise)
+    // Housing / core linger so industry empties while dwellings still look held.
+    const stayNew =
+      (1 - r.industry) * (0.25 + 0.55 * r.housing + 0.2 * (1 - r.rim)) * (0.35 + 0.65 * r.noise)
     const delay =
-      rankT * INTRO_DURATION * 0.68 + stayNew * INTRO_DURATION * 0.22
-    const rate = 0.45 + (1 - rankT) * 0.7 + r.industry * 0.15
+      rankT * INTRO_DURATION * 0.42 +
+      r.useLag +
+      stayNew * INTRO_DURATION * 0.18
+    const rate =
+      0.55 +
+      (1 - rankT) * 0.45 +
+      r.industry * 0.35 +
+      r.commerce * 0.08 -
+      r.housing * 0.18
     const parts: string[] = []
     if (r.industry >= 0.5) parts.push('industry')
+    else if (r.commerce >= 0.5) parts.push('commerce')
+    else if (r.housing >= 0.5) parts.push('housing')
     if (r.rim >= 0.45) parts.push('rim')
     else if (r.rim <= 0.2) parts.push('core')
     if (r.steep >= 0.45) parts.push('steep')
@@ -185,8 +205,8 @@ export function buildVacateProfiles(
     if (parts.length === 0) parts.push('mid-field')
     out.push({
       plotId: r.b.plotId,
-      delay: Math.min(INTRO_DURATION * 0.92, delay),
-      rate,
+      delay: Math.min(INTRO_DURATION * 0.9, delay),
+      rate: Math.max(0.35, rate),
       rule: parts.join('+'),
       rim: r.rim,
       steep: r.steep,
