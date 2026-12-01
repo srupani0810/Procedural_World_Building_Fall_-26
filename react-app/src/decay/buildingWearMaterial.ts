@@ -381,14 +381,15 @@ vec3 boxTone = mix(newWallTone, agedBoxTone, wearAlive);
 vec3 col = mix(boxTone, vertBase, step(0.5, uUseVertexBase));
 col *= 1.0 + 0.0 * uEra;
 
-// Detail gates: Illustration uses uWeatherDetail only (JS sets from ortho zoom —
-// same for every building). 3D may still soften by projected height.
+// Detail gates: Illustration uWeatherDetail = global zoomT (JS). Soft 0.08 edges.
+// 3D may still soften by projected height. Never force high detail in Illustration.
 float projectedBuildingPx = 1.0 / max(fwidth(relY), 1e-5);
 float screenDetail = smoothstep(14.0, 60.0, projectedBuildingPx);
 float detailFade = clamp(uWeatherDetail, 0.0, 1.0) *
   mix(screenDetail, 1.0, step(0.5, uIllustration));
-float midGate = step(0.2, detailFade);
-float nearGate = step(0.7, detailFade);
+// zoomT mid@0.25 / near@0.6 with ±0.08 cross-fade (matches detailLod ZOOM_T_*).
+float midGate = smoothstep(0.17, 0.33, detailFade);
+float nearGate = smoothstep(0.52, 0.68, detailFade);
 float farOnly = 1.0 - midGate;
 
 // City boxes: slate roof, storyboard trim, lilac glass (no new attrs).
@@ -410,15 +411,11 @@ if (uIllustration > 0.5) {
   col = mix(col, mix(col, deepTone, 0.78), edgeRim * 0.92);
 }
 float winAlong0 = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
-// Horizontal window bands by default. Vertical bay splits only when very large on screen
-// (avoids hairline columns at Illustration default/mid zoom).
-float winBayFreq0 = 0.55;
-float winCell0Raw = 1.0 - smoothstep(0.18, 0.42, abs(fract(winAlong0 * winBayFreq0 + seed8) - 0.5));
-float winPeriodPx0 = 1.0 / max(fwidth(winAlong0 * winBayFreq0), 1e-5);
-float winCell0 = (uIllustration < 0.5 && winPeriodPx0 >= 14.0) ? winCell0Raw : 1.0;
+// Horizontal window bands only — no vertical bay splits (hairline columns).
+float winCell0 = 1.0;
 float winBand0 = smoothstep(0.1, 0.26, relY) * (1.0 - smoothstep(0.74, 0.94, relY));
-// Facade bay windows: on for mid+ and always under Illustration.
-float winMask0 = face * winBand0 * winCell0 * max(midGate, step(0.5, uIllustration));
+// Facade windows follow midGate / zoomT — never forced on in Illustration.
+float winMask0 = face * winBand0 * winCell0 * midGate;
 col = mix(col, uGlassSoft, isBox * winMask0 * (1.0 - step(1.5, stage)) * 0.9);
 
 // Large-scale blotches — off at New and far; fade only when truly sub-pixel.
@@ -622,7 +619,7 @@ float winCell = 0.0;
 float winMask = 0.0;
 vec3 rustCol = max(mix(rustBleed, mix(uRustBase, uRustDeep, 0.4), 0.35), uDeepPlaster * 0.85);
 
-if (midGate > 0.5) {
+if (midGate > 0.02) {
 
 // Soot under cornices / stacks — flat band (2 tones).
 float sootBand = max(celStep(relY, 0.86) * (1.0 - celStep(relY, 0.97)), isIndBrick * face * 0.35);
@@ -651,6 +648,7 @@ float winIdx = floor(fract(winAlong * winFreq + vSeed + bh0) * 4.0);
 float winHash = fract(sin((vSeed * 45.1 + winIdx * 19.7 + bh1 * 11.0) * 43758.5453));
 float winPeriodPx = 1.0 / max(fwidth(winAlong * winFreq), 1e-5);
 float winHalf = 0.28;
+// Illustration: solid horizontal bands (no vertical bay mullions). 3D: only when ≥14px.
 winCell = (uIllustration < 0.5 && winPeriodPx >= 14.0)
   ? celStrip(fract(winAlong * winFreq + vSeed + bh2) - 0.5, winHalf)
   : 1.0;
@@ -773,7 +771,9 @@ vec3 adoptWin = vec3(1.0, 0.851, 0.541); // #FFD98A
 adoptWin = mix(adoptWin, vec3(1.0, 0.765, 0.420), step(1.5, bandTint)); // #FFC36B
 adoptWin = mix(adoptWin, vec3(1.0, 0.624, 0.271), step(2.5, bandTint)); // #FF9F45
 // Claimed windows ~1.5× lit area (wider cells + taller band) so they read from orbit.
-float winCellClaim = 1.0 - smoothstep(0.18, 0.48, abs(fract(winAlong * 1.35 + vSeed) - 0.5));
+float winCellClaim = uIllustration > 0.5
+  ? 1.0
+  : (1.0 - smoothstep(0.18, 0.48, abs(fract(winAlong * 1.35 + vSeed) - 0.5)));
 float winBandClaim = smoothstep(0.06, 0.22, relY) * (1.0 - smoothstep(0.78, 0.96, relY));
 float litWinMaskClaim = face * winBandClaim * winCellClaim;
 float kitGlass = step(0.5, uUseVertexBase) * face * winBandClaim
@@ -806,7 +806,10 @@ col = mix(col, uVoidDeep, hole * 0.9);
 col = mix(col, rustCol, hole * edge * 0.4);
 
 float paneBand = smoothstep(0.28, 0.35, relY) * (1.0 - smoothstep(0.55, 0.62, relY));
-float paneCell = 1.0 - smoothstep(0.08, 0.16, abs(fract(along * 3.2 + vSeed) - 0.5));
+// No fine vertical pane splits in Illustration (hairlines on cream/red towers).
+float paneCell = uIllustration > 0.5
+  ? 1.0
+  : (1.0 - smoothstep(0.08, 0.16, abs(fract(along * 3.2 + vSeed) - 0.5)));
 float paneGate = smoothstep(panelStart, panelStart + 0.3, wear);
 float paneHole = panesAmt * paneGate * onFail * paneBand * paneCell * face * (1.0 - bandClaimed);
 col = mix(col, uVoidDeep, paneHole * 0.85);
@@ -898,10 +901,11 @@ if (uGrunge > 0.5) {
   // Rust umber + sparse bright accents.
   vec3 rustU = vec3(0.478, 0.247, 0.133); // #7A3F22
   vec3 rustB = vec3(0.647, 0.322, 0.165); // #A5522A
+  // Isotropic xz blotch — alongFace fract made vertical rust hairlines.
   float rustPick = aaPatternIfSubPx(
-    step(0.72, fract(vSeed * 17.1 + alongFace * 0.3)),
+    step(0.72, celTone3(decayValueNoise(vWorld.xz * 0.09 + vSeed * 2.1), 0.4, 0.7)),
     0.35,
-    alongFace * 0.3
+    vWorld.x * 0.09 + vWorld.z * 0.09
   );
   col = mix(col, mix(rustU, rustB, rustPick), edge * gAmt * max(isIndustry, isIndBrick) * 0.45 * claimGate);
   // Mildew / muted moss only on ledges + damp.
@@ -1033,7 +1037,7 @@ export function createWearUniforms(mat: MaterialityParams): WearUniformBag {
     uLandBackYard: { value: new Color(LAND_USE_COLORS.backYard) },
     uIllustration: { value: 0 },
     uWeatherAtlas: { value: getWeatheringAtlas() },
-    uWeatherDetail: { value: 1 },
+    uWeatherDetail: { value: 0.55 },
     uGrunge: { value: getEndPaletteGrungy() ? 1 : 0 },
   }
 }
@@ -1111,14 +1115,14 @@ export function syncWearUniforms(
   u.uIllustration.value = illustration ? 1 : 0
   u.uWeatherAtlas.value = getWeatheringAtlas()
   u.uGrunge.value = grunge ? 1 : 0
-  // Illustration: full mid+near cue budget; projected fade is skipped in-shader.
-  // 3D kits: near budget; far shells bump off 0 via screenDetail in-shader.
-  if (illustration) {
-    u.uWeatherDetail.value = 1
-  } else if (u.uUseVertexBase.value > 0.5) {
-    u.uWeatherDetail.value = 1
-  } else if (u.uWeatherDetail.value < 0.05) {
-    u.uWeatherDetail.value = 0.85
+  // Illustration: leave uWeatherDetail alone — BuildingLayer drives it from zoomT.
+  // 3D kits: near budget; far shells bump via screenDetail in-shader.
+  if (!illustration) {
+    if (u.uUseVertexBase.value > 0.5) {
+      u.uWeatherDetail.value = 1
+    } else if (u.uWeatherDetail.value < 0.05) {
+      u.uWeatherDetail.value = 0.85
+    }
   }
 }
 

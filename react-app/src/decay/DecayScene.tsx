@@ -39,11 +39,13 @@ import {
   type RoadNetworkParams,
 } from './params.ts'
 import type { AbsenceClockParams, StageCounts } from './timeline.ts'
+import { installZoomLodSweep } from './zoomLodSweep.ts'
 
 /** Expose camera/controls/scene for tooling / screenshots (window.__decayView). */
 function DecayViewApi() {
   const { camera, controls, scene, gl } = useThree()
   useEffect(() => {
+    installZoomLodSweep()
     const frameIllustration = (
       kind: IllustrationFrameKind = 'city',
       focusMode:

@@ -86,31 +86,79 @@ export function lodPxThresholds(level: DetailLevel): {
  * Perspective: distance + FOV. Orthographic: camera.zoom × frustum (drei pixel frustum).
  */
 /**
- * Shared reference height for Illustration zoom→LOD.
- * Tall thin towers and wide boxes must share the same screen px at the same ortho zoom.
+ * Shared reference height for Illustration zoom→LOD (legacy / diagnostics).
+ * Prefer zoomTFromCamera — one global scalar, identical for every building.
  */
 export const LOD_ILLUSTRATION_REF_H = 12
 
-/** Map a single projected-px value (from REF_H × zoom) to a LOD band. */
-export function lodBandFromZoomPx(
-  px: number,
-  detailLevel: DetailLevel,
-  prev: LodBand | null,
-): LodBand {
-  const thr = lodPxThresholds(detailLevel)
-  const prevBand = prev === 'culled' ? null : prev
-  return classifyLodByPx(px, thr.near, thr.mid, prevBand)
+/** Ortho zoom at fully-out (zoomT=0). Matches IllustrationCamera floor. */
+export const ZOOM_T_OUT = 0.35
+/** Ortho zoom at fully-in (zoomT=1). */
+export const ZOOM_T_IN = 4
+/** Band edges on zoomT: far < MID, mid until NEAR, near above. */
+export const ZOOM_T_MID = 0.25
+export const ZOOM_T_NEAR = 0.6
+/** Soft cross-fade half-width on zoomT for band edges. */
+export const ZOOM_T_XFADE = 0.08
+
+/**
+ * Global zoom scalar in [0,1] from the camera only.
+ * Ortho: log-mapped camera.zoom. Perspective: inverse distance.
+ * Identical for every building at a given camera state.
+ */
+export function zoomTFromCamera(camera: Camera): number {
+  if ((camera as OrthographicCamera).isOrthographicCamera) {
+    const z = Math.max(1e-4, (camera as OrthographicCamera).zoom)
+    const t =
+      (Math.log(z) - Math.log(ZOOM_T_OUT)) /
+      (Math.log(ZOOM_T_IN) - Math.log(ZOOM_T_OUT))
+    return Math.min(1, Math.max(0, t))
+  }
+  const cam = camera as PerspectiveCamera
+  const dist = Math.max(0.5, cam.position.length())
+  // Map ~420 (out) → 0, ~40 (in) → 1 — Illustration uses ortho; this is 3D fallback.
+  const t = 1 - (Math.log(dist) - Math.log(40)) / (Math.log(420) - Math.log(40))
+  return Math.min(1, Math.max(0, t))
 }
 
-/** Detail uniform 0–1 matching the Illustration zoom band (shader mid/near gates). */
+/** Discrete LOD band from global zoomT with hysteresis (leave after −XFADE). */
+export function lodBandFromZoomT(
+  zoomT: number,
+  prev: LodBand | null,
+): LodBand {
+  const midEnter = ZOOM_T_MID
+  const nearEnter = ZOOM_T_NEAR
+  const midLeave = ZOOM_T_MID - ZOOM_T_XFADE
+  const nearLeave = ZOOM_T_NEAR - ZOOM_T_XFADE
+  if (prev === 'near') {
+    if (zoomT >= nearLeave) return 'near'
+    if (zoomT >= midLeave) return 'mid'
+    return 'far'
+  }
+  if (prev === 'mid') {
+    if (zoomT >= nearEnter) return 'near'
+    if (zoomT >= midLeave) return 'mid'
+    return 'far'
+  }
+  if (zoomT >= nearEnter) return 'near'
+  if (zoomT >= midEnter) return 'mid'
+  return 'far'
+}
+
+/** @deprecated prefer weatherDetailFromZoomT — band steps were stuck high at default. */
 export function weatherDetailFromLodBand(band: LodBand): number {
   if (band === 'near') return 1
   if (band === 'mid') return 0.45
-  return 0.15
+  return 0.12
+}
+
+/** Smooth monotonic detail uniform — pure function of zoomT. */
+export function weatherDetailFromZoomT(zoomT: number): number {
+  return Math.min(1, Math.max(0, zoomT))
 }
 
 /**
- * Illustration: every cell gets the same band from camera zoom × REF_H.
+ * Illustration: every cell shares one band from global zoomT.
  * No per-building height/width, no near/mid caps — neighbours stay consistent.
  */
 export function assignUniformZoomBands(opts: {
@@ -120,22 +168,56 @@ export function assignUniformZoomBands(opts: {
   prevBand: LodBand | null
   outPx?: Float32Array
   div?: number
-}): { bands: LodBand[]; band: LodBand; px: number } {
+}): { bands: LodBand[]; band: LodBand; px: number; zoomT: number } {
   const div = opts.div ?? LOD_CELL_DIV
+  const zoomT = zoomTFromCamera(opts.camera)
+  const band = lodBandFromZoomT(zoomT, opts.prevBand)
+  // Diagnostic px: REF_H × ortho zoom (not used for banding).
   const px = projectedHeightPx(
     opts.camera,
     LOD_ILLUSTRATION_REF_H,
     1,
     opts.canvasHeight,
   )
-  const band = lodBandFromZoomPx(px, opts.detailLevel, opts.prevBand)
   const n = div * div
   const bands: LodBand[] = new Array(n)
   for (let i = 0; i < n; i++) {
     bands[i] = band
     if (opts.outPx && i < opts.outPx.length) opts.outPx[i] = px
   }
-  return { bands, band, px }
+  return { bands, band, px, zoomT }
+}
+
+/** Last Illustration zoom LOD snapshot (dev tests / FPS audits). */
+let _lastZoomLod: {
+  zoomT: number
+  band: LodBand
+  detail: number
+  near: number
+  mid: number
+  far: number
+} | null = null
+
+export function recordZoomLodSnapshot(s: {
+  zoomT: number
+  band: LodBand
+  detail: number
+  near: number
+  mid: number
+  far: number
+}): void {
+  _lastZoomLod = s
+  try {
+    ;(
+      window as unknown as { __decayZoomLod?: typeof s }
+    ).__decayZoomLod = s
+  } catch {
+    /* ssr */
+  }
+}
+
+export function getZoomLodSnapshot(): typeof _lastZoomLod {
+  return _lastZoomLod
 }
 
 export function projectedHeightPx(

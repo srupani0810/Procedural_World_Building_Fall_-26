@@ -24,7 +24,9 @@ import {
   lodCellIndex,
   lodPxThresholds,
   LOD_CELL_DIV,
+  recordZoomLodSnapshot,
   reportLodTier,
+  weatherDetailFromZoomT,
   type DetailLevel,
   type LodBand,
 } from './detailLod.ts'
@@ -342,8 +344,9 @@ export function LodArchetypeMeshes({
     lodTraceBeginFrame(false)
 
     let raw: LodBand[]
+    let uniZoomT = 0
     if (useUniformZoom) {
-      // One band from zoom × reference height — same for every building.
+      // One band from global zoomT — same for every building.
       const uni = assignUniformZoomBands({
         camera,
         canvasHeight: size.height,
@@ -352,6 +355,7 @@ export function LodArchetypeMeshes({
         outPx: cellPxRef.current,
       })
       lastUniformBand.current = uni.band
+      uniZoomT = uni.zoomT
       raw = uni.bands
     } else {
       // Hysteresis uses pre-cap bands so the soft near-cap cannot fight the threshold.
@@ -369,11 +373,20 @@ export function LodArchetypeMeshes({
     }
     if (!cellBandsChanged(lastBands.current, raw)) {
       const { near, mid, far } = bandIndexRef.current
-      reportLodTier(meshIdRef.current, {
+      const counts = {
         near: near.length,
         mid: mid.length,
         far: far.length,
-      })
+      }
+      reportLodTier(meshIdRef.current, counts)
+      if (useUniformZoom) {
+        recordZoomLodSnapshot({
+          zoomT: uniZoomT,
+          band: lastUniformBand.current ?? 'far',
+          detail: weatherDetailFromZoomT(uniZoomT),
+          ...counts,
+        })
+      }
       return
     }
     lastBands.current = raw.slice() as LodBand[]
@@ -384,6 +397,17 @@ export function LodArchetypeMeshes({
       applyMidInstanceCap(bands, cellPxRef.current, cellCounts)
     }
     applyBands(bands)
+    if (useUniformZoom) {
+      const { near, mid, far } = bandIndexRef.current
+      recordZoomLodSnapshot({
+        zoomT: uniZoomT,
+        band: lastUniformBand.current ?? 'far',
+        detail: weatherDetailFromZoomT(uniZoomT),
+        near: near.length,
+        mid: mid.length,
+        far: far.length,
+      })
+    }
 
     if (lodTraceEnabled()) {
       const thr = lodPxThresholds(detailLevel)
