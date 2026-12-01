@@ -465,20 +465,6 @@ export function TypologyLab({
     [form, seed, selectedIndex],
   )
 
-  if (!open) return null
-
-  const applySeed = () => {
-    const n = Number.parseInt(seedDraft, 10)
-    setSeed(Number.isFinite(n) ? n : 0)
-  }
-
-  const reseed = () => {
-    // Lab-only UI reseed — not used by city generation.
-    const n = (Math.floor(Math.random() * 90000) + 1000) | 0
-    setSeed(n)
-    setSeedDraft(String(n))
-  }
-
   const runContactSheet = useCallback(async () => {
     if (contactBusy) return
     setContactBusy(true)
@@ -532,6 +518,20 @@ export function TypologyLab({
       ).__decayRunContactSheet
     }
   }, [runContactSheet])
+
+  if (!open) return null
+
+  const applySeed = () => {
+    const n = Number.parseInt(seedDraft, 10)
+    setSeed(Number.isFinite(n) ? n : 0)
+  }
+
+  const reseed = () => {
+    // Lab-only UI reseed — not used by city generation.
+    const n = (Math.floor(Math.random() * 90000) + 1000) | 0
+    setSeed(n)
+    setSeedDraft(String(n))
+  }
 
   return (
     <div className="typology-lab" data-typology-lab="1" role="dialog" aria-label="Typology lab">
