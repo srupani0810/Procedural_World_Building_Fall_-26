@@ -1,6 +1,7 @@
 /**
- * P2/P3 assembly + adoption overlays — dedicated instanced meshes (≤6 draws).
+ * P2/P3 assembly + adoption overlays — dedicated instanced meshes (≤6 draws, +6 max).
  * No new city vertex attributes. Cel flat colors. Deterministic timing.
+ * Claim: BUILD_ORDER_FROM_GRAMMAR. Adopt: scaffold → deck → patches → lit windows.
  */
 
 import { useFrame } from '@react-three/fiber'
@@ -39,10 +40,13 @@ export type AssemblyJob = {
 const MAX_JOBS = 6
 const MAX_PARTS = 48
 
-const COL_FACADE = new Color('#F0E6D2')
-const COL_WINDOW = new Color('#7EB8C8')
-const COL_SCAFF = new Color('#C9A227')
-const COL_PATCH = new Color('#EBD9B4')
+/** Fresh cel palette — bright contrast vs grunge city. */
+const COL_FACADE = new Color('#FFE8C8')
+const COL_WINDOW = new Color('#5AD4E8')
+const COL_LAMP = new Color('#FFF3A0')
+const COL_SMOKE = new Color('#D8E0E8')
+const COL_SCAFF = new Color('#E8C84A')
+const COL_PATCH = new Color('#FFD9A0')
 
 const _m = new Matrix4()
 const _p = new Vector3()
@@ -86,6 +90,8 @@ export function DemoAssemblyLayer({
   const glassRef = useRef<InstancedMesh>(null)
   const scaffRef = useRef<InstancedMesh>(null)
   const patchRef = useRef<InstancedMesh>(null)
+  const lampRef = useRef<InstancedMesh>(null)
+  const smokeRef = useRef<InstancedMesh>(null)
 
   const bodyMat = useMemo(
     () =>
@@ -104,7 +110,28 @@ export function DemoAssemblyLayer({
         color: COL_WINDOW,
         flatShading: true,
         emissive: COL_WINDOW,
-        emissiveIntensity: 0.35,
+        emissiveIntensity: 0.55,
+      }),
+    [],
+  )
+  const lampMat = useMemo(
+    () =>
+      new MeshLambertMaterial({
+        color: COL_LAMP,
+        flatShading: true,
+        emissive: COL_LAMP,
+        emissiveIntensity: 0.85,
+      }),
+    [],
+  )
+  const smokeMat = useMemo(
+    () =>
+      new MeshLambertMaterial({
+        color: COL_SMOKE,
+        flatShading: true,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
       }),
     [],
   )
@@ -130,7 +157,7 @@ export function DemoAssemblyLayer({
   )
 
   useLayoutEffect(() => {
-    for (const m of [bodyRef, glassRef, scaffRef, patchRef]) {
+    for (const m of [bodyRef, glassRef, scaffRef, patchRef, lampRef, smokeRef]) {
       const mesh = m.current
       if (!mesh) continue
       mesh.instanceMatrix.setUsage(DynamicDrawUsage)
@@ -143,12 +170,16 @@ export function DemoAssemblyLayer({
     const glass = glassRef.current
     const scaff = scaffRef.current
     const patch = patchRef.current
-    if (!body || !glass || !scaff || !patch) return
+    const lamp = lampRef.current
+    const smoke = smokeRef.current
+    if (!body || !glass || !scaff || !patch || !lamp || !smoke) return
     const now = nowMs && nowMs > 0 ? nowMs : performance.now()
     let bi = 0
     let gi = 0
     let si = 0
     let pi = 0
+    let li = 0
+    let mi = 0
     const order = BUILD_ORDER_FROM_GRAMMAR
 
     for (const job of active) {
@@ -413,16 +444,75 @@ export function DemoAssemblyLayer({
           }
         }
       }
+      // Lamps on (+ industry smoke) — BUILD_ORDER lamps phase
+      if (t > order.props && li + 2 < MAX_PARTS) {
+        const lAmt = easeOutCubic(
+          (t - order.props) / Math.max(0.01, order.lamps - order.props),
+        )
+        if (lAmt > 0.15) {
+          setBox(
+            lamp,
+            li++,
+            fx + Math.cos(yaw) * (w * 0.48),
+            fy + sh * 0.85,
+            fz + Math.sin(yaw) * (w * 0.48),
+            0.1,
+            0.1 * lAmt,
+            0.1,
+            yaw,
+          )
+          setBox(
+            lamp,
+            li++,
+            fx - Math.cos(yaw) * (w * 0.42),
+            fy + h * 0.55,
+            fz - Math.sin(yaw) * (w * 0.42),
+            0.08,
+            0.08 * lAmt,
+            0.08,
+            yaw,
+          )
+          if (job.landUse === 'industry' && mi + 2 < MAX_PARTS) {
+            const puff = 0.35 + 0.55 * lAmt
+            setBox(
+              smoke,
+              mi++,
+              fx + Math.cos(yaw) * (w * 0.25),
+              fy + h + sh * (0.6 + 0.5 * lAmt),
+              fz + Math.sin(yaw) * (w * 0.25),
+              puff,
+              puff * 0.7,
+              puff,
+              yaw,
+            )
+            setBox(
+              smoke,
+              mi++,
+              fx + Math.cos(yaw) * (w * 0.2),
+              fy + h + sh * (1.1 + 0.6 * lAmt),
+              fz + Math.sin(yaw) * (w * 0.2),
+              puff * 0.75,
+              puff * 0.55,
+              puff * 0.75,
+              yaw,
+            )
+          }
+        }
+      }
     }
 
     body.count = bi
     glass.count = gi
     scaff.count = si
     patch.count = pi
+    lamp.count = li
+    smoke.count = mi
     body.instanceMatrix.needsUpdate = true
     glass.instanceMatrix.needsUpdate = true
     scaff.instanceMatrix.needsUpdate = true
     patch.instanceMatrix.needsUpdate = true
+    lamp.instanceMatrix.needsUpdate = true
+    smoke.instanceMatrix.needsUpdate = true
   })
 
   return (
@@ -442,6 +532,14 @@ export function DemoAssemblyLayer({
       <instancedMesh ref={patchRef} args={[undefined, undefined, MAX_PARTS]} castShadow={false} receiveShadow={false} frustumCulled={false}>
         <boxGeometry args={[1, 1, 1]} />
         <primitive object={patchMat} attach="material" />
+      </instancedMesh>
+      <instancedMesh ref={lampRef} args={[undefined, undefined, MAX_PARTS]} castShadow={false} receiveShadow={false} frustumCulled={false}>
+        <boxGeometry args={[1, 1, 1]} />
+        <primitive object={lampMat} attach="material" />
+      </instancedMesh>
+      <instancedMesh ref={smokeRef} args={[undefined, undefined, MAX_PARTS]} castShadow={false} receiveShadow={false} frustumCulled={false}>
+        <boxGeometry args={[1, 1, 1]} />
+        <primitive object={smokeMat} attach="material" />
       </instancedMesh>
     </group>
   )
