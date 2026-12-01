@@ -19,6 +19,7 @@ import {
   type AbsenceClockParams,
   type BuildingVacateProfile,
 } from './timeline.ts'
+import { yearsFromWear, mechanismAmt } from './weatheringYears.ts'
 import { MOSS_MID, RUST_STREAK, MEADOW_GROUND } from './decayPalette.ts'
 
 const MAX_BOARD = 2400
@@ -184,30 +185,39 @@ export function WearGeoOverlay({
         }
       }
 
-      // Reclaimed: ivy at stack/tank bases + small roof / yard plants (same draw slots).
-      if (wear >= 2.85 || stage === 'reclaimed') {
-        if (industry && bi < MAX_BOARD) {
-          const ivyN = Math.min(3, 1 + Math.floor(seedFromPlot(b.plotId + 29) * 2))
-          for (let k = 0; k < ivyN && bi < MAX_BOARD; k++) {
-            const along = (seedFromPlot(b.plotId * 23 + k) - 0.5) * 0.6
-            const w = worldFromLocal(
-              b,
-              face.x * 0.95 + (fail === 1 || fail === 3 ? 0 : along),
-              -0.42,
-              face.z * 0.95 + (fail === 0 || fail === 2 ? 0 : along),
-            )
-            dummy.position.set(w.x, b.floorY + h * 0.12, w.z)
-            dummy.rotation.set(0, b.yaw + face.yaw, 0)
-            dummy.scale.set(0.08, h * 0.22, 0.05)
-            dummy.updateMatrix()
-            board.setMatrixAt(bi, dummy.matrix)
-            board.setColorAt(bi, COL_MOSS)
-            bi++
-          }
-        }
+      const years = yearsFromWear(wear)
+      const ivyAmt = mechanismAmt(years, 'ivy')
+      const saplingAmt = mechanismAmt(years, 'saplings')
 
-        // Roof saplings / plants — sparse; industry denser than housing.
-        const plantChance = housing ? 0.28 : industry ? 0.72 : 0.45
+      // Ivy columns (15y+) — height ∝ absence age; industry leads.
+      if (ivyAmt > 0.15 && bi < MAX_BOARD && !housing) {
+        const ivyN = Math.min(
+          3,
+          1 + Math.floor(seedFromPlot(b.plotId + 29) * (1 + ivyAmt * 2)),
+        )
+        for (let k = 0; k < ivyN && bi < MAX_BOARD; k++) {
+          const along = (seedFromPlot(b.plotId * 23 + k) - 0.5) * 0.6
+          const w = worldFromLocal(
+            b,
+            face.x * 0.95 + (fail === 1 || fail === 3 ? 0 : along),
+            -0.42,
+            face.z * 0.95 + (fail === 0 || fail === 2 ? 0 : along),
+          )
+          const ivyH = h * (0.15 + ivyAmt * 0.55)
+          dummy.position.set(w.x, b.floorY + ivyH * 0.5, w.z)
+          dummy.rotation.set(0, b.yaw + face.yaw, 0)
+          dummy.scale.set(0.08, ivyH, 0.05)
+          dummy.updateMatrix()
+          board.setMatrixAt(bi, dummy.matrix)
+          board.setColorAt(bi, COL_MOSS)
+          bi++
+        }
+      }
+
+      // Roof / yard plants (20y+) — same instanced clump mesh (debris slot).
+      if (saplingAmt > 0.2 || wear >= 2.85 || stage === 'reclaimed') {
+        const plantChance =
+          (housing ? 0.28 : industry ? 0.72 : 0.45) * Math.max(0.35, saplingAmt)
         if (seedFromPlot(b.plotId + 61) < plantChance && di < MAX_BOARD) {
           const nPlant = housing
             ? 1

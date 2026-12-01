@@ -76,9 +76,9 @@ function stackLocals(v: IndustryVariant): { lx: number; lz: number }[] {
 }
 
 function emissionStrength(stage: LotStage): number {
-  // New / settled: full. Abandoned: thins. Reclaimed: stops (deindustrialization).
+  // New: full. Settled: continues. Abandoned-onset: thins away. Reclaimed: cold stacks.
   if (stage === 'reclaimed') return 0
-  if (stage === 'abandoned') return 0.18
+  if (stage === 'abandoned') return 0.06
   if (stage === 'settled') return 0.85
   return 1
 }
