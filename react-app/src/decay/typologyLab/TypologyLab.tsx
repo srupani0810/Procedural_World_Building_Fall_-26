@@ -28,6 +28,7 @@ import {
   TYPOLOGY_VARIANT_COUNT,
 } from './formNearGeo.ts'
 import { LabStagesStrip } from './LabStagesStrip.tsx'
+import { LabVariationGrid } from './LabVariationGrid.tsx'
 import {
   LAB_PLOT_SIZE,
   LAB_STORY_HEIGHT,
@@ -593,6 +594,7 @@ export function TypologyLab({
       </div>
 
       <LabStagesStrip form={form} seed={seed} />
+      <LabVariationGrid form={form} seed={seed} wear={Math.max(wear, 2)} />
     </div>
   )
 }

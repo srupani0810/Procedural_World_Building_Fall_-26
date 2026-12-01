@@ -136,9 +136,11 @@ vClaimT = aClaimBands.z;
   float relY0 = clamp(position.y + 0.5, 0.0, 1.0);
   float roofZone = smoothstep(0.82, 0.98, relY0);
   float yearsV = clamp(aWear, 0.0, 3.0) * 20.0;
-  float sagAmt = smoothstep(15.0, 30.0, yearsV) * roofZone;
+  // Sag / dips are stage-gated (abandoned+), not continuous wear alone.
+  float failV = smoothstep(1.45, 2.05, aStage);
+  float sagAmt = smoothstep(15.0, 30.0, yearsV) * roofZone * failV;
   float n = fract(sin(dot(position.xz + aSeed * 7.1, vec2(127.1, 311.7))) * 43758.5453);
-  float dip = smoothstep(30.0, 48.0, yearsV) * step(0.62, n) * roofZone;
+  float dip = smoothstep(30.0, 48.0, yearsV) * step(0.62, n) * roofZone * failV;
   transformed.y -= sagAmt * (0.02 + 0.03 * n) + dip * 0.06 * n;
 }
 vLocal = transformed;
@@ -256,8 +258,11 @@ const FRAG_CHUNK = /* glsl */ `
 
 float wear = clamp(vWear, 0.0, 3.0);
 float stage = floor(vStage + 0.5);
-float abandoned = smoothstep(0.95, 2.05, wear);
-float reclaim = smoothstep(2.1, 2.95, wear);
+// Big failures follow stage; continuous wear drives base soot / fade / dust / light streaks.
+float abandoned = smoothstep(1.45, 2.05, stage);
+float reclaim = smoothstep(2.45, 2.95, stage);
+float settledGate = smoothstep(0.45, 1.05, stage);
+float failGate = clamp(abandoned + reclaim, 0.0, 1.0);
 float isIndustry = 1.0 - step(0.5, vLandUse);
 
 float rustS = uWearLayers.z;
@@ -270,9 +275,9 @@ float panelCap = uGeoGate.y;
 float gutterAmt = uGeoGate.z;
 float gutterStart = uGeoGate.w;
 
-// Storyboard stage amounts: New / Settled / Abandoned / Reclaimed.
-float dustAmt = stage < 0.5 ? 0.0 : (stage < 1.5 ? 0.22 : (stage < 2.5 ? 0.38 : 0.22));
-float grimeAmt = (stage < 0.5 ? 0.0 : (stage < 1.5 ? 0.18 : (stage < 2.5 ? 0.58 : 0.32))) * 0.7;
+// Base dust/grime scale with continuous wear (present on settled lots by 48s).
+float dustAmt = mix(0.06, 0.34, clamp(wear / 2.2, 0.0, 1.0));
+float grimeAmt = mix(0.05, 0.42, clamp(wear / 2.4, 0.0, 1.0)) * 0.7;
 // Housing mildest: less dust/grime/rust than industry / commerce.
 float isHousing = step(1.5, vLandUse) * (1.0 - step(2.5, vLandUse));
 float isCommerce = step(0.5, vLandUse) * (1.0 - step(1.5, vLandUse));
@@ -375,9 +380,34 @@ col = mix(col, deeper, grimeAmt * grimeMask * grimeScale * grimeBrick * useMild)
   col = mix(col, max(col, uDeepPlaster), isIndBrick);
 }
 
-// —— Procedural weathering atlas (MATERIALS V3 year-onset layers) ——
+// —— Procedural weathering atlas (MATERIALS V3 + WEATHERING_PERSONALITY) ——
 float alongFace = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
-vec2 weatherUv = vec2(alongFace * 0.85 + vSeed * 2.4, relY * 1.15 + vSeed * 0.7);
+// Per-building hash from instance world xz + aSeed (plot proxy). No new attrs.
+// (GLSL ES 1.0: no nested functions — inline hash.)
+float bh0 = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 0.11, vec2(127.1, 311.7))) * 43758.5453);
+float bh1 = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 1.73, vec2(127.1, 311.7))) * 43758.5453);
+float bh2 = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 2.91, vec2(127.1, 311.7))) * 43758.5453);
+float bh3 = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 4.07, vec2(127.1, 311.7))) * 43758.5453);
+float bh4 = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 5.53, vec2(127.1, 311.7))) * 43758.5453);
+float bh5 = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 7.19, vec2(127.1, 311.7))) * 43758.5453);
+float bhSideA = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 8.0 + side, vec2(127.1, 311.7))) * 43758.5453);
+float bhSideB = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 9.3 + side, vec2(127.1, 311.7))) * 43758.5453);
+float bhMoss = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 11.0, vec2(127.1, 311.7))) * 43758.5453);
+float bhGlass = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 12.0, vec2(127.1, 311.7))) * 43758.5453);
+float bhMort = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 13.0, vec2(127.1, 311.7))) * 43758.5453);
+float bhSpall = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 14.0, vec2(127.1, 311.7))) * 43758.5453);
+float bhIvy = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 15.0, vec2(127.1, 311.7))) * 43758.5453);
+float bhSap = fract(sin(dot(vec2(vWorld.x, vWorld.z) * 0.137 + vSeed * 19.1 + 16.0, vec2(127.1, 311.7))) * 43758.5453);
+// Atlas: per-building offset, 90° rotation, mirror + per-facade offset.
+vec2 weatherUv0 = vec2(alongFace * 0.85, relY * 1.15);
+weatherUv0 += vec2(bh0, bh1) * 2.7;
+float rotQ = floor(bh2 * 4.0);
+vec2 weatherUv = weatherUv0;
+if (rotQ > 2.5) weatherUv = vec2(-weatherUv0.x, -weatherUv0.y);
+else if (rotQ > 1.5) weatherUv = vec2(-weatherUv0.y, weatherUv0.x);
+else if (rotQ > 0.5) weatherUv = vec2(weatherUv0.y, -weatherUv0.x);
+weatherUv.x = mix(weatherUv.x, 1.0 - weatherUv.x, step(0.5, bh3));
+weatherUv += vec2(side * 0.19 + bhSideA, bhSideB * 0.7);
 vec4 weather = texture2D(uWeatherAtlas, weatherUv);
 float fbmW = weather.r;
 float crackW = weather.g;
@@ -392,19 +422,32 @@ float years = clamp(wear, 0.0, 3.0) * 20.0;
 // Housing mild / industry leads — maintenance lag proxy without new attrs.
 float maintLag = isHousing * 8.0 + isCommerce * 3.0 - isIndustry * 4.0;
 float A = max(0.0, years - maintLag * useMild);
+// Per-mechanism onset offsets ±25% (hash-driven).
+float oDamp = mix(0.75, 1.25, bh0);
+float oRust = mix(0.75, 1.25, bh1);
+float oCrack = mix(0.75, 1.25, bh2);
+float oSalt = mix(0.75, 1.25, bh3);
+float oPaint = mix(0.75, 1.25, bh4);
+float oStreak = mix(0.75, 1.25, bh5);
+float oMoss = mix(0.75, 1.25, bhMoss);
+float oGlass = mix(0.75, 1.25, bhGlass);
+float oMort = mix(0.75, 1.25, bhMort);
+float oSpall = mix(0.75, 1.25, bhSpall);
+float oIvy = mix(0.75, 1.25, bhIvy);
+float oSap = mix(0.75, 1.25, bhSap);
 float sootM = smoothstep(0.0, 6.0, years);
-float dampM = smoothstep(2.0, 10.0, A);
-float rustM = smoothstep(3.0, 13.0, A);
-float crackM = smoothstep(5.0, 15.0, A);
-float saltM = smoothstep(6.0, 14.0, A);
-float paintM = smoothstep(8.0, 20.0, A);
-float streakM = smoothstep(8.0, 18.0, A);
-float mossM = smoothstep(8.0, 20.0, A);
-float glassM = smoothstep(10.0, 22.0, A);
-float mortarM = smoothstep(12.0, 24.0, A);
-float spallM = smoothstep(14.0, 28.0, A);
-float ivyM = smoothstep(15.0, 35.0, A);
-float saplingM = smoothstep(20.0, 40.0, A);
+float dampM = smoothstep(2.0 * oDamp, 10.0 * oDamp, A);
+float rustM = smoothstep(3.0 * oRust, 13.0 * oRust, A);
+float crackM = smoothstep(5.0 * oCrack, 15.0 * oCrack, A);
+float saltM = smoothstep(6.0 * oSalt, 14.0 * oSalt, A);
+float paintM = smoothstep(8.0 * oPaint, 20.0 * oPaint, A);
+float streakM = smoothstep(8.0 * oStreak, 18.0 * oStreak, A);
+float mossM = smoothstep(8.0 * oMoss, 20.0 * oMoss, A);
+float glassM = smoothstep(10.0 * oGlass, 22.0 * oGlass, A);
+float mortarM = smoothstep(12.0 * oMort, 24.0 * oMort, A);
+float spallM = smoothstep(14.0 * oSpall, 28.0 * oSpall, A);
+float ivyM = smoothstep(15.0 * oIvy, 35.0 * oIvy, A);
+float saplingM = smoothstep(20.0 * oSap, 40.0 * oSap, A);
 
 float northFace = step(2.5, side) * (1.0 - step(3.5, side));
 // EXPOSURE proxy: prevailing SW rain ≈ −Z front + −X west faces (local).
@@ -418,8 +461,24 @@ float moisture = clamp(
     + northFace * 0.3
     + isIndustry * 0.12
     + (1.0 - isHousing) * 0.08
-    + vSeed * 0.1,
+    + vSeed * 0.1
+    + bh0 * 0.08,
   0.0,
+  1.0
+);
+// WEATHERING_PERSONALITY weights (shader mirror of the named rule; hash as tie-break).
+float pDamp = clamp(moisture * 0.7 + (1.0 - rainExp) * 0.2 + bh0 * 0.12, 0.0, 1.0);
+float pLeak = clamp((1.0 - isHousing * 0.2) * 0.35 + moisture * 0.25 + bh1 * 0.2 + roofCap * 0.25, 0.0, 1.0);
+float pRust = clamp(isIndustry * 0.65 + isIndBrick * 0.2 + rainExp * 0.15 + bh2 * 0.12, 0.0, 1.0);
+float pPeel = clamp(isCommerce * 0.6 + creamWall * 0.25 + bh3 * 0.15, 0.0, 1.0);
+float pStruct = clamp(wear * 0.28 + (1.0 - isHousing) * 0.15 + bh4 * 0.2 + abandoned * 0.25, 0.0, 1.0);
+float pClean = clamp(isHousing * 0.45 + (1.0 - moisture) * 0.25 + (1.0 - abandoned) * 0.2 + bh5 * 0.1, 0.0, 1.0);
+float pSum = max(0.001, pDamp + pLeak + pRust + pPeel + pStruct + pClean);
+pDamp /= pSum; pLeak /= pSum; pRust /= pSum; pPeel /= pSum; pStruct /= pSum; pClean /= pSum;
+// Uneven facade wear map — one bad corner / clean side.
+float facadeWear = clamp(
+  0.45 + 0.55 * decayValueNoise(vWorld.xz * 0.07 + side * 4.7 + vSeed * 2.3 + bh0),
+  0.2,
   1.0
 );
 float claimGate = 1.0 - bandClaimed;
@@ -430,6 +489,12 @@ vec3 mossMid = vec3(0.498, 0.561, 0.353); // #7F8F5A
 vec3 ivyDeep = vec3(0.310, 0.420, 0.271); // #4F6B45
 vec3 sageM = vec3(0.604, 0.655, 0.478); // #9AA77A
 vec3 lichenC = vec3(0.788, 0.824, 0.659); // #C9D2A8
+// ±4% value shift inside stage palettes (never new hues).
+float valShift = mix(0.96, 1.04, bh0);
+fadeBrick *= valShift;
+chalkPlaster *= mix(0.96, 1.04, bh1);
+rustBleed *= mix(0.96, 1.04, bh2);
+mossMid *= mix(0.96, 1.04, bh3);
 
 // Far: colour ramp only — mild desat / darken + roof tone.
 {
@@ -442,105 +507,121 @@ vec3 lichenC = vec3(0.788, 0.824, 0.659); // #C9D2A8
 }
 
 // —— P1 MID (default Illustration zoom) ——
-// Soot film under cornices / stacks (0y+).
-float sootBand = max(smoothstep(0.82, 0.94, relY), isIndBrick * face * 0.35);
-col = mix(col, mix(col, deepTone, 0.55), sootM * sootBand * midGate * 0.45 * useMild * claimGate);
+// Personality gain: amplify matching failure modes; clean-neglect stays soot/dust-led.
+float gDamp = mix(0.35, 1.55, pDamp) * facadeWear;
+float gLeak = mix(0.35, 1.55, pLeak) * facadeWear;
+float gRust = mix(0.35, 1.6, pRust) * facadeWear;
+float gPeel = mix(0.35, 1.55, pPeel) * facadeWear;
+float gStruct = mix(0.35, 1.6, pStruct) * facadeWear;
+float gClean = mix(0.55, 1.25, pClean);
 
-// Rising damp ≤25% wall height, noisy edge (2y+).
-float dampH = mix(0.1, 0.25, dampM * (0.55 + 0.45 * moisture));
-float dampEdge = dampH + (fbmW - 0.5) * 0.1;
+// Soot film under cornices / stacks (0y+) — stronger under clean-neglect.
+float sootBand = max(smoothstep(0.82, 0.94, relY), isIndBrick * face * 0.35);
+col = mix(col, mix(col, deepTone, 0.55), sootM * sootBand * midGate * (0.35 + 0.25 * gClean) * useMild * claimGate);
+
+// Rising damp ≤25% wall height, noisy edge (2y+) — stage-gated; height/shape vary.
+float dampH = mix(0.08, 0.28, dampM * (0.4 + 0.35 * moisture + 0.25 * bh1)) * mix(0.7, 1.25, gDamp);
+float dampEdge = dampH + (fbmW - 0.5) * mix(0.06, 0.14, bh2);
 float dampMask = face * (1.0 - smoothstep(dampEdge - 0.04, dampEdge + 0.07, relY));
 vec3 wetCol = mix(mix(col, deepTone, 0.85), fadeBrick, 0.5 * brickFam);
-col = mix(col, wetCol, dampMask * dampM * midGate * (0.9 + 0.35 * moisture) * useMild * claimGate);
-// Efflorescence at damp top (6y+) — P2 also mid-readable.
+col = mix(col, wetCol, dampMask * dampM * failGate * gDamp * midGate * (0.9 + 0.35 * moisture) * useMild * claimGate);
+// Efflorescence at damp top (6y+) — bloom position varies.
 vec3 saltCol = mix(chalkPlaster, vec3(0.847, 0.812, 0.753), 0.35);
 float saltLine = face * smoothstep(dampEdge - 0.05, dampEdge, relY)
-  * (1.0 - smoothstep(dampEdge, dampEdge + 0.09, relY)) * (0.35 + 0.65 * fbmW);
-col = mix(col, mix(col, saltCol, 0.92), saltLine * saltM * max(saltS, 0.6) * midGate * useMild * claimGate);
+  * (1.0 - smoothstep(dampEdge, dampEdge + mix(0.06, 0.12, bh3), relY)) * (0.25 + 0.75 * fbmW);
+col = mix(col, mix(col, saltCol, 0.92), saltLine * saltM * failGate * gDamp * max(saltS, 0.6) * midGate * useMild * claimGate);
 
-// Per-window state from hash(plot seed, window index) — dusty → cracked → missing.
+// Per-window state — pattern varies (top floors vs single corner).
 float winAlong = alongFace;
-float winIdx = floor(fract(winAlong * 1.55 + vSeed) * 6.0);
-float winHash = fract(sin((vSeed * 45.1 + winIdx * 19.7) * 43758.5453));
-float winCell = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong * 1.55 + vSeed) - 0.5));
-float winBand = smoothstep(0.12, 0.28, relY) * (1.0 - smoothstep(0.72, 0.92, relY));
+float winFreq = mix(1.25, 1.85, bh4);
+float winIdx = floor(fract(winAlong * winFreq + vSeed + bh0) * 6.0);
+float winHash = fract(sin((vSeed * 45.1 + winIdx * 19.7 + bh1 * 11.0) * 43758.5453));
+float winCell = 1.0 - smoothstep(0.12, 0.32, abs(fract(winAlong * winFreq + vSeed + bh2) - 0.5));
+float winBandLo = mix(0.08, 0.2, bh3);
+float winBandHi = mix(0.68, 0.95, bh5);
+float winBand = smoothstep(winBandLo, winBandLo + 0.12, relY) * (1.0 - smoothstep(winBandHi - 0.12, winBandHi, relY));
 float winMask = face * winBand * winCell;
 float upperWin = smoothstep(0.45, 0.75, relY);
-float dusty = glassM * 0.35 + abandoned * 0.25;
-float cracked = step(0.55, winHash) * glassM * (0.5 + 0.5 * rainExp);
-float missing = step(0.72, winHash) * glassM * (0.45 + 0.55 * upperWin) * (0.5 + 0.5 * rainExp);
+float dusty = clamp(sootM * 0.25 + wear * 0.12 + abandoned * 0.2, 0.0, 0.85) * gClean;
+float cracked = step(mix(0.45, 0.62, bh0), winHash) * glassM * failGate * (0.5 + 0.5 * rainExp) * mix(0.7, 1.3, gStruct);
+float missing = step(mix(0.62, 0.82, bh1), winHash) * glassM * failGate * (0.35 + 0.65 * upperWin) * (0.5 + 0.5 * rainExp) * mix(0.7, 1.3, gStruct + gPeel);
 col = mix(col, mix(col, uGlassSoft, 0.4), winMask * dusty * midGate * claimGate * (1.0 - missing));
 col = mix(col, mix(col, deepTone, 0.55), winMask * cracked * midGate * 0.35 * claimGate);
 col = mix(col, uGlassDeep, clamp(winMask * missing * midGate * claimGate * 0.95, 0.0, 0.95));
-col = mix(col, uGlassDeep, clamp(step(1.5, stage) * winMask * (1.0 - bandClaimed) * 0.55 * midGate, 0.0, 0.9));
+col = mix(col, uGlassDeep, clamp(failGate * winMask * (1.0 - bandClaimed) * 0.55 * midGate, 0.0, 0.9));
 
-// Commerce render fade blue→chalky (paint/render failure 8y+) on cream/commerce walls.
-col = mix(col, mix(col, chalkPlaster, 0.7), creamWall * paintM * midGate * 0.55 * useMild * claimGate);
+// Slight pigment / paint chalk = base; heavy render peel for peeling personality.
+col = mix(col, mix(col, chalkPlaster, 0.45), creamWall * sootM * midGate * 0.22 * useMild * claimGate * gClean);
+col = mix(col, mix(col, chalkPlaster, 0.7), creamWall * paintM * settledGate * midGate * 0.35 * gPeel * useMild * claimGate);
 
-// Roof patina + ponding (abandoned+).
-float roofPond = roofCap * smoothstep(0.35, 0.75, cellW) * (0.4 + 0.6 * fbmW);
-float roofLite = roofCap * smoothstep(0.2, 0.55, 1.0 - cellW);
+// Roof: personality picks ponding / slipped slate / weeds / rusted parapet.
+float roofPond = roofCap * smoothstep(0.35, 0.75, cellW) * (0.4 + 0.6 * fbmW) * gLeak;
+float roofLite = roofCap * smoothstep(0.2, 0.55, 1.0 - cellW) * mix(0.5, 1.2, gLeak);
 vec3 roofDark = mix(uToneSlate, deepTone, 0.55);
 vec3 roofLiteC = mix(uToneSlate, chalkPlaster, 0.45);
 col = mix(col, roofDark, abandoned * roofPond * midGate * 0.9 * useMild);
 col = mix(col, roofLiteC, abandoned * roofLite * midGate * 0.75 * useMild);
 col = mix(col, mix(uToneSlate, chalkPlaster, 0.55), reclaim * roofCap * cellW * midGate * 0.5 * useMild);
-// Weed tufts on roof (20y+) — muted moss patches, not flat green.
-col = mix(col, mix(col, mossMid, 0.85), roofCap * saplingM * step(0.55, fbmW) * midGate * 0.55 * moisture * useMild);
+col = mix(col, mix(col, mossMid, 0.85), roofCap * saplingM * failGate * step(0.55, fbmW) * midGate * 0.55 * moisture * useMild * gDamp);
+// Overflow streaks from roof edge (leaking-roof).
+float overflow = face * smoothstep(0.88, 0.98, relY) * streakW * gLeak * failGate;
+col = mix(col, mix(col, deepTone, 0.7), overflow * midGate * 0.55 * claimGate);
 
-// Water / rust streaks (8y+ / 3y+) — high contrast for ~40px facades.
+// Water / rust streaks — sill subset varies; rust-dominant amplifies.
 vec3 rustCol = mix(rustBleed, mix(uRustBase, uRustDeep, 0.4), 0.35);
 rustCol = max(rustCol, uDeepPlaster * 0.85);
 float sillBand = smoothstep(0.08, 0.18, relY) * (1.0 - smoothstep(0.22, 0.34, relY));
 float parapetBand = smoothstep(0.78, 0.88, relY) * (1.0 - roofCap);
-float streakCol = smoothstep(0.25, 0.7, streakW);
-float streakMask = face * streakCol * (0.45 + sillBand * 1.15 + parapetBand * 0.9 + edge * 0.5 + isIndBrick * 0.7);
-streakMask *= (0.5 + 0.55 * isIndustry + 0.25 * rainExp);
-float streakAmt = streakM * max(rustS, 0.8) * streakMask * midGate * claimGate * useMild;
+float streakCol = smoothstep(mix(0.2, 0.4, bh2), mix(0.55, 0.8, bh3), streakW);
+float sillPick = step(mix(0.25, 0.55, bh4), fract(alongFace * mix(1.1, 2.0, bh5) + bh0));
+float streakMask = face * streakCol * (0.35 + sillBand * 1.15 * sillPick + parapetBand * 0.9 + edge * 0.5 + isIndBrick * 0.7);
+streakMask *= (0.45 + 0.55 * isIndustry + 0.25 * rainExp) * facadeWear;
+float baseStreak = sootM * 0.45 * streakMask * midGate * claimGate * useMild * gClean;
+float streakAmt = streakM * failGate * max(rustS, 0.8) * streakMask * midGate * claimGate * useMild * mix(0.7, 1.45, gRust + gLeak);
+col = mix(col, mix(col, deepTone, 0.55), clamp(baseStreak * 0.55, 0.0, 0.55));
 col = mix(col, mix(col, deepTone, 0.78), clamp(streakAmt * 1.0, 0.0, 0.92));
-col = mix(col, rustCol, clamp(rustM * streakMask * midGate * (0.55 + 0.45 * isIndustry) * claimGate, 0.0, 0.9));
+col = mix(col, rustCol, clamp(rustM * failGate * streakMask * midGate * (0.55 + 0.45 * isIndustry) * gRust * claimGate, 0.0, 0.9));
 col = mix(
   col,
   mix(rustCol, rustBleed, 0.65),
-  reclaim * max(isIndBrick, isIndustry * 0.75) * face * midGate * (0.55 + 0.35 * streakCol) * claimGate * useMild
+  reclaim * max(isIndBrick, isIndustry * 0.75) * face * midGate * (0.55 + 0.35 * streakCol) * claimGate * useMild * gRust
 );
 
-// Moss / biofilm on damp ledges + north (8y+) — mid patches; never flat tint.
+// Moss / biofilm — prefer sheltered (away from rain); damp-biological leads.
 float ledge = smoothstep(0.06, 0.14, relY) * (1.0 - smoothstep(0.16, 0.24, relY));
-float mossSiteMid = dampMask * 0.65 + northFace * 0.4 + ledge * 0.55;
-float mossBlob = step(0.45, fbmW) * step(0.3, cellW);
-float mossMidMask = face * mossSiteMid * mossBlob * mossM * max(mossS, 0.7) * moisture * midGate * useMild * claimGate;
+float mossSiteMid = dampMask * 0.65 + northFace * 0.4 + ledge * 0.55 + (1.0 - rainFace) * 0.35;
+float mossBlob = step(mix(0.35, 0.55, bh0), fbmW) * step(0.3, cellW);
+float mossMidMask = face * mossSiteMid * mossBlob * mossM * failGate * max(mossS, 0.7) * moisture * gDamp * midGate * useMild * claimGate;
 col = mix(col, mix(col, mossMid, 0.88), clamp(mossMidMask, 0.0, 0.82));
-// Biofilm dark green-black on damp north (muted).
-col = mix(col, mix(col, vec3(0.22, 0.28, 0.2), 0.7), northFace * dampMask * mossM * midGate * 0.35 * moisture * claimGate);
+col = mix(col, mix(col, vec3(0.22, 0.28, 0.2), 0.7), northFace * dampMask * mossM * failGate * midGate * 0.35 * moisture * gDamp * claimGate);
 
-// Ivy columns (15y+) — coarse mid strips; fine leaf near.
-float ivyH = mix(0.2, 0.85, ivyM);
-float ivyVert = streakW * step(0.5, fbmW);
-float ivyMaskMid = face * ivyVert * (1.0 - smoothstep(ivyH - 0.06, ivyH + 0.1, relY))
-  * ivyM * (0.5 + 0.5 * isIndustry) * midGate * useMild * claimGate * (1.0 - isHousing * 0.45);
+// Ivy columns — count/position from hash; sheltered faces.
+float ivyH = mix(0.15, 0.9, ivyM * mix(0.7, 1.2, bhIvy));
+float ivyVert = streakW * step(mix(0.4, 0.6, bh1), fbmW) * step(mix(0.2, 0.55, bh2), fract(alongFace * 2.4 + bh3));
+float ivyMaskMid = face * ivyVert * (1.0 - rainFace * 0.65) * (1.0 - smoothstep(ivyH - 0.06, ivyH + 0.1, relY))
+  * ivyM * failGate * (0.45 + 0.55 * isIndustry) * gDamp * midGate * useMild * claimGate * (1.0 - isHousing * 0.45);
 col = mix(col, mix(col, ivyDeep, 0.9), clamp(ivyMaskMid, 0.0, 0.75));
 
-// —— P2 NEAR: cracks, spall, mortar, lichen, fine ivy ——
+// —— P2 NEAR: cracks, spall, mortar, lichen, fine ivy (stage-gated) ——
 float nearWin = winMask0 * 0.55 + winMask * 0.45;
-float crackGate = smoothstep(0.5 - 0.22 * crackM, 0.78, crackW);
-float crackMask = face * crackGate * (0.25 + nearWin + edge * 0.35) * crackM * nearGate * claimGate;
+float crackGate = smoothstep(0.5 - 0.22 * crackM - 0.1 * bh4, 0.78, crackW);
+float crackMask = face * crackGate * (0.2 + nearWin + edge * 0.35 + step(0.55, bh0) * 0.2) * crackM * failGate * gStruct * nearGate * claimGate;
 col = mix(col, mix(col, deepTone, 0.9), crackMask * 0.78);
 col *= 1.0 - crackMask * 0.12;
 
-float spallGate = smoothstep(0.52 - 0.18 * spallM, 0.82, cellW);
-float spallMask = face * spallGate * spallM * (0.4 + 0.6 * moisture) * nearGate * (1.0 - isHousing * 0.4) * claimGate;
+float spallGate = smoothstep(0.52 - 0.18 * spallM - 0.08 * bh5, 0.82, cellW);
+float spallMask = face * spallGate * spallM * failGate * gStruct * (0.4 + 0.6 * moisture) * nearGate * (1.0 - isHousing * 0.4) * claimGate;
 vec3 under = mix(uDeepBrick, mix(uRustDeep, rustBleed, 0.55), isIndBrick * 0.55);
 // Pale core + dark edge ring.
 col = mix(col, under, spallMask * 0.72);
 col = mix(col, mix(col, deepTone, 0.85), spallMask * step(0.7, cellW) * 0.35);
 float mortar = smoothstep(0.15, 0.02, cellW);
-col = mix(col, mix(col, deepTone, 0.55), mortar * mortarM * face * 0.28 * nearGate * claimGate);
+col = mix(col, mix(col, deepTone, 0.55), mortar * mortarM * failGate * face * 0.28 * nearGate * claimGate);
 
-float lichen = step(0.8, fbmW) * face * mossM * moisture * nearGate * 0.4 * useMild * claimGate;
+float lichen = step(0.8, fbmW) * face * mossM * failGate * moisture * nearGate * 0.4 * useMild * claimGate;
 col = mix(col, lichenC, lichen);
 float ivyMaskNear = face * ivyVert * (1.0 - smoothstep(ivyH - 0.05, ivyH + 0.08, relY))
-  * ivyM * (0.45 + 0.55 * isIndustry) * nearGate * useMild * claimGate * (1.0 - isHousing * 0.5);
+  * ivyM * failGate * (0.45 + 0.55 * isIndustry) * nearGate * useMild * claimGate * (1.0 - isHousing * 0.5);
 col = mix(col, mix(col, mix(ivyDeep, sageM, 0.35), 0.9), clamp(ivyMaskNear, 0.0, 0.8));
 
 // Cool lavender wet shade — never a global green wash.

@@ -182,6 +182,108 @@ function labCtx(variantIndex: number, form?: BuildingFormId) {
   }
 }
 
+/**
+ * 16 site contexts for the Variation grid — continuous site fields only
+ * (no seed % N decisions). Aimed so WEATHERING_PERSONALITY covers damp /
+ * leak / rust / peel / structural / clean-neglect across the grid.
+ */
+export function variationCtxForIndex(index: number, form?: BuildingFormId) {
+  const i = Math.max(0, Math.min(15, index | 0))
+  const base = labCtx(i % 12, form)
+  // Four cells per personality band; within-band continuous jitter only.
+  const band = Math.floor(i / 4) // 0 damp · 1 peel/commerce · 2 rust/ind · 3 clean/struct
+  const slot = i % 4
+  const jitter = slot / 3
+  if (band === 0) {
+    // damp/biological: low flatness, deep shade, sheltered, near green
+    return {
+      ...base,
+      landUse: 'housing',
+      wear: 2.15 + jitter * 0.2,
+      centrality: 0.18 + jitter * 0.12,
+      flatness: 0.12 + jitter * 0.08,
+      roadAccess: 0.12 + jitter * 0.1,
+      heightField: 0.72 + jitter * 0.15,
+      plotWidth: 7 + slot,
+      plotDepth: 22 + slot * 2,
+      plotArea: (7 + slot) * (22 + slot * 2),
+      nearMain: false,
+      corner: false,
+      districtId: 0,
+      districtNoise: 0.08 + jitter * 0.1,
+    }
+  }
+  if (band === 1) {
+    // 0–1 peeling/bleached commerce; 2–3 leaking-roof (flat + low upkeep)
+    const leak = slot >= 2
+    return {
+      ...base,
+      landUse: leak ? 'housing' : 'commerce',
+      wear: leak ? 2.35 + (slot - 2) * 0.15 : 2.05 + slot * 0.15,
+      centrality: leak ? 0.22 + (slot - 2) * 0.08 : 0.48 + slot * 0.12,
+      flatness: leak ? 0.88 : 0.62 + slot * 0.08,
+      roadAccess: leak ? 0.3 : 0.55 + slot * 0.12,
+      heightField: leak ? 0.28 : 0.45 + slot * 0.08,
+      plotWidth: leak ? 16 + slot : 14 + slot * 2,
+      plotDepth: leak ? 14 : 16 + slot,
+      plotArea: leak
+        ? (16 + slot) * 14
+        : (14 + slot * 2) * (16 + slot),
+      nearMain: !leak,
+      corner: slot === 0,
+      districtId: leak ? 2 : 4,
+      districtNoise: leak ? 0.35 : 0.55 + slot * 0.1,
+    }
+  }
+  if (band === 2) {
+    // rust-dominant: industry / metal-heavy
+    return {
+      ...base,
+      landUse: 'industry',
+      wear: 2.2 + jitter * 0.2,
+      centrality: 0.2 + jitter * 0.15,
+      flatness: 0.75 + jitter * 0.1,
+      roadAccess: 0.4 + jitter * 0.15,
+      heightField: 0.35 + jitter * 0.1,
+      plotWidth: 22 + slot * 3,
+      plotDepth: 28 + slot * 2,
+      plotArea: (22 + slot * 3) * (28 + slot * 2),
+      nearMain: slot >= 2,
+      corner: slot === 1,
+      districtId: 3,
+      districtNoise: 0.4 + jitter * 0.15,
+      preferIndustrialProps: true,
+    }
+  }
+  // clean-neglect (core) + structural (rim / high wear) — dry enough to beat damp
+  const structural = slot >= 2
+  return {
+    ...base,
+    landUse: 'housing',
+    wear: structural ? 2.85 + (slot - 2) * 0.1 : 1.75 + slot * 0.12,
+    centrality: structural ? 0.1 + (slot - 2) * 0.06 : 0.82 + slot * 0.06,
+    flatness: structural ? 0.72 : 0.68,
+    roadAccess: structural ? 0.45 : 0.85,
+    heightField: structural ? 0.22 : 0.5,
+    plotWidth: structural ? 10 : 12,
+    plotDepth: structural ? 12 : 15,
+    plotArea: structural ? 120 : 180,
+    nearMain: !structural,
+    corner: structural && slot === 3,
+    districtId: structural ? 2 : 5,
+    districtNoise: structural ? 0.28 : 0.88,
+  }
+}
+
+export function variationPlotId(
+  form: BuildingFormId,
+  seed: number,
+  index: number,
+): number {
+  const fi = Math.max(0, TYPOLOGY_FORMS.indexOf(form))
+  return Math.abs(seed | 0) * 97 + index * 173 + fi * 19 + 901
+}
+
 /** Recipe caption under each lab building. */
 export function recipeLabelForFormVariant(
   form: BuildingFormId,
@@ -301,6 +403,12 @@ export function attachTypologyWearAttrs(
   form: BuildingFormId,
   seed: number,
   variantIndex: number,
+  opts?: {
+    /** Override plot id used for aSeed (Variation grid). */
+    plotId?: number
+    /** Override land-use class: 0 industry, 1 commerce, 2 housing, 3 civic. */
+    landUse?: number
+  },
 ): BufferGeometry {
   const g = geo
   const n = g.getAttribute('position').count
@@ -313,9 +421,12 @@ export function attachTypologyWearAttrs(
   const lit = new Float32Array(n)
   const claim = new Float32Array(n * 3)
   const mid = wallFamilyIdForBuilding(form)
-  const s = seedFromPlot(plotIdFor(form, seed, variantIndex))
+  const plot =
+    opts?.plotId ?? plotIdFor(form, seed, variantIndex)
+  const s = seedFromPlot(plot)
   const land =
-    form === 'factory' ||
+    opts?.landUse ??
+    (form === 'factory' ||
     form === 'warehouse' ||
     form === 'heavyPlant' ||
     form === 'railYard'
@@ -327,7 +438,7 @@ export function attachTypologyWearAttrs(
         ? 1
         : form === 'civic'
           ? 3
-          : 2
+          : 2)
   const wear = Math.max(0, Math.min(3, stage))
   for (let i = 0; i < n; i++) {
     wears[i] = wear

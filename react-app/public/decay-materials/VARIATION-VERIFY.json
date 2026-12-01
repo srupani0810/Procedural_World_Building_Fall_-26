@@ -1,0 +1,64 @@
+{
+  "branch": "decay-materials",
+  "title": "VARIATION READY",
+  "rule": "WEATHERING_PERSONALITY",
+  "personalitiesRowSeed42": [
+    "damp-biological",
+    "damp-biological",
+    "damp-biological",
+    "damp-biological",
+    "peeling-bleached",
+    "peeling-bleached",
+    "leaking-roof",
+    "leaking-roof",
+    "rust-dominant",
+    "rust-dominant",
+    "rust-dominant",
+    "rust-dominant",
+    "clean-neglect",
+    "clean-neglect",
+    "structural",
+    "structural"
+  ],
+  "variety": {
+    "method": "mean pairwise mean-abs RGB difference of 16 Variation-grid cells (normalized 0–1)",
+    "meanPairwiseDiff": 0.2779,
+    "minPairwiseDiff": 0.0621,
+    "maxPairwiseDiff": 0.4383,
+    "pairs": 120
+  },
+  "perfAt48s": {
+    "fps": 120,
+    "drawCalls": 63,
+    "triangles": 1274524,
+    "maxAttrs": 12,
+    "attrNames": [
+      "position",
+      "normal",
+      "uv",
+      "color",
+      "aWear",
+      "aStage",
+      "aLandUse",
+      "aSeed",
+      "aFailSide",
+      "aMatId",
+      "aReclaimLit",
+      "aClaimBands"
+    ]
+  },
+  "determinism": {
+    "ok": true,
+    "compared": 72,
+    "mismatches": []
+  },
+  "images": [
+    "lab-variation-grid.png",
+    "lab-variation-ui.png",
+    "city-t36.png",
+    "city-t48.png",
+    "closeup-damp-biological.png",
+    "closeup-rust-dominant.png",
+    "closeup-structural.png"
+  ]
+}

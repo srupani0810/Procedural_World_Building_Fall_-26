@@ -132,9 +132,10 @@ export function WearGeoOverlay({
       const claim = claimById.get(b.plotId)
       const industry = isIndustryLot(b)
       const housing = b.landUse === 'housing'
+      const abandonedPlus = stage === 'abandoned' || stage === 'reclaimed'
 
-      // Abandoned: vertical rust streaks under sills / on industry stacks (trim geo).
-      if (wear >= 1.85 && wear < 2.95 && bi < MAX_BOARD && !housing) {
+      // Abandoned+: vertical rust streaks under sills / on industry stacks (trim geo).
+      if (abandonedPlus && stage !== 'reclaimed' && bi < MAX_BOARD && !housing) {
         const nStreak = industry
           ? Math.min(4, 2 + Math.floor(seedFromPlot(b.plotId + 11) * 2.5))
           : seedFromPlot(b.plotId + 11) > 0.55
@@ -160,8 +161,8 @@ export function WearGeoOverlay({
         }
       }
 
-      // Boarded windows — wear ≥ 2.5; skip claimed bands.
-      if (wear >= 2.5 && wear < 2.95 && bi < MAX_BOARD) {
+      // Boarded windows — abandoned stage; skip claimed bands.
+      if (stage === 'abandoned' && bi < MAX_BOARD) {
         const nBoard = Math.min(3, 1 + Math.floor(seedFromPlot(b.plotId + 5) * 2.5))
         for (let k = 0; k < nBoard && bi < MAX_BOARD; k++) {
           const along = (seedFromPlot(b.plotId * 13 + k) - 0.5) * 0.55
@@ -186,10 +187,10 @@ export function WearGeoOverlay({
       }
 
       const years = yearsFromWear(wear)
-      const ivyAmt = mechanismAmt(years, 'ivy')
-      const saplingAmt = mechanismAmt(years, 'saplings')
+      const ivyAmt = abandonedPlus ? mechanismAmt(years, 'ivy') : 0
+      const saplingAmt = abandonedPlus ? mechanismAmt(years, 'saplings') : 0
 
-      // Ivy columns (15y+) — height ∝ absence age; industry leads.
+      // Ivy columns (15y+) — stage-gated; height ∝ absence age; industry leads.
       if (ivyAmt > 0.15 && bi < MAX_BOARD && !housing) {
         const ivyN = Math.min(
           3,
@@ -214,8 +215,8 @@ export function WearGeoOverlay({
         }
       }
 
-      // Roof / yard plants (20y+) — same instanced clump mesh (debris slot).
-      if (saplingAmt > 0.2 || wear >= 2.85 || stage === 'reclaimed') {
+      // Roof / yard plants (20y+) — stage-gated big biology.
+      if (abandonedPlus && (saplingAmt > 0.2 || stage === 'reclaimed')) {
         const plantChance =
           (housing ? 0.28 : industry ? 0.72 : 0.45) * Math.max(0.35, saplingAmt)
         if (seedFromPlot(b.plotId + 61) < plantChance && di < MAX_BOARD) {

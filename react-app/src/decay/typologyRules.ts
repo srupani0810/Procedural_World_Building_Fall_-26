@@ -888,6 +888,7 @@ const EXPOSURE: TypologyRule = {
 /**
  * Core lots stay maintained longer (later onset); outer + industry lose upkeep first.
  * Output: maintenanceLag years 0–12 (added to mechanism onset in lab traces).
+ * City intro clock still hard-caps with STAGE_CAP_NEW / STAGE_CAP_SETTLED in timeline.ts.
  */
 const MAINTENANCE_HISTORY: TypologyRule = {
   name: 'MAINTENANCE_HISTORY',
@@ -907,7 +908,7 @@ const MAINTENANCE_HISTORY: TypologyRule = {
       'MAINTENANCE_HISTORY',
       `c ${ctx.centrality.toFixed(2)} land ${ctx.landUse} road ${ctx.roadAccess.toFixed(2)}`,
       `maintenanceLag ${lag.toFixed(1)}y`,
-      'core/housing kept longer; industry and rim lose upkeep first',
+      'core/housing kept longer; industry/rim first; capped by STAGE_CAP_NEW/SETTLED',
     )
   },
 }
@@ -1012,6 +1013,130 @@ const MATERIAL_FAILURE_BY_PART: TypologyRule = {
   },
 }
 
+/** Deterministic 0–1 from plot id (no Math.random, not used as % N decisions). */
+function plotHash01(plotId: number, salt: number): number {
+  let h = (plotId * 747796405 + salt * 2891336453) >>> 0
+  h = Math.imul(h ^ (h >>> 16), 2246822519)
+  h = Math.imul(h ^ (h >>> 13), 3266489917)
+  h ^= h >>> 16
+  return (h >>> 0) / 4294967295
+}
+
+const PERSONALITY_IDS = [
+  'damp-biological',
+  'leaking-roof',
+  'rust-dominant',
+  'peeling-bleached',
+  'structural',
+  'clean-neglect',
+] as const
+
+/**
+ * WEATHERING_PERSONALITY — dominant failure character from site conditions.
+ * Id hash is only a continuous tie-breaker (±0.08), never a % N pick.
+ * Blends top 2–3 personalities so neighbors never read identical.
+ */
+const WEATHERING_PERSONALITY: TypologyRule = {
+  name: 'WEATHERING_PERSONALITY',
+  inputs: [
+    'landUse',
+    'centrality',
+    'wear',
+    'form',
+    'moisture',
+    'exposure',
+    'plotId',
+  ],
+  output: 'weatheringPersonality',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const moisture = draft.moisture ?? 0.35
+    const exposure = draft.exposure ?? 0.45
+    const lagY = draft.maintenanceLag ?? 0
+    const wearN = clamp01(ctx.wear / 3)
+    const industry =
+      ctx.landUse === 'industry' || ctx.landUse === 'yard' ? 1 : 0
+    const housing = ctx.landUse === 'housing' ? 1 : 0
+    const commerce = ctx.landUse === 'commerce' ? 1 : 0
+    const core = clamp01(ctx.centrality)
+    const roofKind = draft.roof ?? 'flatCornice'
+    const flatRoof =
+      roofKind === 'flatCornice' || roofKind === 'sawtooth' ? 1 : 0
+    const failureMetal = draft.failureMetal ?? 0
+    const failureWall = draft.failureWall ?? 0
+    const failureRoof = draft.failureRoof ?? 0
+    // Continuous tie-breakers (not discrete rolls).
+    const t0 = plotHash01(ctx.plotId, 41) * 0.08
+    const t1 = plotHash01(ctx.plotId, 67) * 0.08
+    const t2 = plotHash01(ctx.plotId, 89) * 0.08
+
+    const scores = {
+      damp: clamp01(moisture * 0.85 + (1 - exposure) * 0.28 + (1 - core) * 0.08 + t0),
+      leak: clamp01(
+        flatRoof * (0.42 - industry * 0.22) +
+          failureRoof * 0.32 +
+          (1 - lagY / 12) * 0.16 +
+          moisture * 0.1 +
+          (1 - core) * 0.08 +
+          (1 - industry) * 0.05 +
+          t1,
+      ),
+      rust: clamp01(industry * 0.78 + failureMetal * 0.35 + exposure * 0.1 + t2),
+      peel: clamp01(
+        commerce * 0.72 +
+          (ctx.form === 'mainBlock' || ctx.form === 'downtownBlock' ? 0.15 : 0) +
+          wearN * 0.12 +
+          t0,
+      ),
+      structural: clamp01(
+        wearN * 0.58 + failureWall * 0.32 + (1 - lagY / 12) * 0.2 + (1 - core) * 0.16 + t1,
+      ),
+      clean: clamp01(core * 0.68 + housing * 0.16 + (1 - moisture) * 0.2 + lagY / 12 * 0.22 + t2),
+    }
+
+    const ranked = (Object.keys(scores) as Array<keyof typeof scores>)
+      .map((k) => ({ k, v: scores[k] }))
+      .sort((a, b) => b.v - a.v || a.k.localeCompare(b.k))
+
+    const top = ranked.slice(0, 3)
+    const sumTop = top.reduce((s, x) => s + x.v, 0) || 1
+    const weights = {
+      damp: 0,
+      leak: 0,
+      rust: 0,
+      peel: 0,
+      structural: 0,
+      clean: 0,
+    }
+    for (const x of top) weights[x.k] = x.v / sumTop
+
+    const primaryKey = top[0]!.k
+    const primaryId =
+      primaryKey === 'damp'
+        ? 'damp-biological'
+        : primaryKey === 'leak'
+          ? 'leaking-roof'
+          : primaryKey === 'rust'
+            ? 'rust-dominant'
+            : primaryKey === 'peel'
+              ? 'peeling-bleached'
+              : primaryKey === 'structural'
+                ? 'structural'
+                : 'clean-neglect'
+
+    draft.weatheringPersonality = primaryId
+    draft.personalityWeights = weights
+    push(
+      trace,
+      'WEATHERING_PERSONALITY',
+      `moisture ${moisture.toFixed(2)} exposure ${exposure.toFixed(2)} land ${ctx.landUse} core ${core.toFixed(2)} wear ${wearN.toFixed(2)} roof ${roofKind}`,
+      `${primaryId} · damp ${weights.damp.toFixed(2)} leak ${weights.leak.toFixed(2)} rust ${weights.rust.toFixed(2)} peel ${weights.peel.toFixed(2)} struct ${weights.structural.toFixed(2)} clean ${weights.clean.toFixed(2)}`,
+      'site conditions pick dominant personality; id hash only breaks ties; blend top 2–3',
+    )
+    void PERSONALITY_IDS
+  },
+}
+
 export const TYPOLOGY_RULES: readonly TypologyRule[] = [
   TONE_FROM_DISTRICT,
   MASSING,
@@ -1026,6 +1151,7 @@ export const TYPOLOGY_RULES: readonly TypologyRule[] = [
   MAINTENANCE_HISTORY,
   NEIGHBOR_CONTAGION,
   MATERIAL_FAILURE_BY_PART,
+  WEATHERING_PERSONALITY,
 ]
 
 export function ruleInputsFromGrammar(
@@ -1098,6 +1224,15 @@ export function evaluateTypologyRules(inputs: RuleInputs): RuleEvalResult {
   recipe.failureRoof = recipe.failureRoof ?? 0
   recipe.failureMetal = recipe.failureMetal ?? 0
   recipe.failureGlass = recipe.failureGlass ?? 0
+  recipe.weatheringPersonality = recipe.weatheringPersonality ?? 'clean-neglect'
+  recipe.personalityWeights = recipe.personalityWeights ?? {
+    damp: 0,
+    leak: 0,
+    rust: 0,
+    peel: 0,
+    structural: 0,
+    clean: 1,
+  }
   void FORM_PALETTE_REV
   return { recipe, trace }
 }
