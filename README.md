@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>After deindustrialization, the factories go quiet and the shells remain.</strong>
+  <strong>What deindustrialization leaves standing.</strong>
 </p>
 
 <p align="center">
