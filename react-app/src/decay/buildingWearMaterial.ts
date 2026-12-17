@@ -412,11 +412,19 @@ if (uIllustration > 0.5) {
 }
 float winAlong0 = side == 1.0 || side == 3.0 ? vLocal.z : vLocal.x;
 // Horizontal window bands only — no vertical bay splits (hairline columns).
-float winCell0 = 1.0;
+// Wide-pane windows. Fade-in depends ONLY on zoom (nearGate), never on screen
+// derivatives, so panes cannot pop in/out as the camera orbits. Fixed soft edge.
+float winU0 = winAlong0 * 0.7 + vSeed;
+float winPane0 = 1.0 - smoothstep(0.24, 0.32, abs(fract(winU0) - 0.5));
+float winCell0 = mix(1.0, winPane0, nearGate);
 float winBand0 = smoothstep(0.1, 0.26, relY) * (1.0 - smoothstep(0.74, 0.94, relY));
 // Facade windows follow midGate / zoomT — never forced on in Illustration.
 float winMask0 = face * winBand0 * winCell0 * midGate;
 col = mix(col, uGlassSoft, isBox * winMask0 * (1.0 - step(1.5, stage)) * 0.9);
+// Street level (Jump In eye height): abandoned / reclaimed walls also show their window
+// rows, as dark panes, so nearby buildings read as buildings and not flat blocks.
+float streetEye = step(0.5, uIllustration) * (1.0 - step(20.0, cameraPosition.y));
+col = mix(col, mix(col, uGlassDeep, 0.7), winMask0 * step(1.5, stage) * streetEye * nearGate);
 
 // Large-scale blotches — off at New and far; fade only when truly sub-pixel.
 float blotch = aaPatternIfSubPx(
@@ -651,7 +659,7 @@ float winHalf = 0.28;
 // Illustration: solid horizontal bands (no vertical bay mullions). 3D: only when ≥14px.
 winCell = (uIllustration < 0.5 && winPeriodPx >= 14.0)
   ? celStrip(fract(winAlong * winFreq + vSeed + bh2) - 0.5, winHalf)
-  : 1.0;
+  : (uIllustration > 0.5 ? winCell0 : 1.0);
 float winBandLo = mix(0.08, 0.2, bh3);
 float winBandHi = mix(0.68, 0.95, bh5);
 winBand = celStep(relY, winBandLo) * (1.0 - celStep(relY, winBandHi));
@@ -1118,11 +1126,10 @@ export function syncWearUniforms(
   // Illustration: leave uWeatherDetail alone — BuildingLayer drives it from zoomT.
   // 3D kits: near budget; far shells bump via screenDetail in-shader.
   if (!illustration) {
-    if (u.uUseVertexBase.value > 0.5) {
-      u.uWeatherDetail.value = 1
-    } else if (u.uWeatherDetail.value < 0.05) {
-      u.uWeatherDetail.value = 0.85
-    }
+    // Street-level 3D (Jump In): nothing drives uWeatherDetail, and the 0.55 default
+    // capped detailFade below the near gate (0.52–0.68) — so buildings beside the
+    // walker never got windows/trim. Full detail; screenDetail still softens far shells.
+    u.uWeatherDetail.value = 1
   }
 }
 

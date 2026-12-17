@@ -618,12 +618,11 @@ export function DecayShell({
 
       {screen !== 'entry' && viewTab === 'jump' ? (
         <p className="decay-jump-hint" role="status">
-          Arrows/WASD walk+turn · Q/E strafe · Shift run · drag look · Esc exit · sidewalks
-          solid
+          Arrows/WASD walk+turn · Q/E strafe · Shift run · drag look · Esc exit
         </p>
       ) : null}
 
-      {screen !== 'entry' && viewTab === 'jump' && jumpDebugLine ? (
+      {screen !== 'entry' && viewTab === 'jump' && jumpDebugLine && debugEnabled ? (
         <p className="decay-jump-debug" role="status">
           {jumpDebugLine}
         </p>

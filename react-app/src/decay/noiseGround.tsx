@@ -356,7 +356,9 @@ export function DecayFog({
       fog.far = Math.max(fog.near + 90, 140 + (1 - Math.min(1, d / 0.08)) * 80)
     } else if (ill) {
       const dist = Math.hypot(camera.position.x, camera.position.y, camera.position.z)
-      fog.near = Math.max(40, dist * 0.55)
+      // Haze only the far edge of the field. (Was dist*0.55: a milky veil over
+      // the whole city that washed Reclaimed buildings to pale grey.)
+      fog.near = Math.max(40, dist + 100)
       fog.far = Math.max(fog.near + 280, dist + DECAY_FIELD_SIZE * 1.1)
     } else {
       const dist = Math.hypot(camera.position.x, camera.position.y, camera.position.z)

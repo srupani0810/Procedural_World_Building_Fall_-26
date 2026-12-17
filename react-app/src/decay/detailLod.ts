@@ -61,6 +61,13 @@ export const LOD_NEAR_INSTANCE_CAP = 900
 /** Soft cap — demote smallest mid cells to far if a single mesh exceeds this. */
 export const LOD_MID_INSTANCE_CAP = 420
 
+/** Eye-level camera (Jump In): below this height the camera is first-person. */
+export const FP_MAX_EYE_Y = 20
+/** First-person: cells within this distance (m) of the camera are near detail. */
+export const FP_NEAR_R = 45
+/** First-person: cells within this distance (m) are at least mid detail. */
+export const FP_MID_R = 120
+
 /** 8×8 cells over [−half, half]². */
 export const LOD_CELL_DIV = 8
 
@@ -96,8 +103,8 @@ export const ZOOM_T_OUT = 0.35
 /** Ortho zoom at fully-in (zoomT=1). */
 export const ZOOM_T_IN = 4
 /** Band edges on zoomT: far < MID, mid until NEAR, near above. */
-export const ZOOM_T_MID = 0.25
-export const ZOOM_T_NEAR = 0.6
+export const ZOOM_T_MID = 0.62
+export const ZOOM_T_NEAR = 0.85
 /** Soft cross-fade half-width on zoomT for band edges. */
 export const ZOOM_T_XFADE = 0.08
 
@@ -115,6 +122,9 @@ export function zoomTFromCamera(camera: Camera): number {
     return Math.min(1, Math.max(0, t))
   }
   const cam = camera as PerspectiveCamera
+  // Eye-level walker (Jump In): always full detail. Distance-from-origin below would
+  // read 100+ m anywhere in town and leave the walls as flat blocks.
+  if (cam.position.y < FP_MAX_EYE_Y) return 1
   const dist = Math.max(0.5, cam.position.length())
   // Map ~420 (out) → 0, ~40 (in) → 1 — Illustration uses ortho; this is 3D fallback.
   const t = 1 - (Math.log(dist) - Math.log(40)) / (Math.log(420) - Math.log(40))
@@ -154,7 +164,11 @@ export function weatherDetailFromLodBand(band: LodBand): number {
 
 /** Smooth monotonic detail uniform — pure function of zoomT. */
 export function weatherDetailFromZoomT(zoomT: number): number {
-  return Math.min(1, Math.max(0, zoomT))
+  // Remap so the shader's fixed gates (mid ≈ 0.25, near ≈ 0.6) line up with
+  // ZOOM_T_MID / ZOOM_T_NEAR: default view stays clean/flat, detail on zoom-in.
+  const a = (0.6 - 0.25) / (ZOOM_T_NEAR - ZOOM_T_MID)
+  const b = 0.25 - a * ZOOM_T_MID
+  return Math.min(1, Math.max(0, a * zoomT + b))
 }
 
 /**
@@ -405,6 +419,8 @@ export function assignCellBandsProjected(opts: AssignBandsOpts): LodBand[] {
   _frustum.setFromProjectionMatrix(_projScreen)
   const cellW = (Math.max(1, opts.halfExtent) * 2) / div
   const half = cellW * 0.5 * 1.15
+  // Eye-level perspective camera (Jump In walk) — see firstPerson band rule below.
+  const firstPerson = !(cam as OrthographicCamera).isOrthographicCamera && camY < FP_MAX_EYE_Y
 
   // Plate focus + view radius. Ortho isometric frustums stay wide on XZ even
   // when zoomed; a disk around the look-at keeps mid/close from drawing the
@@ -482,7 +498,15 @@ export function assignCellBandsProjected(opts: AssignBandsOpts): LodBand[] {
     const distFocus = Math.hypot(c.x - focusX, c.z - focusZ)
     const nearDisk = viewRadius * 0.4
     const midDisk = viewRadius * 0.55
-    if (band === 'near' && distFocus > nearDisk) band = distFocus > midDisk ? 'far' : 'mid'
+    if (firstPerson) {
+      // Street level (Jump In): cells are 65 m wide, so "centre within a disk of the
+      // look-at point" left the buildings beside you as far blocks. Use the real
+      // distance from the camera to the cell's edge instead (0 inside the cell).
+      const ddx = Math.max(0, Math.abs(camX - c.x) - half)
+      const ddz = Math.max(0, Math.abs(camZ - c.z) - half)
+      const dBox = Math.hypot(ddx, ddz)
+      band = dBox < FP_NEAR_R ? 'near' : dBox < FP_MID_R ? 'mid' : 'far'
+    } else if (band === 'near' && distFocus > nearDisk) band = distFocus > midDisk ? 'far' : 'mid'
     else if (band === 'mid' && distFocus > midDisk) band = 'far'
     // Dwell lock: refuse tier change until LOD_TIER_DWELL_MS after last change.
     if (
