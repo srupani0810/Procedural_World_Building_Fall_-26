@@ -87,55 +87,6 @@ export type BuildingRecipe = {
   scaleD: number
   scaleY: number
   yawJitter: number
-  /**
-   * Continuous weathering fields (NOT in archetype key).
-   * Moisture 0–1 from site; failure modes by part for shader/geo.
-   */
-  moisture: number
-  /** 0–1 rain-exposure vs fixed SW prevailing rain (lab / traces). */
-  exposure: number
-  /** Years of delayed onset for maintained core lots (0 = outer / industry first). */
-  maintenanceLag: number
-  /** 1–1.2 neighbor-blight age multiplier (deterministic site proxy). */
-  contagion: number
-  failureWall: number
-  failureRoof: number
-  failureMetal: number
-  failureGlass: number
-  /** 1 = STRUCTURAL_FAILURE_FROM_SITE selected this lot for partial bites. */
-  structuralDamaged: number
-  /** Bite count 0–3 (shader + debris). */
-  structuralBites: number
-  /** Volume lost fraction ≤ ~0.12. */
-  structuralVolume: number
-  /**
-   * Dominant weathering personality (NOT in archetype key).
-   * From WEATHERING_PERSONALITY — site conditions + id-hash tie-break.
-   */
-  weatheringPersonality: WeatheringPersonalityId
-  /** Normalized blend weights for the six personalities (sum ≈ 1). */
-  personalityWeights: PersonalityWeights
-}
-
-export type WeatheringPersonalityId =
-  | 'damp-biological'
-  | 'leaking-roof'
-  | 'rust-dominant'
-  | 'peeling-bleached'
-  | 'structural'
-  | 'clean-neglect'
-  | 'stone-soiling'
-  | 'verdigris'
-
-export type PersonalityWeights = {
-  damp: number
-  leak: number
-  rust: number
-  peel: number
-  structural: number
-  clean: number
-  stone: number
-  verd: number
 }
 
 export type GrammarContext = {
@@ -331,7 +282,6 @@ export function totalArchetypeBudget(): number {
 export function formatRecipeLabel(r: BuildingRecipe): string {
   const props = r.props.filter((p) => p !== 'none').join(', ') || 'none'
   return [
-    `personality ${r.weatheringPersonality ?? 'clean-neglect'}`,
     `massing ${r.massing}`,
     `roof ${r.roof}`,
     `bays ${r.facade.bays}`,

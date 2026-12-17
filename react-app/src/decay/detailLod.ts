@@ -38,20 +38,8 @@ export function captureForceNearLod(): boolean {
 export const LOD_NEAR_PX = 18
 /** Mid LOD when projected height ≥ this (and below near). */
 export const LOD_MID_PX = 8
-/**
- * Leave a higher tier only after falling below enterThreshold × this ratio
- * (switch up at S, switch down at 0.85·S). Absolute floor still applies.
- */
-/** 20% dead-band: switch up at S, leave only below 0.80·S. */
-export const LOD_HYSTERESIS_RATIO = 0.8
-/** Absolute px floor added to ratio hysteresis (anti-chatter). */
-export const LOD_HYSTERESIS_PX = 2
-/** EMA toward new projected size — snap when |delta| < epsilon. */
-export const LOD_PX_SMOOTH = 0.35
-/** Snap smoothed px when within this of raw (stops creep across thresholds). */
-export const LOD_PX_SNAP_EPS = 0.35
-/** Minimum dwell (ms) before a cell may change tier again. */
-export const LOD_TIER_DWELL_MS = 400
+/** Hysteresis band so cells don’t flicker at the threshold. */
+export const LOD_HYSTERESIS_PX = 2.5
 /**
  * Soft cap on near-band instances (city-wide across all LodArchetypeMeshes).
  * Excess smallest projected cells demote to mid so FPS stays ≥ 60.
@@ -60,13 +48,6 @@ export const LOD_TIER_DWELL_MS = 400
 export const LOD_NEAR_INSTANCE_CAP = 900
 /** Soft cap — demote smallest mid cells to far if a single mesh exceeds this. */
 export const LOD_MID_INSTANCE_CAP = 420
-
-/** Eye-level camera (Jump In): below this height the camera is first-person. */
-export const FP_MAX_EYE_Y = 20
-/** First-person: cells within this distance (m) of the camera are near detail. */
-export const FP_NEAR_R = 45
-/** First-person: cells within this distance (m) are at least mid detail. */
-export const FP_MID_R = 120
 
 /** 8×8 cells over [−half, half]². */
 export const LOD_CELL_DIV = 8
@@ -92,148 +73,6 @@ export function lodPxThresholds(level: DetailLevel): {
  * Projected height in CSS pixels.
  * Perspective: distance + FOV. Orthographic: camera.zoom × frustum (drei pixel frustum).
  */
-/**
- * Shared reference height for Illustration zoom→LOD (legacy / diagnostics).
- * Prefer zoomTFromCamera — one global scalar, identical for every building.
- */
-export const LOD_ILLUSTRATION_REF_H = 12
-
-/** Ortho zoom at fully-out (zoomT=0). Matches IllustrationCamera floor. */
-export const ZOOM_T_OUT = 0.35
-/** Ortho zoom at fully-in (zoomT=1). */
-export const ZOOM_T_IN = 4
-/** Band edges on zoomT: far < MID, mid until NEAR, near above. */
-export const ZOOM_T_MID = 0.62
-export const ZOOM_T_NEAR = 0.85
-/** Soft cross-fade half-width on zoomT for band edges. */
-export const ZOOM_T_XFADE = 0.08
-
-/**
- * Global zoom scalar in [0,1] from the camera only.
- * Ortho: log-mapped camera.zoom. Perspective: inverse distance.
- * Identical for every building at a given camera state.
- */
-export function zoomTFromCamera(camera: Camera): number {
-  if ((camera as OrthographicCamera).isOrthographicCamera) {
-    const z = Math.max(1e-4, (camera as OrthographicCamera).zoom)
-    const t =
-      (Math.log(z) - Math.log(ZOOM_T_OUT)) /
-      (Math.log(ZOOM_T_IN) - Math.log(ZOOM_T_OUT))
-    return Math.min(1, Math.max(0, t))
-  }
-  const cam = camera as PerspectiveCamera
-  // Eye-level walker (Jump In): always full detail. Distance-from-origin below would
-  // read 100+ m anywhere in town and leave the walls as flat blocks.
-  if (cam.position.y < FP_MAX_EYE_Y) return 1
-  const dist = Math.max(0.5, cam.position.length())
-  // Map ~420 (out) → 0, ~40 (in) → 1 — Illustration uses ortho; this is 3D fallback.
-  const t = 1 - (Math.log(dist) - Math.log(40)) / (Math.log(420) - Math.log(40))
-  return Math.min(1, Math.max(0, t))
-}
-
-/** Discrete LOD band from global zoomT with hysteresis (leave after −XFADE). */
-export function lodBandFromZoomT(
-  zoomT: number,
-  prev: LodBand | null,
-): LodBand {
-  const midEnter = ZOOM_T_MID
-  const nearEnter = ZOOM_T_NEAR
-  const midLeave = ZOOM_T_MID - ZOOM_T_XFADE
-  const nearLeave = ZOOM_T_NEAR - ZOOM_T_XFADE
-  if (prev === 'near') {
-    if (zoomT >= nearLeave) return 'near'
-    if (zoomT >= midLeave) return 'mid'
-    return 'far'
-  }
-  if (prev === 'mid') {
-    if (zoomT >= nearEnter) return 'near'
-    if (zoomT >= midLeave) return 'mid'
-    return 'far'
-  }
-  if (zoomT >= nearEnter) return 'near'
-  if (zoomT >= midEnter) return 'mid'
-  return 'far'
-}
-
-/** @deprecated prefer weatherDetailFromZoomT — band steps were stuck high at default. */
-export function weatherDetailFromLodBand(band: LodBand): number {
-  if (band === 'near') return 1
-  if (band === 'mid') return 0.45
-  return 0.12
-}
-
-/** Smooth monotonic detail uniform — pure function of zoomT. */
-export function weatherDetailFromZoomT(zoomT: number): number {
-  // Remap so the shader's fixed gates (mid ≈ 0.25, near ≈ 0.6) line up with
-  // ZOOM_T_MID / ZOOM_T_NEAR: default view stays clean/flat, detail on zoom-in.
-  const a = (0.6 - 0.25) / (ZOOM_T_NEAR - ZOOM_T_MID)
-  const b = 0.25 - a * ZOOM_T_MID
-  return Math.min(1, Math.max(0, a * zoomT + b))
-}
-
-/**
- * Illustration: every cell shares one band from global zoomT.
- * No per-building height/width, no near/mid caps — neighbours stay consistent.
- */
-export function assignUniformZoomBands(opts: {
-  camera: Camera
-  canvasHeight: number
-  detailLevel: DetailLevel
-  prevBand: LodBand | null
-  outPx?: Float32Array
-  div?: number
-}): { bands: LodBand[]; band: LodBand; px: number; zoomT: number } {
-  const div = opts.div ?? LOD_CELL_DIV
-  const zoomT = zoomTFromCamera(opts.camera)
-  const band = lodBandFromZoomT(zoomT, opts.prevBand)
-  // Diagnostic px: REF_H × ortho zoom (not used for banding).
-  const px = projectedHeightPx(
-    opts.camera,
-    LOD_ILLUSTRATION_REF_H,
-    1,
-    opts.canvasHeight,
-  )
-  const n = div * div
-  const bands: LodBand[] = new Array(n)
-  for (let i = 0; i < n; i++) {
-    bands[i] = band
-    if (opts.outPx && i < opts.outPx.length) opts.outPx[i] = px
-  }
-  return { bands, band, px, zoomT }
-}
-
-/** Last Illustration zoom LOD snapshot (dev tests / FPS audits). */
-let _lastZoomLod: {
-  zoomT: number
-  band: LodBand
-  detail: number
-  near: number
-  mid: number
-  far: number
-} | null = null
-
-export function recordZoomLodSnapshot(s: {
-  zoomT: number
-  band: LodBand
-  detail: number
-  near: number
-  mid: number
-  far: number
-}): void {
-  _lastZoomLod = s
-  try {
-    ;(
-      window as unknown as { __decayZoomLod?: typeof s }
-    ).__decayZoomLod = s
-  } catch {
-    /* ssr */
-  }
-}
-
-export function getZoomLodSnapshot(): typeof _lastZoomLod {
-  return _lastZoomLod
-}
-
 export function projectedHeightPx(
   camera: Camera,
   worldHeight: number,
@@ -279,22 +118,18 @@ export function classifyLodByPx(
   midPx: number,
   prev: LodBand | null,
   hyst = LOD_HYSTERESIS_PX,
-  hystRatio = LOD_HYSTERESIS_RATIO,
 ): LodBand {
-  const nearLeave = Math.max(0, nearPx * hystRatio - hyst)
-  const midLeave = Math.max(0, midPx * hystRatio - hyst)
   if (prev === 'near') {
-    // Stay near until below 0.85·S (plus absolute floor).
-    if (px >= nearLeave) return 'near'
-    if (px >= midLeave) return 'mid'
+    if (px >= nearPx - hyst) return 'near'
+    if (px >= midPx - hyst) return 'mid'
     return 'far'
   }
   if (prev === 'mid') {
     if (px >= nearPx) return 'near'
-    if (px >= midLeave) return 'mid'
+    if (px >= midPx - hyst) return 'mid'
     return 'far'
   }
-  // prev far or null — enter at the named thresholds S
+  // prev far or null — enter at the named thresholds
   if (px >= nearPx) return 'near'
   if (px >= midPx) return 'mid'
   return 'far'
@@ -342,8 +177,6 @@ export type AssignBandsOpts = {
   /** Projected px scratch (length div²) — filled for callers / demotion. */
   outPx?: Float32Array
   div?: number
-  /** Freeze smoothed px (camera still — no EMA creep). */
-  freezeSmooth?: boolean
 }
 
 const _frustum = new Frustum()
@@ -352,11 +185,6 @@ const _cellBox = new Box3()
 const _cellMin = new Vector3()
 const _cellMax = new Vector3()
 const _lookDir = new Vector3()
-/** Smoothed projected px per cell (EMA) — shared across assign calls. */
-let _smoothPx = new Float32Array(LOD_CELL_DIV * LOD_CELL_DIV)
-let _smoothPxDiv = LOD_CELL_DIV
-/** Last tier-change timestamp (ms) per cell — dwell lock. */
-let _tierChangeMs = new Float64Array(LOD_CELL_DIV * LOD_CELL_DIV)
 
 /**
  * True when the cell’s world AABB intersects the camera frustum.
@@ -410,17 +238,12 @@ export function assignCellBandsProjected(opts: AssignBandsOpts): LodBand[] {
   const camX = cam.position.x
   const camY = cam.position.y
   const camZ = cam.position.z
-  const nowMs = typeof performance !== 'undefined' ? performance.now() : 0
-  /** When true, freeze EMA (caller already decided camera is still). */
-  const freezeSmooth = opts.freezeSmooth === true
 
   cam.updateMatrixWorld()
   _projScreen.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
   _frustum.setFromProjectionMatrix(_projScreen)
   const cellW = (Math.max(1, opts.halfExtent) * 2) / div
   const half = cellW * 0.5 * 1.15
-  // Eye-level perspective camera (Jump In walk) — see firstPerson band rule below.
-  const firstPerson = !(cam as OrthographicCamera).isOrthographicCamera && camY < FP_MAX_EYE_Y
 
   // Plate focus + view radius. Ortho isometric frustums stay wide on XZ even
   // when zoomed; a disk around the look-at keeps mid/close from drawing the
@@ -470,24 +293,7 @@ export function assignCellBandsProjected(opts: AssignBandsOpts): LodBand[] {
       continue
     }
     const dist3 = Math.hypot(c.x - camX, worldH * 0.5 - camY, c.z - camZ)
-    const pxRaw = projectedHeightPx(cam, worldH, dist3, opts.canvasHeight)
-    if (div !== _smoothPxDiv || _smoothPx.length < div * div) {
-      _smoothPx = new Float32Array(div * div)
-      _smoothPxDiv = div
-      _tierChangeMs = new Float64Array(div * div)
-    }
-    const prevPx = _smoothPx[i] ?? 0
-    let px: number
-    if (freezeSmooth && prevPx > 0) {
-      // Camera still — freeze smoothed size (no creep across thresholds).
-      px = prevPx
-    } else if (prevPx > 0) {
-      px = prevPx * (1 - LOD_PX_SMOOTH) + pxRaw * LOD_PX_SMOOTH
-      if (Math.abs(px - pxRaw) < LOD_PX_SNAP_EPS) px = pxRaw
-    } else {
-      px = pxRaw
-    }
-    _smoothPx[i] = px
+    const px = projectedHeightPx(cam, worldH, dist3, opts.canvasHeight)
     pxOut[i] = px
     const prev = opts.prevBands?.[i] ?? null
     // Culled → treat as far for hysteresis so re-entry uses enter thresholds.
@@ -498,27 +304,8 @@ export function assignCellBandsProjected(opts: AssignBandsOpts): LodBand[] {
     const distFocus = Math.hypot(c.x - focusX, c.z - focusZ)
     const nearDisk = viewRadius * 0.4
     const midDisk = viewRadius * 0.55
-    if (firstPerson) {
-      // Street level (Jump In): cells are 65 m wide, so "centre within a disk of the
-      // look-at point" left the buildings beside you as far blocks. Use the real
-      // distance from the camera to the cell's edge instead (0 inside the cell).
-      const ddx = Math.max(0, Math.abs(camX - c.x) - half)
-      const ddz = Math.max(0, Math.abs(camZ - c.z) - half)
-      const dBox = Math.hypot(ddx, ddz)
-      band = dBox < FP_NEAR_R ? 'near' : dBox < FP_MID_R ? 'mid' : 'far'
-    } else if (band === 'near' && distFocus > nearDisk) band = distFocus > midDisk ? 'far' : 'mid'
+    if (band === 'near' && distFocus > nearDisk) band = distFocus > midDisk ? 'far' : 'mid'
     else if (band === 'mid' && distFocus > midDisk) band = 'far'
-    // Dwell lock: refuse tier change until LOD_TIER_DWELL_MS after last change.
-    if (
-      prev &&
-      prev !== 'culled' &&
-      band !== prev &&
-      nowMs - (_tierChangeMs[i] || 0) < LOD_TIER_DWELL_MS
-    ) {
-      band = prev
-    } else if (prev && band !== prev) {
-      _tierChangeMs[i] = nowMs
-    }
     out[i] = band
   }
   return out
@@ -564,10 +351,7 @@ export function applyNearInstanceCap(
     nearCells.push(i)
   }
   if (nearN <= cap) return 0
-  // Stable: tie-break by cell id so equal-size cells never swap order.
-  nearCells.sort(
-    (a, b) => (cellPx[a] || 0) - (cellPx[b] || 0) || a - b,
-  )
+  nearCells.sort((a, b) => (cellPx[a] || 0) - (cellPx[b] || 0))
   let demoted = 0
   for (const i of nearCells) {
     if (nearN <= cap) break
@@ -598,9 +382,7 @@ export function applyMidInstanceCap(
     midCells.push(i)
   }
   if (midN <= cap) return 0
-  midCells.sort(
-    (a, b) => (cellPx[a] || 0) - (cellPx[b] || 0) || a - b,
-  )
+  midCells.sort((a, b) => (cellPx[a] || 0) - (cellPx[b] || 0))
   let demoted = 0
   for (const i of midCells) {
     if (midN <= cap) break

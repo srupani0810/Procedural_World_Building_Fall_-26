@@ -26,9 +26,7 @@ import {
   lookupHover,
   type BuildingFormCensus,
   type BuildingHoverInfo,
-  type BuildingInstance,
 } from './buildings.ts'
-import type { PlotCityFields } from './cityFields.ts'
 import {
   decaySeedBuildKey,
   peekSeedBuildCache,
@@ -65,11 +63,6 @@ import {
   syncWearUniforms,
   wallFamilyIdForBuilding,
 } from './buildingWearMaterial.ts'
-import {
-  assignUniformZoomBands,
-  weatherDetailFromZoomT,
-} from './detailLod.ts'
-import { subscribeEndPaletteGrungy } from './grungePalette.ts'
 import { IllustrationSmoke } from './IllustrationSmoke.tsx'
 import { LifeLayer } from './LifeLayer.tsx'
 import {
@@ -107,7 +100,6 @@ import {
   formatStageLog,
   isReclaimedOccupied,
   profileMap,
-  runStageMonotonicityTest,
   sampleStageSeries,
   stageAtTime,
   stageIndex,
@@ -519,15 +511,11 @@ export function BuildingLayer({
 
   useEffect(() => {
     const ill = !!view.illustrationView
-    const sync = () => {
-      syncWearUniforms(wearUniforms, materiality, tintMode, ill)
-      syncWearUniforms(partsWearUniforms, materiality, tintMode, ill)
-      partsWearUniforms.uUseVertexBase.value = 1
-      wearMaterial.needsUpdate = true
-      partsWearMaterial.needsUpdate = true
-    }
-    sync()
-    return subscribeEndPaletteGrungy(sync)
+    syncWearUniforms(wearUniforms, materiality, tintMode, ill)
+    syncWearUniforms(partsWearUniforms, materiality, tintMode, ill)
+    partsWearUniforms.uUseVertexBase.value = 1
+    wearMaterial.needsUpdate = true
+    partsWearMaterial.needsUpdate = true
   }, [
     materiality,
     wearUniforms,
@@ -537,22 +525,6 @@ export function BuildingLayer({
     tintMode,
     view.illustrationView,
   ])
-
-  // Illustration: uWeatherDetail = global zoomT (identical for every building).
-  const illuDetailBand = useRef<'near' | 'mid' | 'far' | 'culled' | null>(null)
-  useFrame(({ camera, size }) => {
-    if (!view.illustrationView) return
-    const { band, zoomT } = assignUniformZoomBands({
-      camera,
-      canvasHeight: size.height,
-      detailLevel: view.detailLevel ?? 'medium',
-      prevBand: illuDetailBand.current,
-    })
-    illuDetailBand.current = band
-    const d = weatherDetailFromZoomT(zoomT)
-    wearUniforms.uWeatherDetail.value = d
-    partsWearUniforms.uWeatherDetail.value = d
-  })
 
   useEffect(
     () => () => {
@@ -768,23 +740,6 @@ export function BuildingLayer({
           .sort((a, b) => a.plotId - b.plotId)
         const tooSmall = built.tooSmallPlots
         ;(
-          window as unknown as {
-            __decayAgentWorld?: {
-              plots: MorphPlot[]
-              shells: BuildingInstance[]
-              landUseById?: ReadonlyMap<number, PlotLandUse>
-              cityFieldsById?: ReadonlyMap<number, PlotCityFields>
-            }
-          }
-        ).__decayAgentWorld = {
-          plots,
-          shells: built.instances.filter(
-            (b) => b.part !== 'accent' && b.part !== 'unit',
-          ),
-          landUseById,
-          cityFieldsById,
-        }
-        ;(
           window as unknown as { __decayBuildingInventory?: unknown }
         ).__decayBuildingInventory = {
           count: items.length,
@@ -969,40 +924,11 @@ export function BuildingLayer({
     () => buildVacateProfiles(seedShells, halfExtent),
     [seedShells, halfExtent],
   )
-
-  useEffect(() => {
-    ;(
-      window as unknown as {
-        __decayRunStageMonotonicityTest?: () => ReturnType<
-          typeof runStageMonotonicityTest
-        >
-      }
-    ).__decayRunStageMonotonicityTest = () =>
-      runStageMonotonicityTest(seedShells, halfExtent, absenceClock)
-    return () => {
-      delete (
-        window as unknown as {
-          __decayRunStageMonotonicityTest?: unknown
-        }
-      ).__decayRunStageMonotonicityTest
-    }
-  }, [seedShells, halfExtent, absenceClock])
   const vacateById = useMemo(() => {
     const m = profileMap(seedVacateProfiles)
     for (const c of claims) m.set(c.plotId, claimVacateProfile(c))
     return m
   }, [seedVacateProfiles, claims])
-  useEffect(() => {
-    const w = (
-      window as unknown as { __decayAgentWorld?: Record<string, unknown> }
-    ).__decayAgentWorld
-    if (w) w.vacateById = vacateById
-    ;(
-      window as unknown as {
-        __decayVacateById?: typeof vacateById
-      }
-    ).__decayVacateById = vacateById
-  }, [vacateById])
   const vacateByIdRef = useRef(vacateById)
   vacateByIdRef.current = vacateById
   const clockRef = useRef(absenceClock)
@@ -1075,9 +1001,8 @@ export function BuildingLayer({
     () => (plotId: number) => claimBandAttrs(shellClaimById.get(plotId)),
     [shellClaimById],
   )
-  // Coarse revision — avoid rewriting instance attrs every frame while timeline plays.
   const wearRevision =
-    Math.round(timelineT * 2) +
+    Math.round(timelineT * 10) +
     shellClaims.reduce((n, c) => n + c.bands.length * 19, 0)
 
   const hoverIndex = useMemo(() => buildHoverIndex(instances), [instances])
@@ -1236,12 +1161,7 @@ export function BuildingLayer({
       const st = stageAtTime(b.plotId, timelineT, vacateById, absenceClock)
       nextPrev.set(b.plotId, st.stage)
       const was = prev.get(b.plotId)
-      // Forward-only: scrubbing backward must not log reclaimed→new etc.
-      if (
-        was != null &&
-        was !== st.stage &&
-        stageIndex(st.stage) > stageIndex(was)
-      ) {
+      if (was != null && was !== st.stage) {
         stageLogs.push(formatStageLog(b.plotId, was, st.stage, st.rule, timelineT))
       }
     }
