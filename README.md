@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" width="900" alt="DECAY: what stays standing after the upkeep stops." />
+  <img src="assets/banner-centered.svg" width="900" alt="DECAY: what stays standing after the upkeep stops." />
 </p>
 
 <p align="center">
