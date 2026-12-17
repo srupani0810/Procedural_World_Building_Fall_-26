@@ -30,7 +30,7 @@ DECAY is a procedural city that builds an industrial town from rules, lets it em
 </p>
 
 <p align="center">
-  <img src="docs/images/title-card.jpg" width="900" alt="The DECAY title card from the simulation" />
+  <img src="docs/images/title-card-v2.jpg" width="900" alt="The DECAY title card from the simulation" />
   <br /><sub>The title card of the simulation.</sub>
 </p>
 
