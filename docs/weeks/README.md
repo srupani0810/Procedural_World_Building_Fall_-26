@@ -14,7 +14,7 @@
 
 # Weekly progress
 
-Build log by class, from Class 01 to Class 05.
+*Before there was a town, there were five classes. Each one added a tool, and each tool ended up somewhere in DECAY: noise became the ground, fields became the city, and shaders became the wear.*
 
 ---
 

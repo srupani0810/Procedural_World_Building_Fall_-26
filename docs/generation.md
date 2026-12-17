@@ -14,7 +14,7 @@
 
 # How the city is generated
 
-Terrain, roads, plots, fields, land use and the typology grammar, with the key parameters at every step.
+*A town is built the way it would grow: ground first, then streets, then lots, then buildings. Each step is made from the one before it.*
 
 ---
 
@@ -23,6 +23,8 @@ Terrain, roads, plots, fields, land use and the typology grammar, with the key p
 <img src="images/stageb2-landuse-seed42.png" width="46%" alt="Land-use colouring, seed 42" />
 <br /><sub>Left: plots and roads from above. Right: land use per plot (seed 42).</sub>
 </div>
+
+The method follows Chaim Gingold's idea that a city is a **stack of layers**, each one derived from the layer below.
 
 ```mermaid
 flowchart LR
@@ -35,52 +37,73 @@ flowchart LR
   G --> H[Building instances + LOD kits]
 ```
 
-| Step | File | What it does | Key parameters |
-| :-- | :-- | :-- | :-- |
-| **Terrain** | `terrainParams.ts`, `noiseGround.tsx` | Layered noise heightfield, 520² units. Slope is read from a box-filtered copy so small ripples do not block roads. | octaves, scale, erosion (from Class 03) |
-| **Road graph** | `roadGraph.ts` | An oversized orthogonal lattice is generated, then clipped to the terrain square so a tilted grid still fills the field. Roads have three tiers: main, collector, local. | `spacing 24` · `angleDeg 12` · `warp 0.08` · `breaks 0.15` · `centerDensity 0.30` |
-| **Street variation** | `streetVariation.ts` | Seeded districts offset spacing and angle per area (the log shows e.g. `×1.1 · Δ+3°`). `warp` bends nodes, `breaks` removes a limited number of edges. | `seed 42` · district count · `warp` · `breaks` |
-| **Block repair** | `blockRepair.ts`, `streetCleanup.ts` | Walks faces of the planar graph, excludes the outer face, merges slivers, splits oversize blocks, and caps how many breaks can merge. | min buildable spacing, oversize area |
-| **Plots** | `plots.ts`, `plotVariation.ts` | Each closed road loop is inset from the curb and cut into plots. | curb inset, cutter choice |
-| **City fields** | `cityFields.ts` | Four 0–1 fields sampled per plot: **centrality**, **road access** (`mainNear 16`, `collectorNear 18`, `localNear 12`), **flatness**, **district noise**. | `centerStrength 0.55` · `districtSize 0.5` |
-| **Land use** | `landUse.ts` | Field-scored zoning with quotas, so the mix is controlled and repeatable. Targets below. | see table |
-| **Typology grammar** | `typologyGrammar.ts`, `typologyRules.ts` | Samples a discrete recipe per building (form, roof, props), then snaps it to one of at most **120 archetype keys**. Continuous variety comes only from instance scale. | `BAY_WIDTH_M 3.2` · `CORE_CENTRALITY 0.78` · `MAX_STORIES_OUTSIDE_CORE 8` |
-| **Forms** | `*Forms.ts`, `*Parts.ts` | Row, walk-up, tenement, corner shop, main block, downtown block, office tower, civic, industry. | per-form grammar |
+## Chapter 1: the ground
 
-### Land-use quotas
+The town starts as land. Layered noise makes a heightfield 520 units across, shaped by an erosion pass from Class 03. The slope is measured on a blurred copy, so small ripples do not block roads. *(`terrainParams.ts`, `noiseGround.tsx`)*
+
+## Chapter 2: the streets
+
+An oversized grid of roads is laid across the land and clipped to the square, so a tilted grid still fills the corners. Roads come in three tiers: main, collector and local. *(`roadGraph.ts`)*
+
+| Parameter | Value | What it does |
+| :-- | :-: | :-- |
+| `spacing` | 24 | Block size. Smaller means more, smaller blocks. |
+| `angleDeg` | 12 | Tilts the whole grid. |
+| `warp` | 0.08 | Bends nodes so streets stop reading as a perfect grid. |
+| `breaks` | 0.15 | Removes a limited number of edges, merging blocks. |
+| `centerDensity` | 0.30 | Makes blocks smaller toward the centre. |
+| `seed` | 42 | A different, equally deterministic town. |
+
+Then districts are added. Each district gets a seeded offset to spacing and angle, shown in the log as, for example, `×1.1 · Δ+3°`. *(`streetVariation.ts`)*
+
+## Chapter 3: blocks and lots
+
+Streets enclose blocks. The generator walks every closed loop of the street graph, leaves out the outer edge of the map, merges slivers, splits oversize blocks, and caps how many broken edges can merge. A minimum buildable spacing removes streets too tight to hold a lot. *(`blockRepair.ts`, `streetCleanup.ts`)*
+
+Each block is then inset from the curb and cut into **plots**. *(`plots.ts`, `plotVariation.ts`)*
+
+<div align="center">
+<img src="images/city-before-spacing.png" width="46%" alt="Before the spacing fix" />
+<img src="images/city-after-spacing.png" width="46%" alt="After the spacing fix" />
+<br /><sub>Before and after the minimum-spacing rule.</sub>
+</div>
+
+## Chapter 4: what each lot is like
+
+Every plot gets four numbers between 0 and 1, its **city fields**. *(`cityFields.ts`)*
+
+| Field | Meaning | Parameters |
+| :-- | :-- | :-- |
+| Centrality | How close to the middle | `centerStrength 0.55` |
+| Road access | How close to a road | `mainNear 16` · `collectorNear 18` · `localNear 12` |
+| Flatness | How level the ground is | |
+| District noise | A slow, seeded wobble | `districtSize 0.5` |
+
+## Chapter 5: what each lot becomes
+
+Land use is scored from the fields and then held to **quotas**, so the mix of the town is controlled and repeatable. *(`landUse.ts`)*
 
 | Use | Target share | Rule |
 | :-- | :-: | :-- |
 | Park | 7 % | Open plots |
 | Farm | 7 % | Flat outer rim (`outerRim 0.72`) |
-| Industry | 12 % | Flat, near main road, outside the core (`outsideCoreRim 0.42`) |
-| Commerce | 10 % | Main road + junction + core (`coreRim 0.48`) |
+| Industry | 12 % | Flat, near a main road, outside the core (`outsideCoreRim 0.42`) |
+| Commerce | 10 % | Main road, junction and core (`coreRim 0.48`) |
 | Yard | 1.5 % | Main-spine corridor |
 | Civic | 2.5 % | Near collectors, spaced apart |
 | Housing | remainder | Everything else |
 
-Every use also has a weight (default 1, clamped 0.05–3) that scales its quota, so the mix can be pushed without changing the rules.
+Each use also has a weight (default 1, clamped 0.05 to 3) that scales its quota, so the mix can be pushed without changing the rules.
 
-### What changing a parameter does
+## Chapter 6: the buildings
 
-| Parameter | Effect on the output |
-| :-- | :-- |
-| `spacing` (24) | Block size. Smaller gives more, smaller blocks and more plots. |
-| `angleDeg` (12) | Tilts the whole street grid. |
-| `warp` (0.08) | Bends nodes so streets stop reading as a perfect grid. |
-| `breaks` (0.15) | Removes a limited number of edges, merging blocks into irregular ones. |
-| `centerDensity` (0.30) | Makes blocks smaller toward the centre. |
-| `centerStrength` (0.55) | How strongly centrality pulls commerce and towers to the middle. |
-| land-use weights (1) | Scale each use's quota between 0.05 and 3 without changing its rule. |
-| `seed` (42) | A different, equally deterministic town. |
+Each lot gets a recipe: form, roof and props. The **typology grammar** snaps every recipe to one of at most **120 archetype keys**, so the town has many buildings but few distinct models. Continuous variety comes only from instance scale. *(`typologyGrammar.ts`, `typologyRules.ts`)*
 
-### Design-output comparisons
+The forms are row, walk-up, tenement, corner shop, main block, downtown block, office tower, civic and industry. Key limits: `BAY_WIDTH_M 3.2`, `CORE_CENTRALITY 0.78`, `MAX_STORIES_OUTSIDE_CORE 8`. *(`*Forms.ts`, `*Parts.ts`)*
 
 <div align="center">
-<img src="images/city-before-spacing.png" width="46%" alt="Before the spacing fix" />
-<img src="images/city-after-spacing.png" width="46%" alt="After the spacing fix" />
-<br /><sub>Before and after a minimum-buildable-spacing rule: it removed streets too tight to hold a plot.</sub>
-<br /><br />
 <img src="images/lab-variation-grid.png" width="70%" alt="Variation grid in the Building Lab" />
 <br /><sub>The Building Lab variation grid: one archetype, many seeds.</sub>
 </div>
+
+**Next:** the town is built. Now watch it age in [How decay works](decay.md).

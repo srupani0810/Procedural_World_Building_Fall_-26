@@ -14,11 +14,9 @@
 
 # AI and asset disclosure
 
-What AI wrote, what was downloaded, and what is mine. Not graded.
+*Honest accounting of who and what built this town. This page is not graded.*
 
 ---
-
-This section is for transparency and is not graded.
 
 **AI-generated or AI-assisted.**
 - **Code.** Most of the TypeScript, GLSL and tooling was written with AI assistance: Cursor for the main build (as noted at the foot of this page), and Claude for the final graphics pass (LOD thresholds, fog, road and sidewalk smoothing, Jump In fixes) and this README.

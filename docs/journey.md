@@ -14,30 +14,40 @@
 
 # Learning journey
 
-Where I started, what I learned, what went wrong, and where I ended up.
+*How a semester of exercises turned into a town.*
 
 ---
 
 > **Draft by Claude from the repo history. Sarah: please edit this in your own words, especially the "felt like" parts.**
 
-**Where I started.** Class 01–02 were tooling: Git and GitHub, then a React + Three.js app with an orbit camera and a slider-driven object. I had not written GLSL or built a simulation before.
+## Chapter 1: starting from nothing
 
-**What I learned, in order.**
-- *Noise and erosion (Class 03).* A heightfield is just a function, and shaping it with layered noise and a hydraulic erosion pass gives believable ground. This became the terrain.
-- *Voxels and marching cubes (Class 04).* Turning a field into a surface. I did not use voxels in the final city, but the habit of thinking in fields carried over into the city fields.
-- *Shaders (Class 05).* Doing the work on the GPU. This became the wear shader, where decay is painted rather than modelled.
-- *Gingold's layered-grids idea.* A city is a stack of fields (terrain, roads, access, land use), each derived from the one below. That is the structure on the [generation page](generation.md).
-- *Determinism as a design tool.* Replacing randomness with hashed ids and seeded noise made bugs reproducible, so I could fix them.
+Classes 01 and 02 were tooling: Git and GitHub, then a React and Three.js app with an orbit camera and a slider-driven object. I had never written GLSL or built a simulation before.
 
-**What went wrong.**
-- Early weathering warped walls into lattices. I reversed it: mass stays mass, wear is surface and rust only (the "Weathering v3 visual rule" in the brief). Fire-escape geometry and brick coursing were read as stray diagonal lines, so both were paused.
-- Detail popped in and out and flickered while orbiting. The cause was detail thresholds sitting right at the default zoom, with fine window and trim patterns aliasing. I moved the thresholds so the default view is calm, and detail arrives only when you zoom in.
-- The Reclaimed stage first read pale and grey, like fog, rather than overtaken. Fog distance and the palette were both wrong; I darkened the palette and pushed fog out.
-- Roads and sidewalks looked choppy because each edge was sampled coarsely and curbs overlapped at junctions. Smoothing passes and junction trimming fixed it.
-- Jump In did not work at first: a slope check blocked every step on a road, and the ground mesh poked through the street. Both are fixed; the first-person detail is still the weakest part of the project.
-- Some Phase 2 panels still say "Not available" where features were planned but not built.
+## Chapter 2: the ground (Classes 03 and 04)
 
-### The journey in screenshots
+Noise was the first surprise. A heightfield is just a function, and layering noise and adding a hydraulic erosion pass gave believable ground. That became the terrain.
+
+Voxels and marching cubes taught me to turn a field into a surface. I did not use voxels in the final city, but thinking in fields stayed with me and became the city fields.
+
+## Chapter 3: paint, not geometry (Class 05)
+
+Shaders let the GPU do the work. That became the wear shader, where decay is painted onto a building instead of modelled into it.
+
+## Chapter 4: a city is a stack
+
+Gingold's idea of a city as layered grids gave the project its shape: terrain, roads, access, land use, each derived from the one below. That is the structure on the [generation page](generation.md). Replacing randomness with hashed ids and seeded noise was just as important, because it made every bug reproducible, so I could fix it.
+
+## Chapter 5: what went wrong
+
+- **Walls warped.** Early weathering bent walls into lattices. I reversed it: mass stays mass, and wear is surface and rust only. Fire-escape geometry and brick coursing read as stray diagonal lines, so I paused both.
+- **Detail flickered.** Thresholds sat right at the default zoom, and fine window patterns aliased. I moved them so the default view is calm and detail arrives only when you zoom in.
+- **Reclaimed looked like fog.** It first read pale and grey instead of overtaken. Fog distance and the palette were both wrong, so I darkened the palette and pushed the fog out.
+- **Roads looked choppy.** Each road was sampled coarsely and curbs overlapped at junctions. Smoothing passes and junction trimming fixed it.
+- **Jump In did not work.** A slope check blocked every step on a road, and the ground poked through the street. Both are fixed, but street-level detail is still the weakest part of the project.
+- **Phase 2 is unfinished.** Some panels still say "Not available" where features were planned but not built.
+
+## Chapter 6: the journey in screenshots
 
 Pulled from my own screenshots over the semester, in order.
 
@@ -51,4 +61,9 @@ Pulled from my own screenshots over the semester, in order.
 | <img src="images/journey/17-plot-grid-overlay.jpg" width="260" /><br />**Dec 1** Plot grid overlay | | |
 
 
-**Where I ended up.** A deterministic town that ages from the outside in over 48 seconds, keeps every shell standing, and can be added to but never cleared, with a debug system that lets me explain any building's stage and land use from its rule trace.
+
+## Chapter 7: where I ended up
+
+A deterministic town that ages from the outside in over 48 seconds, keeps every shell standing, and can be added to but never cleared, with a debug system that lets me explain any building's stage and land use from its rule trace.
+
+**Next:** what was written with AI help is in [AI and asset disclosure](disclosure.md).

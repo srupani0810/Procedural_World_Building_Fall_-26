@@ -14,16 +14,28 @@
 
 # The project
 
-The premise, the three rules, and how the system is organised.
+*Why this town exists, and the three rules it lives by.*
 
 ---
 
-DECAY is abandonment under deindustrialization, imagined as a **future** condition: rapid automation and AI make human labor, and the upkeep that came with it, surplus to production. Buildings are vacated gradually, not on one shutdown day. The full position paper is [Planning/DECAY.md](../Planning/DECAY.md).
+## The idea
 
-| Rule | Meaning | Where it is enforced |
+Picture a town where the factories still stand, but the people have been needed less and less. Robots, machine learning and smart manufacturing make each worker so productive that most of the town's labor becomes surplus. Nobody is fired on one dramatic day. Buildings are vacated gradually, one lot at a time, and the upkeep that came with the work leaves with it.
+
+DECAY is that **future** condition, built as a simulation. It is not a remembered Rust Belt. The full position paper is [Planning/DECAY.md](../Planning/DECAY.md), and [the story](story.md) tells it from the town's side.
+
+## Three rules
+
+Every choice in the project comes back to three rules.
+
+| Rule | In the story | How the code enforces it |
 | :-: | :--- | :--- |
 | **01 · Absence, not disaster** | Upkeep stops, one lot at a time. Nothing explodes. | Wear is surface and material first (stain, chalk, rust). Structural failure is late and sparse. |
-| **02 · Never fully discarded** | Shells stay legible. Late stages stain, open and mark them. | Reclaimed is pressure and absorption on the shell, never deletion. Shader voids are capped and local. |
-| **03 · You only add** | Claim empty lots and stack stories. Nothing can be cleared or restored. | `claims.ts` and the Demo Agent only append. |
+| **02 · Never fully discarded** | The shells stay readable. Late stages stain, open and mark them. | Reclaimed means pressure and absorption on the shell, never deletion. Shader voids are capped and local. |
+| **03 · You only add** | You can claim empty lots and stack stories. You cannot clear or restore anything. | `claims.ts` and the Demo Agent only append. |
 
-A fourth, unwritten rule runs under all three: **no random numbers**. Anything that looks like variation comes from a hash of a stable id (for example `vacateNoise01(plotId)` in `timeline.ts`) or from seeded value noise, so the same seed always gives the same town.
+## The rule underneath
+
+A fourth, unwritten rule runs under all three: **no random numbers**. Anything that looks like variation comes from a hash of a stable id (for example `vacateNoise01(plotId)` in `timeline.ts`) or from seeded value noise. The same seed always gives the same town, which is what lets every result be explained.
+
+**Next:** see how the town is built in [How the city is generated](generation.md).
