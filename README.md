@@ -23,7 +23,9 @@
 
 <p align="center"><strong>About</strong></p>
 
-DECAY is a procedural city that grows a working industrial town from rules, lets it empty out unevenly over 48 seconds, then lets you (or a rule-driven agent) add new lots into what remains. Every output is a deterministic function of a seed and named parameters. There is no `Math.random` in the city.
+<p align="center">
+DECAY is a procedural city that builds an industrial town from rules, lets it empty out unevenly over 48 seconds, then invites you, or a rule-driven agent, to add new lots to what remains. Every result follows from a seed and a set of named parameters.
+</p>
 
 > How might a town change if the upkeep stopped one lot at a time, and what would we still be able to add to what is left?
 
