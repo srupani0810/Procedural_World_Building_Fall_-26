@@ -2,15 +2,13 @@
   <img src="assets/banner.svg" width="900" alt="DECAY: what stays standing after the upkeep stops." />
 </p>
 
-<h1 align="center">DECAY</h1>
-
 <p align="center">
-  <strong>What stays standing after the upkeep stops.</strong>
+  <strong>When the work leaves, the buildings stay.</strong>
 </p>
 
 <p align="center">
   Procedural World Building · DESIGN 6197 · Fall 2026<br />
-  Sarah Rupani · Three.js · React · TypeScript
+  Sarah Rupani
 </p>
 
 <p align="center">
