@@ -34,9 +34,6 @@ DECAY is a procedural city that builds an industrial town from rules, lets it em
   <br /><sub>The title card of the simulation.</sub>
 </p>
 
-> [!CAUTION]
-> Nothing explodes. Nothing is erased. You only add.
-
 ---
 
 ## Explore
