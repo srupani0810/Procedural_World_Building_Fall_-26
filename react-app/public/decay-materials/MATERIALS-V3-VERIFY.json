@@ -1,0 +1,67 @@
+{
+  "branch": "decay-materials",
+  "title": "MATERIALS V3 VERIFY",
+  "lotCounts": {
+    "36s": {
+      "new": 2144,
+      "settled": 359,
+      "abandoned": 458,
+      "reclaimed": 501
+    },
+    "42s": {
+      "new": 1364,
+      "settled": 1129,
+      "abandoned": 468,
+      "reclaimed": 501
+    },
+    "48s": {
+      "new": 786,
+      "settled": 1707,
+      "abandoned": 414,
+      "reclaimed": 555
+    }
+  },
+  "perfAt48s": {
+    "fps": 118.8,
+    "drawCalls": 77,
+    "triangles": 1484544,
+    "maxAttrs": 12,
+    "attrNames": [
+      "position",
+      "normal",
+      "uv",
+      "color",
+      "aWear",
+      "aStage",
+      "aLandUse",
+      "aSeed",
+      "aFailSide",
+      "aMatId",
+      "aReclaimLit",
+      "aClaimBands"
+    ]
+  },
+  "determinism": {
+    "ok": true,
+    "compared": 72,
+    "mismatches": []
+  },
+  "priority": {
+    "P1": "done \u2014 damp/streaks/rust/roof patina/windows/moss/lamps+smoke/industry-first timing",
+    "P2": "done \u2014 cracks/spall/peel/efflorescence/ivy/clumps/gutters/awnings",
+    "P3": "partial \u2014 roof sag/dips yes; parapet/rebar/verdigris/puddles/haze incomplete"
+  },
+  "images": [
+    "city-t00.png",
+    "city-t24.png",
+    "city-t36.png",
+    "city-t42.png",
+    "city-t48.png",
+    "closeup-brick.png",
+    "closeup-civic.png",
+    "closeup-commerce.png",
+    "closeup-industry-stack.png",
+    "lab-years-0.jpg",
+    "lab-years-60.jpg"
+  ]
+}

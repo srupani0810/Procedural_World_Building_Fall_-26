@@ -358,6 +358,24 @@ export function partStripWindow(y: number, w = 0.88, h = 0.18): BufferGeometry {
   return partBox(w, h, 0.04, HOUSE_BEFORE.glassDay, 0, y, -0.51)
 }
 
+/** Horizontal glass bands on all four faces — no vertical bay mullions. */
+export function partStripWindow4Faces(
+  stories: number,
+  glassHex: string = HOUSE_BEFORE.glassDay,
+  h = 0.22,
+): BufferGeometry[] {
+  const rows = Math.max(1, Math.floor(stories))
+  const out: BufferGeometry[] = []
+  for (let s = 1; s <= rows; s++) {
+    const y = s - 0.42
+    out.push(partBox(0.88, h, 0.04, glassHex, 0, y, -0.51))
+    out.push(partBox(0.88, h, 0.04, glassHex, 0, y, 0.51))
+    out.push(partBox(0.04, h, 0.88, glassHex, -0.51, y, 0))
+    out.push(partBox(0.04, h, 0.88, glassHex, 0.51, y, 0))
+  }
+  return out
+}
+
 /** Far LOD two-tone shell: wall mass + slate roof cap (top face reads slate from orbit). */
 export function partFarTwoTone(
   stories: number,
@@ -407,14 +425,13 @@ export function partMidFacade(
       ),
     )
   }
+  // Horizontal strip bands (no per-bay vertical mullions / hairlines).
   parts.push(
-    ...partWindowGrid4Faces({
+    ...partStripWindow4Faces(
       stories,
-      cols: opts?.windowCols ?? 3,
-      glassHex: opts?.glassHex ?? HOUSE_BEFORE.glassDay,
-      trimHex,
-      mid: true,
-    }),
+      opts?.glassHex ?? HOUSE_BEFORE.glassDay,
+      0.26,
+    ),
   )
   if (opts?.stoop) {
     parts.push(...partStoop(0.18, 3))
@@ -471,7 +488,7 @@ export type WindowOpts = {
   lintel?: boolean
 }
 
-/** Single window on one face (glass + frame + sill + lintel). */
+/** Single window on one face — glass block only (no thin frame/sill hairlines). */
 export function partFaceWindow(
   face: WinFace,
   u: number,
@@ -480,33 +497,15 @@ export function partFaceWindow(
   h = 0.22,
   opts?: WindowOpts,
 ): BufferGeometry[] {
-  const trimHex = opts?.trimHex ?? HOUSE_BEFORE.trim
   const glassHex = opts?.glassHex ?? HOUSE_BEFORE.glassDay
-  const frameD = opts?.frameDepth ?? 0.025
-  const sillD = Math.max(0.03, opts?.sillDepth ?? 0.05)
-  const withLintel = opts?.lintel !== false
   const flush = 0.51
-  const out: BufferGeometry[] = []
+  // Chunky glass only — trim frames read as vertical hairlines under Illustration.
   if (face === 'front' || face === 'back') {
     const z = face === 'front' ? -flush : flush
-    const zs = face === 'front' ? -0.52 : 0.52
-    out.push(partBox(w, h, 0.035, glassHex, u, y, z))
-    out.push(partBox(w + 0.045, h + 0.045, frameD, trimHex, u, y, z * 0.99))
-    out.push(partBox(w + 0.07, 0.035, sillD, trimHex, u, y - h * 0.5 - 0.025, zs))
-    if (withLintel) {
-      out.push(partBox(w + 0.07, 0.035, 0.045, trimHex, u, y + h * 0.5 + 0.025, zs * 0.99))
-    }
-    return out
+    return [partBox(w, h, 0.04, glassHex, u, y, z)]
   }
   const x = face === 'left' ? -flush : flush
-  const xs = face === 'left' ? -0.52 : 0.52
-  out.push(partBox(0.035, h, w, glassHex, x, y, u))
-  out.push(partBox(frameD, h + 0.045, w + 0.045, trimHex, x * 0.99, y, u))
-  out.push(partBox(sillD, 0.035, w + 0.07, trimHex, xs, y - h * 0.5 - 0.025, u))
-  if (withLintel) {
-    out.push(partBox(0.045, 0.035, w + 0.07, trimHex, xs * 0.99, y + h * 0.5 + 0.025, u))
-  }
-  return out
+  return [partBox(0.04, h, w, glassHex, x, y, u)]
 }
 
 /** Single window: glass + frame + sill + lintel on front (−Z). */

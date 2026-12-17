@@ -14,19 +14,30 @@ export type Ramp = {
 }
 
 /** Bump when Before bake hexes change so archetype caches rebuild. */
-export const PALETTE_BAKE_REV = 'n2'
+export const PALETTE_BAKE_REV = 'n3-materials'
 
 /** Prior maroon / lav After targets — wear ramps blend toward these. */
 export const AFTER = {
-  brick: '#8F3028',
-  brickSh: '#5A1F1C',
-  brickDeep: '#3E1512',
-  lav: '#6F6296',
-  lavSh: '#4A3F6E',
-  lavDeep: '#3A2F6E',
+  brick: '#9A5A4C',
+  brickSh: '#7A453A',
+  brickDeep: '#5E322C',
+  lav: '#8C7FA6',
+  lavSh: '#6F6296',
+  lavDeep: '#4A3F6E',
   creamSh: '#8F5E3E',
   windowViolet: '#3A2F6E',
 } as const
+
+/** Deindustrialization stage tones (discrete; no jitter). */
+export const ABANDONED_WALL = '#9A5A4C'
+export const SALT_BLOOM = '#D8CFC0'
+export const RUST_STREAK = '#B5622E'
+export const MOSS_DARK = '#7F8F5A'
+export const MOSS_MID = '#9AA77A'
+export const MOSS_LIGHT = '#C9D2A8'
+export const SHADOW_LAV = '#8C7FA6'
+export const MEADOW_GROUND = '#6B8F4E'
+export const ROOF_GREEN_MAT = '#7A9A5C'
 
 /** Brick (row / walkup) — New terracotta; deep → maroon After. */
 export const RAMP_BRICK: Ramp = {
@@ -140,10 +151,10 @@ export const RAMP_MAUVE: Ramp = {
   deep: AFTER.brickDeep,
 }
 
-/** Rust on metal / tanks / rails — keep existing decay rust. */
+/** Rust on metal / tanks / rails — abandoned streaks + deep reclaim. */
 export const RAMP_RUST: Ramp = {
   light: '#D0703E',
-  base: NEW.tankRust,
+  base: RUST_STREAK,
   shadow: '#8A3A1E',
   deep: '#6B2A18',
 }
@@ -179,9 +190,9 @@ export const SHADOW_WARM = '#C8B8D8'
 
 export const SMOKE_COLOR = NEW.smoke
 
-/** Stage dust / grime (New / Settled / Abandoned / Adopted) — unchanged decay shape. */
-export const STAGE_DUST = [0, 0.22, 0.35, 0.25] as const
-export const STAGE_GRIME = [0, 0.18, 0.55, 0.35] as const
+/** Stage dust / grime (New / Settled / Abandoned / Reclaimed) — keep in sync with wear shader. */
+export const STAGE_DUST = [0, 0.22, 0.38, 0.22] as const
+export const STAGE_GRIME = [0, 0.18, 0.58, 0.32] as const
 export const STAGE_GRIME_SCALE = 0.7
 
 /**

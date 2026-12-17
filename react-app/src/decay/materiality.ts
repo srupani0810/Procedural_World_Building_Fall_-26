@@ -208,11 +208,12 @@ export function createDefaultMateriality(): MaterialityParams {
     grime: defaultSurface(0.92),
     // No black streak / tar look — rain streaks off for city timeline.
     rainStreaks: { on: false, strength: 0 },
-    rust: defaultSurface(0.85),
+    rust: defaultSurface(0.9),
     chalk: defaultSurface(0.8),
-    salt: defaultSurface(0.55),
-    // No plants / moss / vegetation.
-    moss: { on: false, strength: 0 },
+    // Pale salt bloom at abandoned bases (shader samples uWearLayers2.x).
+    salt: defaultSurface(0.7),
+    // Moss / lichen on reclaimed lower + north faces (shader samples uWearLayers2.y).
+    moss: defaultSurface(0.85),
     missingPanel: defaultGeoLayer(0.85, 0.85, 2.5),
     debris: defaultGeoLayer(0.75, 0.7, 3.0),
     // No black tarps.

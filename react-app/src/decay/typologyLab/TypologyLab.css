@@ -5,6 +5,11 @@ body.typology-lab-open .decay-shell {
   pointer-events: none;
 }
 
+/* Keep Debug dock off the Variation grid while the lab is open. */
+body.typology-lab-open .decay-debug-panel {
+  display: none !important;
+}
+
 .typology-lab {
   position: absolute;
   inset: 0;
@@ -180,4 +185,84 @@ body.typology-lab-open .decay-shell {
   font-size: 10px;
   letter-spacing: 0.1em;
   color: #9a8a96;
+}
+
+.typology-lab-years {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #cbb9a8;
+}
+
+.typology-lab-years input[type='range'] {
+  width: 120px;
+  accent-color: #d12e1f;
+}
+
+.typology-lab-years span {
+  min-width: 1.6rem;
+  color: #f6ebd2;
+  font-variant-numeric: tabular-nums;
+}
+
+.typology-lab-stages {
+  flex: 0 0 auto;
+  border-top: 1px solid #2b1a24;
+  background: #10080c;
+  padding: 8px 14px 10px;
+}
+
+.typology-lab-stages-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.typology-lab-stages-title {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #d12e1f;
+  font-weight: 700;
+}
+
+.typology-lab-stages-labels {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  flex: 1;
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #cbb9a8;
+}
+
+.typology-lab-stages-canvas {
+  height: min(280px, 32vh);
+  min-height: 200px;
+  border: 1px solid #2b1a24;
+  background: #14090e;
+  overflow: hidden;
+}
+
+.typology-lab-variation {
+  flex: 0 0 auto;
+  border-top: 1px solid #2b1a24;
+  background: #10080c;
+  padding: 8px 14px 16px;
+  position: relative;
+  z-index: 3;
+}
+
+.typology-lab-variation-canvas {
+  height: 300px;
+  border: 1px solid #2b1a24;
+  background: #14090e;
 }
