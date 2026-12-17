@@ -1,5 +1,9 @@
 <p align="center"><a href="../README.md">← Back to README</a></p>
 
+<p align="center">
+  <img src="images/banners/run-it.svg" width="900" alt="Run It" />
+</p>
+
 # Run it
 
 Install, scripts and controls.

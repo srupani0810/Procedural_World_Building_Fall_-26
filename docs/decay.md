@@ -1,5 +1,9 @@
 <p align="center"><a href="../README.md">← Back to README</a></p>
 
+<p align="center">
+  <img src="images/banners/decay.svg" width="900" alt="How Decay Works" />
+</p>
+
 # How decay works
 
 The absence clock, the four stages, wear, texture versus geometry, and Phase 2 adoption.

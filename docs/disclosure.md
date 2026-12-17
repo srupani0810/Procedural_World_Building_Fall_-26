@@ -1,5 +1,9 @@
 <p align="center"><a href="../README.md">← Back to README</a></p>
 
+<p align="center">
+  <img src="images/banners/disclosure.svg" width="900" alt="Disclosure" />
+</p>
+
 # AI and asset disclosure
 
 What AI wrote, what was downloaded, and what is mine. Not graded.

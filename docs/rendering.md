@@ -1,5 +1,9 @@
 <p align="center"><a href="../README.md">← Back to README</a></p>
 
+<p align="center">
+  <img src="images/banners/rendering.svg" width="900" alt="Rendering" />
+</p>
+
 # Rendering: LOD, shaders, Jump In
 
 Level of detail, the Illustration view, roads, and the street-level walk.

@@ -1,5 +1,9 @@
 <p align="center"><a href="../README.md">← Back to README</a></p>
 
+<p align="center">
+  <img src="images/banners/generation.svg" width="900" alt="Generation" />
+</p>
+
 # How the city is generated
 
 Terrain, roads, plots, fields, land use and the typology grammar, with the key parameters at every step.

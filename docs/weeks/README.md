@@ -1,5 +1,9 @@
 <p align="center"><a href="../../README.md">← Back to README</a></p>
 
+<p align="center">
+  <img src="../images/banners/weeks.svg" width="900" alt="Weekly Progress" />
+</p>
+
 # Weekly progress
 
 Build log by class, from Class 01 to Class 05.

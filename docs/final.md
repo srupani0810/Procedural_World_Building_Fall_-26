@@ -1,5 +1,9 @@
 <p align="center"><a href="../README.md">← Back to README</a></p>
 
+<p align="center">
+  <img src="images/banners/final.svg" width="900" alt="Final Demo" />
+</p>
+
 # Final demo
 
 The end-of-semester demo of DECAY: Phase 1 (48 s of decay) followed by Phase 2 (adoption).

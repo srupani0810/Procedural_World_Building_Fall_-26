@@ -1,5 +1,9 @@
 <p align="center"><a href="../README.md">← Back to README</a></p>
 
+<p align="center">
+  <img src="images/banners/journey.svg" width="900" alt="Learning Journey" />
+</p>
+
 # Learning journey
 
 Where I started, what I learned, what went wrong, and where I ended up.

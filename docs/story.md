@@ -1,5 +1,9 @@
 <p align="center"><a href="../README.md">← Back to README</a></p>
 
+<p align="center">
+  <img src="images/banners/story.svg" width="900" alt="The Story" />
+</p>
+
 # The story of DECAY
 
 *A town after deindustrialization, and what you are allowed to do in it.*

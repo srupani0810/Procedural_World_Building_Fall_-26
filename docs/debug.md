@@ -1,5 +1,9 @@
 <p align="center"><a href="../README.md">← Back to README</a></p>
 
+<p align="center">
+  <img src="images/banners/debug.svg" width="900" alt="Debug Layers" />
+</p>
+
 # Debug layers
 
 Every overlay and readout used to keep track of the simulations.

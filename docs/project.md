@@ -1,5 +1,9 @@
 <p align="center"><a href="../README.md">← Back to README</a></p>
 
+<p align="center">
+  <img src="images/banners/project.svg" width="900" alt="The Project" />
+</p>
+
 # The project
 
 The premise, the three rules, and how the system is organised.
