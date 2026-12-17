@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>When the work leaves, the buildings stay.</strong>
+  <strong>After deindustrialization, the factories go quiet and the shells remain.</strong>
 </p>
 
 <p align="center">
