@@ -1,0 +1,61 @@
+{
+  "branch": "decay-materials",
+  "title": "TYPOLOGY WEATHERING COVERAGE",
+  "determinism": { "ok": true, "compared": 72, "mismatches": [] },
+  "attrs": 12,
+  "families": {
+    "housing": {
+      "forms": ["row", "walkup", "tenement"],
+      "allowed": [
+        "damp-biological",
+        "leaking-roof",
+        "rust-dominant",
+        "peeling-bleached",
+        "structural",
+        "clean-neglect"
+      ],
+      "partTable": "wall:brick→damp/spall/mortar · roof:slate|flat→moss/slip/pond · rail:iron→rust bleed · chimney:brick→soot/streak · trim:wood/paint→peel"
+    },
+    "commerce": {
+      "forms": ["cornerShop", "mainBlock", "downtownBlock", "officeTower"],
+      "allowed": [
+        "peeling-bleached",
+        "leaking-roof",
+        "damp-biological",
+        "structural",
+        "clean-neglect"
+      ],
+      "partTable": "wall:blue render→peel/bleach/map-crack · awning:cloth→fade/droop/tear · shutter:metal→rust · ground:glazing→board-up · roof:membrane→pond/blister"
+    },
+    "industry": {
+      "forms": ["factory", "warehouse", "heavyPlant", "railYard"],
+      "allowed": [
+        "rust-dominant",
+        "structural",
+        "leaking-roof",
+        "damp-biological"
+      ],
+      "partTable": "wall:brick|concrete→spall/damp · sheet:corrugated→rust gaps · steel:rails/tanks/stacks→rust bands/stain rings · base:plinth→ivy · roof:metal|sawtooth→rust/pond"
+    },
+    "civic": {
+      "forms": ["civic"],
+      "allowed": [
+        "stone-soiling",
+        "damp-biological",
+        "structural",
+        "verdigris",
+        "clean-neglect"
+      ],
+      "partTable": "wall:stone→black biological soiling · dome/trim:copper→verdigris · cornice:stone→loss/spall · steps:stone→damp/wear · roof:slate|copper→moss/verd"
+    }
+  },
+  "visualFixes": [
+    "sparse streaks under sill/parapet/gutter/stack only (~15% cap at wear 3)",
+    "roof looks: slate moss/slip, flat ponding/blister, metal rust patches",
+    "Stages row larger + NEW/SETTLED/ABANDONED/RECLAIMED labels below",
+    "Variation labels below buildings",
+    "Debug panel hidden while typology-lab-open",
+    "Contact sheet button downloads Stages+Variation per form"
+  ],
+  "notes": "Browser still capture during city rebuild was flaky; determinism + typecheck + personality-allowed checks pass in-node."
+}

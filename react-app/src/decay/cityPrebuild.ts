@@ -79,6 +79,20 @@ export function getCityPrebuildProgress(): CityPrebuildProgress {
   return lastProgress
 }
 
+/** Push stage progress from outside prebuild (GPU buffers / shader / first frame). */
+export function setCityPrebuildProgress(p: CityPrebuildProgress): void {
+  const next = {
+    progress: Math.max(lastProgress.progress, Math.max(0, Math.min(1, p.progress))),
+    label: p.label,
+  }
+  emit(next)
+}
+
+/** Reset progress when returning to welcome so the next load can start at 0. */
+export function resetCityPrebuildProgress(): void {
+  emit({ progress: 0, label: 'Idle' })
+}
+
 export function cityPrebuildCacheKey(input: CityPrebuildInput): string {
   const genKey = decayCityGenKey(input.roads, input.terrain, input.resetToken)
   const morphKey = decayCityMorphKey(input.roads)
@@ -170,9 +184,10 @@ export function waitForPaint(): Promise<void> {
 
 async function runPrebuild(input: CityPrebuildInput): Promise<void> {
   const t0 = performance.now()
-  emit({ progress: 0, label: 'Starting…' })
+  // Cap at 0.9 — GPU buffers / shader compile / first frame fill 0.9→1.0 in App.
+  emit({ progress: 0, label: 'Graph…' })
   await yieldToBrowser()
-  emit({ progress: 0.02, label: 'Roads…' })
+  emit({ progress: 0.04, label: 'Graph…' })
   await yieldToBrowser()
 
   const genKey = decayCityGenKey(input.roads, input.terrain, input.resetToken)
@@ -204,7 +219,7 @@ async function runPrebuild(input: CityPrebuildInput): Promise<void> {
     }
     seedDecayGraphCache(graphEntry)
   }
-  emit({ progress: 0.12, label: 'Blocks…' })
+  emit({ progress: 0.14, label: 'Districts…' })
   await yieldToBrowser()
 
   const graph = graphEntry.graph
@@ -212,7 +227,7 @@ async function runPrebuild(input: CityPrebuildInput): Promise<void> {
   let morphLand = peekDecayMorphLandCache(morphLandKey)
   if (!morphLand) {
     const morph = buildMorphology(graph, input.roads, heightAt, emptyMorphCache())
-    emit({ progress: 0.28, label: 'Land use…' })
+    emit({ progress: 0.26, label: 'Plots…' })
     await yieldToBrowser()
     const land0 = assignLandUse(morph.plots, graph, input.roads, undefined, {
       seed: input.roads.variationSeed,
@@ -231,7 +246,7 @@ async function runPrebuild(input: CityPrebuildInput): Promise<void> {
     morphLand = { key: morphLandKey, morph, land0 }
     if (graph.nodes.length > 0) seedDecayMorphLandCache(morphLand)
   }
-  emit({ progress: 0.36, label: 'Plots…' })
+  emit({ progress: 0.36, label: 'Land use…' })
   await yieldToBrowser()
 
   const varied = applyPlotVariation(
@@ -263,7 +278,7 @@ async function runPrebuild(input: CityPrebuildInput): Promise<void> {
   })
 
   if (peekSeedBuildCache(buildKey)) {
-    emit({ progress: 1, label: 'Ready' })
+    emit({ progress: 0.9, label: 'Instances…' })
     console.info(
       '[decay-build] prebuild cache hit',
       Math.round(performance.now() - t0) + 'ms',
@@ -271,7 +286,7 @@ async function runPrebuild(input: CityPrebuildInput): Promise<void> {
     return
   }
 
-  emit({ progress: 0.4, label: 'Buildings…' })
+  emit({ progress: 0.42, label: 'Buildings…' })
   await yieldToBrowser()
 
   const built = await buildBuildingsAsync(
@@ -287,17 +302,17 @@ async function runPrebuild(input: CityPrebuildInput): Promise<void> {
       cityFieldsById: cityFields.byId,
       heightRange: input.view.heightRange ?? 0.55,
       towerCount: input.view.towerCount ?? 4,
-      yieldEveryMs: 30,
+      yieldEveryMs: 8,
       onProgress: (t) => {
         emit({
-          progress: 0.4 + 0.55 * Math.max(0, Math.min(1, t)),
-          label: 'Buildings…',
+          progress: 0.42 + 0.42 * Math.max(0, Math.min(1, t)),
+          label: t < 0.85 ? 'Buildings…' : 'Typologies…',
         })
       },
     },
   )
   seedSeedBuildCache(buildKey, built)
-  emit({ progress: 1, label: 'Ready' })
+  emit({ progress: 0.9, label: 'Instances…' })
   console.info(
     '[decay-build] prebuild',
     Math.round(performance.now() - t0) + 'ms',
@@ -312,7 +327,7 @@ async function runPrebuild(input: CityPrebuildInput): Promise<void> {
 export function ensureCityPrebuild(input: CityPrebuildInput): Promise<void> {
   const key = cityPrebuildCacheKey(input)
   if (isCityPrebuilt(input)) {
-    emit({ progress: 1, label: 'Ready' })
+    emit({ progress: 0.9, label: 'Instances…' })
     return Promise.resolve()
   }
   if (inflight?.key === key) return inflight.promise
@@ -324,23 +339,12 @@ export function ensureCityPrebuild(input: CityPrebuildInput): Promise<void> {
 }
 
 /**
- * Idle-time warm after the title sequence. Short slices so the welcome animation
- * does not stutter. Safe to interrupt — Enter joins the same inflight promise.
+ * Idle-time warm after welcome first paint. Short slices so CTAs stay responsive.
+ * Safe to interrupt — Enter joins the same inflight promise.
  */
 export function startIdleCityPrebuild(input: CityPrebuildInput): void {
   if (isCityPrebuilt(input) || inflight) return
   const key = cityPrebuildCacheKey(input)
-  const ric =
-    typeof window !== 'undefined'
-      ? (
-          window as Window & {
-            requestIdleCallback?: (
-              cb: (deadline: { timeRemaining: () => number }) => void,
-              opts?: { timeout: number },
-            ) => number
-          }
-        ).requestIdleCallback
-      : undefined
 
   const kick = () => {
     if (inflight || isCityPrebuilt(input)) return
@@ -350,9 +354,6 @@ export function startIdleCityPrebuild(input: CityPrebuildInput): void {
     inflight = { key, promise }
   }
 
-  if (typeof ric === 'function') {
-    ric(() => kick(), { timeout: 2500 })
-  } else {
-    window.setTimeout(kick, 120)
-  }
+  // Yield so welcome hover/clicks win the main thread.
+  window.setTimeout(kick, 0)
 }

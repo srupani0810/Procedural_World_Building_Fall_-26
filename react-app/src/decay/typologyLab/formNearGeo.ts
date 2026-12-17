@@ -71,9 +71,33 @@ function asGrammarForm(form: BuildingFormId): GrammarFormId {
   return form as GrammarFormId
 }
 
+/** Land-use string for rules from building form family. */
+export function landUseForForm(form?: BuildingFormId): string {
+  if (!form) return 'housing'
+  if (
+    form === 'factory' ||
+    form === 'warehouse' ||
+    form === 'heavyPlant' ||
+    form === 'railYard'
+  ) {
+    return 'industry'
+  }
+  if (
+    form === 'cornerShop' ||
+    form === 'mainBlock' ||
+    form === 'downtownBlock' ||
+    form === 'officeTower'
+  ) {
+    return 'commerce'
+  }
+  if (form === 'civic') return 'civic'
+  return 'housing'
+}
+
 /** Lab variants = 12 distinct site conditions (not seed rolls). */
 function labCtx(variantIndex: number, form?: BuildingFormId) {
   const i = Math.max(0, Math.min(11, variantIndex))
+  const landUse = landUseForForm(form)
   // Civic: pair each of 6 kinds with a site that triggers CIVIC_KIND_FROM_SITE.
   // Indices 0–5 and 6–11 cycle the same six kinds (budget 6).
   if (form === 'civic') {
@@ -161,6 +185,7 @@ function labCtx(variantIndex: number, form?: BuildingFormId) {
       roadAccess: s.roadAccess,
       roadClass: s.nearMain ? 3 : 1,
       nearMain: s.nearMain,
+      landUse,
     }
   }
   const centrality = 0.15 + (i / 11) * 0.8
@@ -170,7 +195,7 @@ function labCtx(variantIndex: number, form?: BuildingFormId) {
     corner: i % 3 === 0,
     heightField: centrality,
     centrality,
-    preferIndustrialProps: true,
+    preferIndustrialProps: landUse === 'industry',
     plotWidth: w,
     plotDepth: d,
     plotArea: w * d,
@@ -179,7 +204,197 @@ function labCtx(variantIndex: number, form?: BuildingFormId) {
     flatness: 0.4 + (i % 5) * 0.1,
     roadAccess: centrality,
     roadClass: i >= 8 ? 3 : i >= 4 ? 2 : 1,
+    landUse,
   }
+}
+
+/**
+ * 16 site contexts for the Variation grid — continuous site fields only
+ * (no seed % N decisions). Land use stays with the form’s family; site
+ * knobs spread the form’s allowed WEATHERING_PERSONALITY set.
+ */
+export function variationCtxForIndex(index: number, form?: BuildingFormId) {
+  const i = Math.max(0, Math.min(15, index | 0))
+  const base = labCtx(i % 12, form)
+  const landUse = landUseForForm(form)
+  const band = Math.floor(i / 4)
+  const slot = i % 4
+  const jitter = slot / 3
+  // Shared continuous knobs; family-specific emphasis below.
+  const dampish = {
+    wear: 2.15 + jitter * 0.2,
+    centrality: 0.18 + jitter * 0.12,
+    flatness: 0.12 + jitter * 0.08,
+    roadAccess: 0.12 + jitter * 0.1,
+    heightField: 0.72 + jitter * 0.15,
+    plotWidth: 8 + slot,
+    plotDepth: 20 + slot * 2,
+    plotArea: (8 + slot) * (20 + slot * 2),
+    nearMain: false,
+    corner: false,
+    districtId: 0,
+    districtNoise: 0.08 + jitter * 0.1,
+  }
+  const leakish = {
+    wear: 1.95 + jitter * 0.12,
+    centrality: 0.35 + jitter * 0.1,
+    flatness: 0.92,
+    roadAccess: 0.55 + jitter * 0.1,
+    heightField: 0.25 + jitter * 0.08,
+    plotWidth: 16 + slot,
+    plotDepth: 12,
+    plotArea: (16 + slot) * 12,
+    nearMain: true,
+    corner: slot === 0,
+    districtId: 2,
+    districtNoise: 0.35 + jitter * 0.1,
+  }
+  const rusty = {
+    wear: 2.05 + jitter * 0.15,
+    centrality: 0.28 + jitter * 0.1,
+    flatness: 0.7,
+    roadAccess: 0.7 + jitter * 0.1,
+    heightField: 0.3 + jitter * 0.08,
+    plotWidth: 18 + slot * 2,
+    plotDepth: 24 + slot,
+    plotArea: (18 + slot * 2) * (24 + slot),
+    nearMain: true,
+    corner: slot === 1,
+    districtId: 3,
+    districtNoise: 0.4 + jitter * 0.12,
+    preferIndustrialProps: true,
+  }
+  const peely = {
+    wear: 2.1 + jitter * 0.2,
+    centrality: 0.48 + jitter * 0.12,
+    flatness: 0.65 + jitter * 0.08,
+    roadAccess: 0.55 + jitter * 0.12,
+    heightField: 0.45 + jitter * 0.08,
+    plotWidth: 14 + slot * 2,
+    plotDepth: 16 + slot,
+    plotArea: (14 + slot * 2) * (16 + slot),
+    nearMain: true,
+    corner: slot === 0,
+    districtId: 4,
+    districtNoise: 0.55 + jitter * 0.12,
+  }
+  const cleanish = {
+    wear: 1.8 + jitter * 0.12,
+    centrality: 0.82 + jitter * 0.06,
+    flatness: 0.68,
+    roadAccess: 0.85,
+    heightField: 0.5,
+    plotWidth: 12,
+    plotDepth: 15,
+    plotArea: 180,
+    nearMain: true,
+    corner: false,
+    districtId: 5,
+    districtNoise: 0.88,
+  }
+  const structuralish = {
+    wear: 2.85 + jitter * 0.1,
+    centrality: 0.1 + jitter * 0.06,
+    flatness: 0.72,
+    roadAccess: 0.45,
+    heightField: 0.22,
+    plotWidth: 10,
+    plotDepth: 12,
+    plotArea: 120,
+    nearMain: false,
+    corner: slot === 3,
+    districtId: 2,
+    districtNoise: 0.28,
+  }
+  const stoneish = {
+    wear: 2.2 + jitter * 0.15,
+    centrality: 0.55 + jitter * 0.1,
+    flatness: 0.5,
+    roadAccess: 0.35 + jitter * 0.1,
+    heightField: 0.55,
+    plotWidth: 22 + slot,
+    plotDepth: 26,
+    plotArea: (22 + slot) * 26,
+    nearMain: true,
+    corner: false,
+    districtId: 1,
+    districtNoise: 0.2 + jitter * 0.1,
+  }
+  const verdish = {
+    wear: 2.4 + jitter * 0.15,
+    centrality: 0.4 + jitter * 0.1,
+    flatness: 0.6,
+    roadAccess: 0.5,
+    heightField: 0.4,
+    plotWidth: 20,
+    plotDepth: 24,
+    plotArea: 480,
+    nearMain: true,
+    corner: slot === 0,
+    districtId: 3,
+    districtNoise: 0.45,
+  }
+
+  let site = dampish
+  if (landUse === 'housing') {
+    site =
+      band === 0
+        ? dampish
+        : band === 1
+          ? leakish
+          : band === 2
+            ? rusty
+            : slot < 2
+              ? cleanish
+              : structuralish
+  } else if (landUse === 'commerce') {
+    site =
+      band === 0
+        ? peely
+        : band === 1
+          ? leakish
+          : band === 2
+            ? dampish
+            : slot < 2
+              ? cleanish
+              : structuralish
+  } else if (landUse === 'industry') {
+    site =
+      band === 0
+        ? rusty
+        : band === 1
+          ? structuralish
+          : band === 2
+            ? leakish
+            : dampish
+  } else {
+    // civic
+    site =
+      band === 0
+        ? stoneish
+        : band === 1
+          ? dampish
+          : band === 2
+            ? verdish
+            : slot < 2
+              ? cleanish
+              : structuralish
+  }
+
+  return {
+    ...base,
+    ...site,
+    landUse,
+  }
+}
+
+export function variationPlotId(
+  form: BuildingFormId,
+  seed: number,
+  index: number,
+): number {
+  const fi = Math.max(0, TYPOLOGY_FORMS.indexOf(form))
+  return Math.abs(seed | 0) * 97 + index * 173 + fi * 19 + 901
 }
 
 /** Recipe caption under each lab building. */
@@ -301,6 +516,12 @@ export function attachTypologyWearAttrs(
   form: BuildingFormId,
   seed: number,
   variantIndex: number,
+  opts?: {
+    /** Override plot id used for aSeed (Variation grid). */
+    plotId?: number
+    /** Override land-use class: 0 industry, 1 commerce, 2 housing, 3 civic. */
+    landUse?: number
+  },
 ): BufferGeometry {
   const g = geo
   const n = g.getAttribute('position').count
@@ -313,9 +534,12 @@ export function attachTypologyWearAttrs(
   const lit = new Float32Array(n)
   const claim = new Float32Array(n * 3)
   const mid = wallFamilyIdForBuilding(form)
-  const s = seedFromPlot(plotIdFor(form, seed, variantIndex))
+  const plot =
+    opts?.plotId ?? plotIdFor(form, seed, variantIndex)
+  const s = seedFromPlot(plot)
   const land =
-    form === 'factory' ||
+    opts?.landUse ??
+    (form === 'factory' ||
     form === 'warehouse' ||
     form === 'heavyPlant' ||
     form === 'railYard'
@@ -327,7 +551,7 @@ export function attachTypologyWearAttrs(
         ? 1
         : form === 'civic'
           ? 3
-          : 2
+          : 2)
   const wear = Math.max(0, Math.min(3, stage))
   for (let i = 0; i < n; i++) {
     wears[i] = wear

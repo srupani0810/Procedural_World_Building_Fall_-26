@@ -70,6 +70,9 @@ export function claimVacateProfile(claim: PlayerClaim): BuildingVacateProfile {
     steep: 0,
     small: 0,
     industry: 0,
+    commerce: 0,
+    housing: 0,
     noise: 0,
+    lingerSettled: false,
   }
 }

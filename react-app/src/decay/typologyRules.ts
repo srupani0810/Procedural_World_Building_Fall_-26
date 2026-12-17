@@ -14,6 +14,7 @@ import type {
   PropKind,
   RoofKind,
   TrimSet,
+  WeatheringPersonalityId,
 } from './typologyGrammar.ts'
 
 /* ── Named constants ───────────────────────────────────────────────────── */
@@ -807,6 +808,497 @@ const INSTANCE_SCALE_FROM_PLOT: TypologyRule = {
   },
 }
 
+/**
+ * Moisture from site — low flatness, low road access, deep/shaded lots,
+ * dense/tall blocks (heightField), near parks/farm (district), industry yards.
+ */
+const MOISTURE_FROM_SITE: TypologyRule = {
+  name: 'MOISTURE_FROM_SITE',
+  inputs: [
+    'flatness',
+    'roadAccess',
+    'plotDepth',
+    'plotWidth',
+    'landUse',
+    'wear',
+    'heightField',
+    'districtId',
+  ],
+  output: 'moisture',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const { w, d } = siteDims(ctx)
+    const lowFlat = 1 - clamp01(ctx.flatness)
+    const lowAccess = 1 - clamp01(ctx.roadAccess)
+    const deepShade = clamp01((d / Math.max(1, w) - 0.8) / 1.4)
+    const denseBlock = clamp01(ctx.heightField) * 0.12
+    // District bands 0–1 housing with parks nearby; 4–5 commerce; farm-ish low id noise.
+    const nearGreen =
+      ctx.districtId <= 1 ? 0.1 : ctx.landUse === 'park' || ctx.landUse === 'farm' ? 0.14 : 0
+    const industryYard =
+      ctx.landUse === 'industry' || ctx.landUse === 'yard' ? 0.12 : 0
+    const wearPull = clamp01(ctx.wear / 3) * 0.15
+    const moisture = clamp01(
+      lowFlat * 0.32 +
+        lowAccess * 0.24 +
+        deepShade * 0.18 +
+        denseBlock +
+        nearGreen +
+        industryYard +
+        wearPull,
+    )
+    draft.moisture = moisture
+    push(
+      trace,
+      'MOISTURE_FROM_SITE',
+      `flat ${ctx.flatness.toFixed(2)} road ${ctx.roadAccess.toFixed(2)} depthRatio ${(d / w).toFixed(2)} hf ${ctx.heightField.toFixed(2)} dist ${ctx.districtId} land ${ctx.landUse}`,
+      `moisture ${moisture.toFixed(3)}`,
+      'low flatness + low access + shade/dense/green/industry → more moisture',
+    )
+  },
+}
+
+/**
+ * Facade exposure vs fixed prevailing rain from SW.
+ * Rain faces streak/erode faster; sheltered north faces grow biology faster.
+ * Continuous 0–1 (high = rain-exposed). No seed/% rolls.
+ */
+const EXPOSURE: TypologyRule = {
+  name: 'EXPOSURE',
+  inputs: ['corner', 'plotWidth', 'plotDepth', 'roadAccess', 'nearMain'],
+  output: 'exposure',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const { w, d } = siteDims(ctx)
+    // Wider SW-facing frontage proxy: wider plots + open road + corner catch more rain.
+    const openFront = clamp01(ctx.roadAccess) * 0.35 + (ctx.nearMain ? 0.15 : 0)
+    const aspect = clamp01(w / Math.max(1, d))
+    const cornerCatch = ctx.corner ? 0.18 : 0
+    const exposure = clamp01(0.28 + openFront + aspect * 0.25 + cornerCatch)
+    draft.exposure = exposure
+    push(
+      trace,
+      'EXPOSURE',
+      `prevailing SW · road ${ctx.roadAccess.toFixed(2)} aspect ${(w / d).toFixed(2)} corner ${ctx.corner} main ${ctx.nearMain}`,
+      `exposure ${exposure.toFixed(3)}`,
+      'rain-exposed faces streak faster; north/sheltered faces grow biology',
+    )
+  },
+}
+
+/**
+ * Core lots stay maintained longer (later onset); outer + industry lose upkeep first.
+ * Output: maintenanceLag years 0–12 (added to mechanism onset in lab traces).
+ * City intro clock still hard-caps with STAGE_CAP_NEW / STAGE_CAP_SETTLED in timeline.ts.
+ */
+const MAINTENANCE_HISTORY: TypologyRule = {
+  name: 'MAINTENANCE_HISTORY',
+  inputs: ['centrality', 'landUse', 'roadAccess'],
+  output: 'maintenanceLag',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const core = clamp01(ctx.centrality)
+    const industry =
+      ctx.landUse === 'industry' || ctx.landUse === 'yard' ? 1 : 0
+    const housing = ctx.landUse === 'housing' ? 1 : 0
+    // Industry / rim: lag ≈ 0. Core housing: up to ~12 years later onset.
+    const lag = clamp01(core * 0.55 + housing * 0.35 - industry * 0.5) * 12
+    draft.maintenanceLag = lag
+    push(
+      trace,
+      'MAINTENANCE_HISTORY',
+      `c ${ctx.centrality.toFixed(2)} land ${ctx.landUse} road ${ctx.roadAccess.toFixed(2)}`,
+      `maintenanceLag ${lag.toFixed(1)}y`,
+      'core/housing kept longer; industry/rim first; capped by STAGE_CAP_NEW/SETTLED',
+    )
+  },
+}
+
+/**
+ * Neighbor blight proxy — outer / low-centrality lots age up to 20% faster.
+ * Full live neighbor graph is open; site fields stand in deterministically.
+ */
+const NEIGHBOR_CONTAGION: TypologyRule = {
+  name: 'NEIGHBOR_CONTAGION',
+  inputs: ['centrality', 'landUse', 'districtNoise'],
+  output: 'contagion',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const rim = 1 - clamp01(ctx.centrality)
+    const industry =
+      ctx.landUse === 'industry' || ctx.landUse === 'yard' ? 1 : 0
+    const blightField = clamp01(ctx.districtNoise)
+    // 1.0 … 1.2
+    const contagion = 1 + Math.min(0.2, rim * 0.12 + industry * 0.06 + blightField * 0.04)
+    draft.contagion = contagion
+    push(
+      trace,
+      'NEIGHBOR_CONTAGION',
+      `rim ${(rim).toFixed(2)} land ${ctx.landUse} districtNoise ${ctx.districtNoise.toFixed(2)}`,
+      `contagion ×${contagion.toFixed(3)}`,
+      'abandoned-neighbor proxy ages the lot up to 20% faster (deterministic)',
+    )
+  },
+}
+
+/** Family material + allowed-personality profile (lab tooltip / rule filter). */
+export type FormWeatherProfile = {
+  family: 'housing' | 'commerce' | 'industry' | 'civic'
+  /** Part → material → failure modes for lab trace. */
+  partTable: string
+  allowed: readonly WeatheringPersonalityId[]
+}
+
+export function formWeatherProfile(form: GrammarFormId): FormWeatherProfile {
+  switch (form) {
+    case 'row':
+    case 'walkup':
+    case 'tenement':
+      return {
+        family: 'housing',
+        partTable:
+          'wall:brick→damp/spall/mortar · roof:slate|flat→moss/slip/pond · rail:iron→rust bleed · chimney:brick→soot/streak · trim:wood/paint→peel',
+        allowed: [
+          'damp-biological',
+          'leaking-roof',
+          'rust-dominant',
+          'peeling-bleached',
+          'structural',
+          'clean-neglect',
+        ],
+      }
+    case 'cornerShop':
+    case 'mainBlock':
+    case 'downtownBlock':
+    case 'officeTower':
+      return {
+        family: 'commerce',
+        partTable:
+          'wall:blue render→peel/bleach/map-crack · awning:cloth→fade/droop/tear · shutter:metal→rust · ground:glazing→board-up · roof:membrane→pond/blister',
+        allowed: [
+          'peeling-bleached',
+          'leaking-roof',
+          'damp-biological',
+          'structural',
+          'clean-neglect',
+        ],
+      }
+    case 'factory':
+    case 'warehouse':
+    case 'heavyPlant':
+    case 'railYard':
+      return {
+        family: 'industry',
+        partTable:
+          'wall:brick|concrete→spall/damp · sheet:corrugated→rust gaps · steel:rails/tanks/stacks→rust bands/stain rings · base:plinth→ivy · roof:metal|sawtooth→rust/pond',
+        allowed: [
+          'rust-dominant',
+          'structural',
+          'leaking-roof',
+          'damp-biological',
+        ],
+      }
+    case 'civic':
+    default:
+      return {
+        family: 'civic',
+        partTable:
+          'wall:stone→black biological soiling · dome/trim:copper→verdigris · cornice:stone→loss/spall · steps:stone→damp/wear · roof:slate|copper→moss/verd',
+        allowed: [
+          'stone-soiling',
+          'damp-biological',
+          'structural',
+          'verdigris',
+          'clean-neglect',
+        ],
+      }
+  }
+}
+
+/**
+ * Material failure by part — wall / roof / metal / glass each have their own
+ * mode, scaled by moisture + wear. Thresholds only (no seed % N).
+ * Trace documents the form's part→material→failure table.
+ */
+const MATERIAL_FAILURE_BY_PART: TypologyRule = {
+  name: 'MATERIAL_FAILURE_BY_PART',
+  inputs: ['form', 'wear', 'moisture', 'landUse', 'roof'],
+  output: 'failureWall/Roof/Metal/Glass',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const moisture = draft.moisture ?? 0.35
+    const exposure = draft.exposure ?? 0.45
+    const lagY = draft.maintenanceLag ?? 0
+    const contagion = draft.contagion ?? 1
+    const wearN = clamp01(
+      Math.max(0, ctx.wear / 3 - lagY / 60) * contagion,
+    )
+    const profile = formWeatherProfile(ctx.form)
+    const industry = profile.family === 'industry' ? 1 : 0
+    const housing = profile.family === 'housing' ? 1 : 0
+    const commerce = profile.family === 'commerce' ? 1 : 0
+    const civic = profile.family === 'civic' ? 1 : 0
+    const wallBase =
+      industry ? 0.55 : civic ? 0.38 : commerce ? 0.48 : 0.45
+    const failureWall = clamp01(
+      wallBase *
+        (0.35 + 0.65 * moisture) *
+        (0.25 + 0.75 * wearN) *
+        (0.85 + 0.15 * exposure) *
+        (1 - housing * 0.35),
+    )
+    const roofKind = draft.roof ?? 'flatCornice'
+    const membrane =
+      roofKind === 'flatCornice' || roofKind === 'sawtooth' ? 0.15 : 0
+    const failureRoof = clamp01(
+      (0.4 + membrane) * (0.3 + 0.7 * wearN) * (0.45 + 0.55 * moisture),
+    )
+    const failureMetal = clamp01(
+      (0.25 + industry * 0.45 + civic * 0.2) *
+        (0.2 + 0.8 * wearN) *
+        (0.4 + 0.6 * moisture) *
+        (0.8 + 0.2 * exposure),
+    )
+    const failureGlass = clamp01(
+      (0.3 + 0.2 * industry + commerce * 0.15) *
+        Math.max(0, wearN - 0.22) *
+        (0.5 + 0.5 * moisture) *
+        (0.75 + 0.25 * exposure),
+    )
+    draft.failureWall = failureWall
+    draft.failureRoof = failureRoof
+    draft.failureMetal = failureMetal
+    draft.failureGlass = failureGlass
+    push(
+      trace,
+      'MATERIAL_FAILURE_BY_PART',
+      `form ${ctx.form} (${profile.family}) roof ${roofKind} moisture ${moisture.toFixed(2)} exposure ${exposure.toFixed(2)} lag ${lagY.toFixed(1)}y ×${contagion.toFixed(2)} wear ${ctx.wear.toFixed(2)}`,
+      `wall ${failureWall.toFixed(2)} roof ${failureRoof.toFixed(2)} metal ${failureMetal.toFixed(2)} glass ${failureGlass.toFixed(2)} · ${profile.partTable}`,
+      'part→material→failure table per form; modes scale by moisture/wear only',
+    )
+  },
+}
+
+/**
+ * STRUCTURAL_FAILURE_FROM_SITE — weak points fail first on qualifying lots.
+ * Industry/outer + structural/leaking-roof personalities lead; ~30–40% damaged;
+ * each loses ≤~12% volume (shader bites + overlay debris). Partial only.
+ */
+const STRUCTURAL_FAILURE_FROM_SITE: TypologyRule = {
+  name: 'STRUCTURAL_FAILURE_FROM_SITE',
+  inputs: [
+    'form',
+    'wear',
+    'centrality',
+    'personality',
+    'maintenanceLag',
+    'contagion',
+  ],
+  output: 'structuralBite/DebrisAmt',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const profile = formWeatherProfile(ctx.form)
+    const industry = profile.family === 'industry' ? 1 : 0
+    const housing = profile.family === 'housing' ? 1 : 0
+    // Outer lots ≈ low centrality (rim proxy — no separate rim field on RuleInputs).
+    const rim = clamp01(1 - (ctx.centrality ?? 0.5))
+    const lagY = draft.maintenanceLag ?? 0
+    const contagion = draft.contagion ?? 1
+    const wearN = clamp01(Math.max(0, ctx.wear / 3 - lagY / 80) * contagion)
+    const pers = draft.weatheringPersonality ?? 'clean-neglect'
+    const weakPers =
+      pers === 'structural' || pers === 'leaking-roof' ? 1 : 0
+    const structW = draft.personalityWeights?.structural ?? 0
+    const leakW = draft.personalityWeights?.leak ?? 0
+    const qualifyScore =
+      0.28 +
+      industry * 0.22 +
+      rim * 0.18 +
+      weakPers * 0.16 +
+      (structW + leakW) * 0.12 +
+      wearN * 0.25 -
+      housing * 0.12 -
+      (lagY > 8 ? 0.08 : 0)
+    const h = plotHash01(ctx.plotId, 71)
+    // ~30–40% of buildings when wear is mid-high.
+    const damaged = h < clamp01(qualifyScore) * 0.95 && wearN > 0.28
+    const biteCount = damaged
+      ? 1 + (plotHash01(ctx.plotId, 73) > 0.55 ? 1 : 0) + (plotHash01(ctx.plotId, 79) > 0.78 ? 1 : 0)
+      : 0
+    const volumeLost = damaged
+      ? Math.min(0.12, 0.04 + wearN * 0.06 + biteCount * 0.02)
+      : 0
+    draft.structuralDamaged = damaged ? 1 : 0
+    draft.structuralBites = biteCount
+    draft.structuralVolume = volumeLost
+    push(
+      trace,
+      'STRUCTURAL_FAILURE_FROM_SITE',
+      `form ${ctx.form} rim ${rim.toFixed(2)} pers ${pers} lag ${lagY.toFixed(1)}y ×${contagion.toFixed(2)} wear ${ctx.wear.toFixed(2)}`,
+      damaged
+        ? `damaged bites ${biteCount} vol≤${(volumeLost * 100).toFixed(0)}% · weak parapet/roof/corner first`
+        : 'intact (not selected)',
+      'industry/outer + structural/leak lead; ≤12% volume; debris at base',
+    )
+  },
+}
+
+/** Deterministic 0–1 from plot id (no Math.random, not used as % N decisions). */
+function plotHash01(plotId: number, salt: number): number {
+  let h = (plotId * 747796405 + salt * 2891336453) >>> 0
+  h = Math.imul(h ^ (h >>> 16), 2246822519)
+  h = Math.imul(h ^ (h >>> 13), 3266489917)
+  h ^= h >>> 16
+  return (h >>> 0) / 4294967295
+}
+
+type ScoreKey =
+  | 'damp'
+  | 'leak'
+  | 'rust'
+  | 'peel'
+  | 'structural'
+  | 'clean'
+  | 'stone'
+  | 'verd'
+
+const SCORE_TO_ID: Record<ScoreKey, WeatheringPersonalityId> = {
+  damp: 'damp-biological',
+  leak: 'leaking-roof',
+  rust: 'rust-dominant',
+  peel: 'peeling-bleached',
+  structural: 'structural',
+  clean: 'clean-neglect',
+  stone: 'stone-soiling',
+  verd: 'verdigris',
+}
+
+/**
+ * WEATHERING_PERSONALITY — dominant failure character from site conditions.
+ * Allowed set is per form/family; id hash is only a continuous tie-breaker.
+ * Blends top 2–3 so neighbors never read identical.
+ */
+const WEATHERING_PERSONALITY: TypologyRule = {
+  name: 'WEATHERING_PERSONALITY',
+  inputs: [
+    'landUse',
+    'centrality',
+    'wear',
+    'form',
+    'moisture',
+    'exposure',
+    'plotId',
+  ],
+  output: 'weatheringPersonality',
+  applies: () => true,
+  apply(ctx, draft, trace) {
+    const moisture = draft.moisture ?? 0.35
+    const exposure = draft.exposure ?? 0.45
+    const lagY = draft.maintenanceLag ?? 0
+    const wearN = clamp01(ctx.wear / 3)
+    const profile = formWeatherProfile(ctx.form)
+    const industry = profile.family === 'industry' ? 1 : 0
+    const housing = profile.family === 'housing' ? 1 : 0
+    const commerce = profile.family === 'commerce' ? 1 : 0
+    const civic = profile.family === 'civic' ? 1 : 0
+    const core = clamp01(ctx.centrality)
+    const roofKind = draft.roof ?? 'flatCornice'
+    // Sawtooth sheds water better than dead-flat membrane — weaker leak prior.
+    const flatRoof =
+      roofKind === 'flatCornice' ? 1 : roofKind === 'sawtooth' ? 0.35 : 0
+    const failureMetal = draft.failureMetal ?? 0
+    const failureWall = draft.failureWall ?? 0
+    const failureRoof = draft.failureRoof ?? 0
+    const t0 = plotHash01(ctx.plotId, 41) * 0.08
+    const t1 = plotHash01(ctx.plotId, 67) * 0.08
+    const t2 = plotHash01(ctx.plotId, 89) * 0.08
+
+    const scores: Record<ScoreKey, number> = {
+      damp: clamp01(moisture * 0.85 + (1 - exposure) * 0.28 + (1 - core) * 0.08 + t0),
+      leak: clamp01(
+        flatRoof * 0.55 +
+          failureRoof * 0.4 +
+          (1 - lagY / 12) * 0.18 +
+          moisture * 0.12 +
+          (1 - core) * 0.1 +
+          t1,
+      ),
+      // Industry rust leads on exposed metal; housing rails get a milder prior.
+      rust: clamp01(
+        industry * (0.55 + 0.35 * exposure + 0.25 * failureMetal) +
+          housing * (0.38 + 0.25 * failureMetal) +
+          failureMetal * 0.2 +
+          t2,
+      ),
+      peel: clamp01(
+        commerce * 0.78 +
+          (ctx.form === 'mainBlock' || ctx.form === 'downtownBlock' ? 0.12 : 0) +
+          wearN * 0.12 +
+          t0,
+      ),
+      structural: clamp01(
+        wearN * 0.55 +
+          failureWall * 0.4 +
+          (1 - lagY / 12) * 0.2 +
+          (1 - core) * 0.2 +
+          t1,
+      ),
+      clean: clamp01(
+        core * 0.72 +
+          housing * 0.14 +
+          commerce * 0.14 +
+          (1 - moisture) * 0.24 +
+          lagY / 12 * 0.24 +
+          t2,
+      ),
+      stone: clamp01(
+        civic * (0.55 + moisture * 0.35 + (1 - exposure) * 0.2 + wearN * 0.15 + t0),
+      ),
+      verd: clamp01(
+        civic * (0.55 + failureMetal * 0.3 + exposure * 0.25 + wearN * 0.18 + t1),
+      ),
+    }
+
+    const allowed = new Set(profile.allowed)
+    for (const k of Object.keys(scores) as ScoreKey[]) {
+      if (!allowed.has(SCORE_TO_ID[k])) scores[k] = 0
+    }
+
+    const ranked = (Object.keys(scores) as ScoreKey[])
+      .map((k) => ({ k, v: scores[k] }))
+      .filter((x) => x.v > 0)
+      .sort((a, b) => b.v - a.v || a.k.localeCompare(b.k))
+
+    const top = (ranked.length ? ranked : [{ k: 'clean' as ScoreKey, v: 1 }]).slice(
+      0,
+      3,
+    )
+    const sumTop = top.reduce((s, x) => s + x.v, 0) || 1
+    const weights = {
+      damp: 0,
+      leak: 0,
+      rust: 0,
+      peel: 0,
+      structural: 0,
+      clean: 0,
+      stone: 0,
+      verd: 0,
+    }
+    for (const x of top) weights[x.k] = x.v / sumTop
+
+    const primaryId = SCORE_TO_ID[top[0]!.k]
+    draft.weatheringPersonality = primaryId
+    draft.personalityWeights = weights
+    push(
+      trace,
+      'WEATHERING_PERSONALITY',
+      `family ${profile.family} allowed ${profile.allowed.join(',')} · moisture ${moisture.toFixed(2)} exposure ${exposure.toFixed(2)} core ${core.toFixed(2)} wear ${wearN.toFixed(2)} roof ${roofKind}`,
+      `${primaryId} · damp ${weights.damp.toFixed(2)} leak ${weights.leak.toFixed(2)} rust ${weights.rust.toFixed(2)} peel ${weights.peel.toFixed(2)} struct ${weights.structural.toFixed(2)} clean ${weights.clean.toFixed(2)} stone ${weights.stone.toFixed(2)} verd ${weights.verd.toFixed(2)}`,
+      'site conditions pick within form-allowed set; id hash only breaks ties; blend top 2–3',
+    )
+  },
+}
+
 export const TYPOLOGY_RULES: readonly TypologyRule[] = [
   TONE_FROM_DISTRICT,
   MASSING,
@@ -816,6 +1308,13 @@ export const TYPOLOGY_RULES: readonly TypologyRule[] = [
   FACADE_FROM_BAYS,
   TRIM_SET,
   INSTANCE_SCALE_FROM_PLOT,
+  MOISTURE_FROM_SITE,
+  EXPOSURE,
+  MAINTENANCE_HISTORY,
+  NEIGHBOR_CONTAGION,
+  MATERIAL_FAILURE_BY_PART,
+  WEATHERING_PERSONALITY,
+  STRUCTURAL_FAILURE_FROM_SITE,
 ]
 
 export function ruleInputsFromGrammar(
@@ -880,6 +1379,28 @@ export function evaluateTypologyRules(inputs: RuleInputs): RuleEvalResult {
   recipe.scaleD = recipe.scaleD ?? 1
   recipe.scaleY = recipe.scaleY ?? 1
   recipe.yawJitter = recipe.yawJitter ?? 0
+  recipe.moisture = recipe.moisture ?? 0.35
+  recipe.exposure = recipe.exposure ?? 0.45
+  recipe.maintenanceLag = recipe.maintenanceLag ?? 0
+  recipe.contagion = recipe.contagion ?? 1
+  recipe.failureWall = recipe.failureWall ?? 0
+  recipe.failureRoof = recipe.failureRoof ?? 0
+  recipe.failureMetal = recipe.failureMetal ?? 0
+  recipe.failureGlass = recipe.failureGlass ?? 0
+  recipe.structuralDamaged = recipe.structuralDamaged ?? 0
+  recipe.structuralBites = recipe.structuralBites ?? 0
+  recipe.structuralVolume = recipe.structuralVolume ?? 0
+  recipe.weatheringPersonality = recipe.weatheringPersonality ?? 'clean-neglect'
+  recipe.personalityWeights = recipe.personalityWeights ?? {
+    damp: 0,
+    leak: 0,
+    rust: 0,
+    peel: 0,
+    structural: 0,
+    clean: 1,
+    stone: 0,
+    verd: 0,
+  }
   void FORM_PALETTE_REV
   return { recipe, trace }
 }
