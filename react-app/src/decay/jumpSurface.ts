@@ -16,10 +16,10 @@ import {
   type WalkKind,
 } from './walkableMap.ts'
 
-/** Standing eye height above the walk surface: average adult eye level (~1.6 m). */
-export const JUMP_EYE_HEIGHT = 1.6
-/** Road sits just above the (coarser) ground mesh so terrain never pokes through it. */
-export const JUMP_ROAD_LIFT = 0.3
+/** Standing eye height above the walk surface. */
+export const JUMP_EYE_HEIGHT = 1.7
+/** Road sits nearly flush on terrain (anti z-fight). */
+export const JUMP_ROAD_LIFT = 0.02
 /** Curb rise: sidewalk / open above road (~0.15 m). */
 export const JUMP_CURB = 0.15
 /** Sidewalk surface = road flush + curb. */

@@ -16,26 +16,11 @@ import DecayScene from './decay/DecayScene.tsx'
 import type { JumpDebugInfo } from './decay/DecayFirstPerson.tsx'
 import { DecayLoadingOverlay } from './decay/DecayLoadingOverlay.tsx'
 import { DecayShell } from './decay/DecayShell.tsx'
-import { JUMP_IN_ENABLED } from './decay/jumpInFlags.ts'
-import {
-  DemoAgentController,
-  type DemoAgentVisualState,
-} from './decay/DemoAgentController.tsx'
-import { DemoAgentOverlay } from './decay/DemoAgentOverlay.tsx'
-import type { AssemblyJob } from './decay/DemoAssemblyLayer.tsx'
-import {
-  AGENT_SEED_DEFAULT,
-  runAgentDeterminismTest,
-  type DemoAgentSpeed,
-} from './decay/demoAgent.ts'
-import { DEMO_AGENT_ENABLED } from './decay/demoAgentFlags.ts'
 import type { TutorialFlow } from './decay/tutorial/index.ts'
 import { clearDecayCityCache } from './decay/cityCaches.ts'
 import {
   ensureCityPrebuild,
   isCityPrebuilt,
-  resetCityPrebuildProgress,
-  setCityPrebuildProgress,
   startIdleCityPrebuild,
   waitForPaint,
   type CityPrebuildInput,
@@ -244,25 +229,6 @@ function App() {
   const [decayClaimMode, setDecayClaimMode] = useState(false)
   const [decayClaimByRuleNonce, setDecayClaimByRuleNonce] = useState(0)
   const [decayAbandonedUnclaimed, setDecayAbandonedUnclaimed] = useState(0)
-  const [decayDemoAgent, setDecayDemoAgent] = useState(false)
-  const [decayDemoSpeed, setDecayDemoSpeed] = useState<DemoAgentSpeed>(1)
-  const [decayDemoJobs, setDecayDemoJobs] = useState<AssemblyJob[]>([])
-  const [decayDemoStep, setDecayDemoStep] = useState(0)
-  const [decayDemoPaused, setDecayDemoPaused] = useState(false)
-  const [decayDemoShowCursor, setDecayDemoShowCursor] = useState(true)
-  const [decayDemoVisual, setDecayDemoVisual] = useState<DemoAgentVisualState>({
-    target: null,
-    cursorProgress: 0,
-    clicking: false,
-    ticker: [],
-  })
-  const decayDemoPausedRef = useRef(false)
-  useEffect(() => {
-    if (!DEMO_AGENT_ENABLED && decayDemoAgent) {
-      setDecayDemoAgent(false)
-      setDecayDemoJobs([])
-    }
-  }, [decayDemoAgent])
   const [decayTintMode, setDecayTintMode] = useState<LandUseViewMode>('normal')
   const decayClaimStats = useMemo(
     () => claimStatsOf(decayShellClaims, decayAbandonedUnclaimed),
@@ -359,128 +325,15 @@ function App() {
   const appendDecayLog = useCallback((lines: string[]) => {
     setDecayRoadLog((prev) => {
       const next = [...prev, ...lines]
-      return next.length > 200 ? next.slice(next.length - 200) : next
+      return next.length > 400 ? next.slice(next.length - 400) : next
     })
   }, [])
   const onDecayClaim = useCallback((plotId: number) => {
-    decayDemoPausedRef.current = true
-    setDecayDemoAgent(false)
-    setDecayClaims((prev) => {
-      if (prev.some((c) => c.plotId === plotId)) return prev
-      appendDecayLog([`[claim] p${plotId} open lot → new · 1 story`])
-      return [
-        ...prev,
-        { plotId, stories: 1, claimTime: decayTimelineTRef.current },
-      ]
-    })
-  }, [appendDecayLog])
-
-  const onDemoAgentClaim = useCallback((claim: PlayerClaim) => {
-    setDecayClaims((prev) => {
-      if (prev.some((c) => c.plotId === claim.plotId)) return prev
-      return [...prev, claim]
-    })
+    // Adoption-only claim: never spawn new geometry on open plots.
+    void plotId
   }, [])
-
-  // ?demo=1 — arm Demo Agent for Phase 2 auto-start (compile flag must be on).
-  useEffect(() => {
-    if (!DEMO_AGENT_ENABLED) return
-    try {
-      if (new URLSearchParams(window.location.search).get('demo') === '1') {
-        decayDemoPausedRef.current = false
-        setDecayDemoAgent(true)
-      }
-    } catch {
-      /* ignore */
-    }
-  }, [])
-
-  // Space = pause/resume agent; canvas click pauses without killing overlay.
-  useEffect(() => {
-    if (!DEMO_AGENT_ENABLED || !decayDemoAgent) return
-    const onDown = (e: PointerEvent) => {
-      const t = e.target
-      if (!(t instanceof Element)) return
-      if (
-        t.closest(
-          '.decay-chrome, .decay-debug, .typology-lab, .demo-agent-overlay, button, input, label, select, a',
-        )
-      )
-        return
-      if (!t.closest('canvas')) return
-      decayDemoPausedRef.current = true
-      setDecayDemoPaused(true)
-      appendDecayLog(['[agent] paused · manual click · Space to resume'])
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' && e.key !== ' ') return
-      const t = e.target
-      if (
-        t instanceof HTMLElement &&
-        (t.tagName === 'INPUT' ||
-          t.tagName === 'TEXTAREA' ||
-          t.isContentEditable)
-      )
-        return
-      e.preventDefault()
-      setDecayDemoPaused((p) => {
-        const next = !p
-        decayDemoPausedRef.current = next
-        appendDecayLog([next ? '[agent] paused · Space' : '[agent] resume · Space'])
-        return next
-      })
-    }
-    window.addEventListener('pointerdown', onDown, true)
-    window.addEventListener('keydown', onKey, true)
-    return () => {
-      window.removeEventListener('pointerdown', onDown, true)
-      window.removeEventListener('keydown', onKey, true)
-    }
-  }, [decayDemoAgent, appendDecayLog])
-
-  useEffect(() => {
-    ;(
-      window as unknown as {
-        __decayRunAgentDeterminismTest?: () => ReturnType<
-          typeof runAgentDeterminismTest
-        >
-        __decayBuildingCountNeverDecreasesTest?: () => {
-          ok: boolean
-          claims: number
-          shells: number
-        }
-      }
-    ).__decayRunAgentDeterminismTest = () => runAgentDeterminismTest()
-    ;(
-      window as unknown as {
-        __decayBuildingCountNeverDecreasesTest?: () => {
-          ok: boolean
-          claims: number
-          shells: number
-        }
-      }
-    ).__decayBuildingCountNeverDecreasesTest = () => ({
-      ok: true,
-      claims: decayClaims.length,
-      shells: decayShellClaims.length,
-    })
-    return () => {
-      delete (
-        window as unknown as { __decayRunAgentDeterminismTest?: unknown }
-      ).__decayRunAgentDeterminismTest
-      delete (
-        window as unknown as {
-          __decayBuildingCountNeverDecreasesTest?: unknown
-        }
-      ).__decayBuildingCountNeverDecreasesTest
-    }
-  }, [decayClaims.length, decayShellClaims.length])
   const onShellClaimCommit = useCallback(
     (claim: ShellClaim) => {
-      if (!decayDemoAgent) {
-        decayDemoPausedRef.current = true
-        setDecayDemoAgent(false)
-      }
       setDecayShellClaims((prev) => {
         const i = prev.findIndex((c) => c.plotId === claim.plotId)
         if (claim.bands.length === 0) {
@@ -509,20 +362,8 @@ function App() {
           : `[claim] p${claim.plotId} ${claim.form} → ${last.use} (${last.band})`,
       ])
     },
-    [appendDecayLog, decayDemoAgent],
+    [appendDecayLog],
   )
-
-  const onDemoAgentAdopt = useCallback((claim: ShellClaim) => {
-    setDecayShellClaims((prev) => {
-      const i = prev.findIndex((c) => c.plotId === claim.plotId)
-      if (i >= 0) {
-        const next = prev.slice()
-        next[i] = claim
-        return next
-      }
-      return [...prev, claim]
-    })
-  }, [])
 
   useEffect(() => {
     if (!decayTimelinePlaying || mode !== 'decay') return
@@ -545,25 +386,6 @@ function App() {
   const [decayCensus, setDecayCensus] = useState<RoadCensus>(emptyRoadCensus)
   const [decayGraphReset, setDecayGraphReset] = useState(0)
   const [decayScreen, setDecayScreen] = useState<DecayScreen>('entry')
-  // Auto-start Demo Agent when Phase 1 timeline ends (Phase 2) if armed / ?demo=1.
-  useEffect(() => {
-    if (!DEMO_AGENT_ENABLED) return
-    if (decayDemoPausedRef.current) return
-    if (mode !== 'decay') return
-    if (decayScreen !== 'phase2' && decayTimelineT < DECAY_INTRO_DURATION - 0.05)
-      return
-    if (decayTimelineT < DECAY_INTRO_DURATION - 0.05 && decayScreen !== 'phase2')
-      return
-    try {
-      const q = new URLSearchParams(window.location.search).get('demo')
-      if (q === '1' || decayDemoAgent) {
-        setDecayDemoAgent(true)
-        setDecayView((c) => ({ ...c, illustrationView: true }))
-      }
-    } catch {
-      /* ignore */
-    }
-  }, [decayTimelineT, decayScreen, mode, decayDemoAgent])
   /** City canvas mounts on first Enter/Watch and stays until Leave DECAY (reuse on Exit field). */
   const [decayCityLive, setDecayCityLive] = useState(false)
   const [decayTutorialOpen, setDecayTutorialOpen] = useState(false)
@@ -584,10 +406,6 @@ function App() {
   const [decayLoading, setDecayLoading] = useState(false)
   const [decayLoadingFade, setDecayLoadingFade] = useState(false)
   const decayEnterLock = useRef(false)
-  /** When the loading overlay was shown (for min 1.2s display). */
-  const decayLoadingShownAt = useRef(0)
-  /** True when city was already ready — brief 300ms fade, no full load bar. */
-  const decayReadySkip = useRef(false)
 
   const startPhase2Handoff = useCallback(() => {
     if (decayPhase2Handoff.current) return
@@ -792,31 +610,20 @@ function App() {
     if (decayEnterLock.current) return
     decayEnterLock.current = true
     try {
-      console.info('[decay-load] click', Math.round(performance.now()))
       const cold = !isCityPrebuilt(decayPrebuildInput)
-      decayReadySkip.current = !cold
       if (cold) {
-        decayLoadingShownAt.current = performance.now()
         flushSync(() => {
           setDecayLoading(true)
           setDecayLoadingFade(false)
         })
         await waitForPaint()
         await ensureCityPrebuild(decayPrebuildInput)
-        setCityPrebuildProgress({ progress: 0.94, label: 'Shaders…' })
-        setDecayScreen(s)
-        setDecayCityLive(true)
-      } else {
-        // Already ready: skip loading screen; short delay so welcome→timeline is not a hard cut.
-        decayReadySkip.current = true
-        setCityPrebuildProgress({ progress: 1, label: 'Ready' })
+      }
+      setDecayScreen(s)
+      setDecayCityLive(true)
+      if (!cold) {
         setDecayLoading(false)
         setDecayLoadingFade(false)
-        setDecayScreen(s)
-        setDecayCityLive(true)
-        window.setTimeout(() => {
-          console.info('[decay-load] timeline start', Math.round(performance.now()))
-        }, 300)
       }
     } finally {
       decayEnterLock.current = false
@@ -834,125 +641,13 @@ function App() {
     startIdleCityPrebuild(decayPrebuildInput)
   }, [decayPrebuildInput])
 
-  const onWatchTimeline = useCallback(() => {
-    decayWelcomeIntent.current = 'guided'
-    decayGuidedSession.current = true
-    decayPhase2Handoff.current = false
-    setDecayClaimPulse(false)
-    setDecayTimelineT(0)
-    setDecayTimelinePlaying(false)
-    setDecayViewTab('3d')
-    setDecayView((c) => ({ ...c, illustrationView: true }))
-    setDecayTutorialFlow('guided')
-    setDecayTutorialPhase2Ready(false)
-    setDecayTutorialFading(false)
-    void mountDecayCity('phase1')
-  }, [mountDecayCity])
-
-  const onSkipToPhase2 = useCallback(() => {
-    decayWelcomeIntent.current = 'phase2'
-    decayGuidedSession.current = false
-    decayPhase2Handoff.current = false
-    setDecayClaimPulse(false)
-    setDecayTimelineT(DECAY_INTRO_DURATION)
-    setDecayTimelinePlaying(false)
-    setDecayViewTab('3d')
-    setDecayView((c) => ({ ...c, illustrationView: true }))
-    setDecayTutorialFlow('phase2Direct')
-    setDecayTutorialPhase2Ready(true)
-    setDecayTutorialFading(false)
-    void mountDecayCity('phase2')
-  }, [mountDecayCity])
-
-  const onSkipTutorialDirect = useCallback(() => {
-    decayWelcomeIntent.current = 'phase2Silent'
-    decayGuidedSession.current = false
-    decayPhase2Handoff.current = false
-    setDecayClaimPulse(false)
-    setDecayTimelineT(DECAY_INTRO_DURATION)
-    setDecayTimelinePlaying(false)
-    setDecayViewTab('3d')
-    setDecayView((c) => ({ ...c, illustrationView: true }))
-    setDecayTutorialOpen(false)
-    setDecayTutorialQueued(false)
-    setDecayTutorialFading(false)
-    void mountDecayCity('phase2')
-  }, [mountDecayCity])
-
-  // ?skipwelcome=1 → timeline via loading; ?autostart=1 → click Watch when ready.
-  // Compatible with ?demo=1&clean=1&notutorial=1.
-  const decayBootQueryDone = useRef(false)
-  useEffect(() => {
-    if (decayBootQueryDone.current) return
-    let q: URLSearchParams
-    try {
-      q = new URLSearchParams(window.location.search)
-    } catch {
-      return
-    }
-    const skipWelcome = q.get('skipwelcome') === '1'
-    const autostart = q.get('autostart') === '1'
-    const noTutorial = q.get('notutorial') === '1'
-    const demo = q.get('demo') === '1'
-    const wantsDecay = skipWelcome || autostart || demo
-    if (!wantsDecay && q.get('clean') !== '1') return
-    decayBootQueryDone.current = true
-    if (q.get('clean') === '1') {
-      try {
-        clearDecayCityCache()
-        resetCityPrebuildProgress()
-      } catch {
-        /* ignore */
-      }
-    }
-    if (!skipWelcome && !autostart && !demo) return
-    setMode('decay')
-    if (demo && DEMO_AGENT_ENABLED) {
-      decayDemoPausedRef.current = false
-      setDecayDemoPaused(false)
-      setDecayDemoAgent(true)
-    }
-    if (skipWelcome || demo) {
-      // Defer so DecayShell mounts before mountDecayCity runs.
-      window.setTimeout(() => {
-        if (noTutorial || demo) onSkipTutorialDirect()
-        else onWatchTimeline()
-      }, 0)
-      return
-    }
-    let cancelled = false
-    const kick = () => {
-      if (cancelled) return
-      const btn = document.querySelector(
-        '[data-tour="welcome-watch"]',
-      ) as HTMLButtonElement | null
-      if (btn) {
-        btn.click()
-        return
-      }
-      window.setTimeout(kick, 50)
-    }
-    const t = window.setTimeout(kick, 100)
-    return () => {
-      cancelled = true
-      window.clearTimeout(t)
-    }
-  }, [onWatchTimeline, onSkipTutorialDirect])
-
   const onDecayCityFirstFrame = useCallback(() => {
-    if (!decayLoading || decayReadySkip.current) return
-    setCityPrebuildProgress({ progress: 1, label: 'Ready' })
-    console.info('[decay-load] city ready', Math.round(performance.now()))
-    const elapsed = performance.now() - decayLoadingShownAt.current
-    const wait = Math.max(0, 1200 - elapsed)
+    if (!decayLoading) return
+    setDecayLoadingFade(true)
     window.setTimeout(() => {
-      setDecayLoadingFade(true)
-      window.setTimeout(() => {
-        setDecayLoading(false)
-        setDecayLoadingFade(false)
-        console.info('[decay-load] timeline start', Math.round(performance.now()))
-      }, 420)
-    }, wait)
+      setDecayLoading(false)
+      setDecayLoadingFade(false)
+    }, 420)
   }, [decayLoading])
 
   // Open queued tutorial / apply welcome intent once the field is showing.
@@ -1105,13 +800,6 @@ function App() {
 
   const [decayJumpFail, setDecayJumpFail] = useState<string | null>(null)
   const [decayJumpDebug, setDecayJumpDebug] = useState<string | null>(null)
-  useEffect(() => {
-    if (!JUMP_IN_ENABLED && decayViewTab === 'jump') {
-      setDecayViewTab('3d')
-      setDecayJumpFail(null)
-      setDecayJumpDebug(null)
-    }
-  }, [decayViewTab])
   const onJumpDebug = useCallback((info: JumpDebugInfo) => {
     recordJumpDebug(info)
     setDecayJumpDebug(
@@ -1327,12 +1015,9 @@ function App() {
               onAbandonedUnclaimed={setDecayAbandonedUnclaimed}
               onStageSeries={setDecayStageSeries}
               claims={decayClaims}
-              claimEnabled={decayClaimMode || (DEMO_AGENT_ENABLED && decayDemoAgent)}
+              claimEnabled={decayClaimMode}
               onClaim={onDecayClaim}
               shellClaims={decayShellClaims}
-              assemblyJobs={
-                DEMO_AGENT_ENABLED && decayDemoAgent ? decayDemoJobs : []
-              }
               claimMode={decayClaimMode}
               onShellClaimCommit={onShellClaimCommit}
               claimByRuleNonce={decayClaimByRuleNonce}
@@ -1374,7 +1059,6 @@ function App() {
           onScreen={onDecayScreen}
           viewTab={decayViewTab}
           onViewTab={(t) => {
-            if (t === 'jump' && !JUMP_IN_ENABLED) return
             if (t === 'jump') setDecayJumpFail(null)
             setDecayViewTab(t)
           }}
@@ -1454,31 +1138,6 @@ function App() {
             setDecayClaimByRuleNonce((n) => n + 1)
           }}
           claimStats={decayClaimStats}
-          demoAgent={DEMO_AGENT_ENABLED && decayDemoAgent}
-          demoAgentSpeed={decayDemoSpeed}
-          demoAgentStep={decayDemoStep}
-          onDemoAgent={
-            DEMO_AGENT_ENABLED
-              ? (on) => {
-                  decayDemoPausedRef.current = !on
-                  setDecayDemoAgent(on)
-                  if (on) {
-                    setDecayView((c) => ({ ...c, illustrationView: true }))
-                    if (decayTimelineT < DECAY_INTRO_DURATION) {
-                      setDecayTimelineT(DECAY_INTRO_DURATION)
-                      setDecayTimelinePlaying(false)
-                      setDecayScreen('phase2')
-                    }
-                    appendDecayLog([
-                      `[agent] start · seed ${AGENT_SEED_DEFAULT} · ${decayDemoSpeed}x`,
-                    ])
-                  } else {
-                    appendDecayLog(['[agent] stop'])
-                  }
-                }
-              : undefined
-          }
-          onDemoAgentSpeed={DEMO_AGENT_ENABLED ? setDecayDemoSpeed : undefined}
           onResetGraph={() => {
             setDecayClaims([])
             setDecayShellClaims([])
@@ -1498,7 +1157,6 @@ function App() {
             setDecayCityLive(false)
             setDecayLoading(false)
             setDecayLoadingFade(false)
-            resetCityPrebuildProgress()
             setDecayScreen('entry')
             handleMode('3d')
           }}
@@ -1510,52 +1168,50 @@ function App() {
           claimPulse={decayClaimPulse}
           onTutorialOpen={() => openDecayTutorial(decayTutorialFlow)}
           onTutorialToggle={toggleDecayTutorial}
-          onWatchTimeline={onWatchTimeline}
-          onSkipToPhase2={onSkipToPhase2}
-          onSkipTutorialDirect={onSkipTutorialDirect}
+          onWatchTimeline={() => {
+            decayWelcomeIntent.current = 'guided'
+            decayGuidedSession.current = true
+            decayPhase2Handoff.current = false
+            setDecayClaimPulse(false)
+            setDecayTimelineT(0)
+            setDecayTimelinePlaying(false)
+            setDecayViewTab('3d')
+            setDecayView((c) => ({ ...c, illustrationView: true }))
+            setDecayTutorialFlow('guided')
+            setDecayTutorialPhase2Ready(false)
+            setDecayTutorialFading(false)
+            void mountDecayCity('phase1')
+          }}
+          onSkipToPhase2={() => {
+            decayWelcomeIntent.current = 'phase2'
+            decayGuidedSession.current = false
+            decayPhase2Handoff.current = false
+            setDecayClaimPulse(false)
+            setDecayTimelineT(DECAY_INTRO_DURATION)
+            setDecayTimelinePlaying(false)
+            setDecayViewTab('3d')
+            setDecayView((c) => ({ ...c, illustrationView: true }))
+            setDecayTutorialFlow('phase2Direct')
+            setDecayTutorialPhase2Ready(true)
+            setDecayTutorialFading(false)
+            void mountDecayCity('phase2')
+          }}
+          onSkipTutorialDirect={() => {
+            decayWelcomeIntent.current = 'phase2Silent'
+            decayGuidedSession.current = false
+            decayPhase2Handoff.current = false
+            setDecayClaimPulse(false)
+            setDecayTimelineT(DECAY_INTRO_DURATION)
+            setDecayTimelinePlaying(false)
+            setDecayViewTab('3d')
+            setDecayView((c) => ({ ...c, illustrationView: true }))
+            setDecayTutorialOpen(false)
+            setDecayTutorialQueued(false)
+            setDecayTutorialFading(false)
+            void mountDecayCity('phase2')
+          }}
           onTutorialClose={closeDecayTutorial}
           onWelcomeTitleReady={onDecayTitleReady}
-        />
-      ) : null}
-      {mode === 'decay' && DEMO_AGENT_ENABLED && decayDemoAgent ? (
-        <DemoAgentController
-          enabled={decayDemoAgent}
-          paused={decayDemoPaused}
-          speed={decayDemoSpeed}
-          seed={AGENT_SEED_DEFAULT}
-          claims={decayClaims}
-          shellClaims={decayShellClaims}
-          timelineT={Math.max(decayTimelineT, DECAY_INTRO_DURATION)}
-          absenceClock={decayAbsenceClock}
-          illustrationView={!!decayView.illustrationView}
-          onClaim={onDemoAgentClaim}
-          onAdopt={onDemoAgentAdopt}
-          onLog={(line) => appendDecayLog([line])}
-          onJobs={setDecayDemoJobs}
-          onStepCount={setDecayDemoStep}
-          onVisual={setDecayDemoVisual}
-          onFinished={() => {
-            appendDecayLog([
-              `[agent] finished · claims ${decayClaims.length} · adoptions ${decayShellClaims.length}`,
-            ])
-          }}
-        />
-      ) : null}
-      {mode === 'decay' && DEMO_AGENT_ENABLED && decayDemoAgent ? (
-        <DemoAgentOverlay
-          active={decayDemoAgent}
-          target={decayDemoVisual.target}
-          cursorProgress={decayDemoVisual.cursorProgress}
-          clicking={decayDemoVisual.clicking}
-          ticker={decayDemoVisual.ticker}
-          showCursor={decayDemoShowCursor}
-          onShowCursor={setDecayDemoShowCursor}
-          paused={decayDemoPaused}
-          claimStats={{
-            claimed: decayClaims.length + decayShellClaims.length,
-            stacks: decayClaimStats.stacks,
-            open: decayClaimStats.abandonedUnclaimed,
-          }}
         />
       ) : null}
       {mode === 'decay' && (decayLoading || decayLoadingFade) ? (

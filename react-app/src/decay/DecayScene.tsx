@@ -26,9 +26,7 @@ import { DecayFog, DecaySky, StreamedNoiseGround } from './noiseGround.tsx'
 import type { JumpDebugInfo } from './DecayFirstPerson.tsx'
 import { DebugPerfProbe } from './debug/DebugPerfProbe.tsx'
 import { RoadNetwork } from './RoadNetwork.tsx'
-import { DemoAssemblyLayer } from './DemoAssemblyLayer.tsx'
 import {
-  DECAY_MAX_PIXEL_RATIO,
   DECAY_SKY,
   ILLUSTRATION_CREAM,
   JUMP_SKY,
@@ -39,13 +37,11 @@ import {
   type RoadNetworkParams,
 } from './params.ts'
 import type { AbsenceClockParams, StageCounts } from './timeline.ts'
-import { installZoomLodSweep } from './zoomLodSweep.ts'
 
 /** Expose camera/controls/scene for tooling / screenshots (window.__decayView). */
 function DecayViewApi() {
   const { camera, controls, scene, gl } = useThree()
   useEffect(() => {
-    installZoomLodSweep()
     const frameIllustration = (
       kind: IllustrationFrameKind = 'city',
       focusMode:
@@ -93,18 +89,10 @@ function DecayViewApi() {
 }
 
 function FirstFrameSignal({ onFirstFrame }: { onFirstFrame?: () => void }) {
-  const { gl, scene, camera } = useThree()
   const sent = useRef(false)
   useFrame(() => {
     if (sent.current || !onFirstFrame) return
     sent.current = true
-    try {
-      // Compile all shaders + one warm-up render before dropping the loading gate.
-      gl.compile(scene, camera)
-      gl.render(scene, camera)
-    } catch {
-      /* ignore compile failures — still signal so UI never sticks */
-    }
     onFirstFrame()
   })
   return null
@@ -152,8 +140,6 @@ export type DecaySceneProps = {
   rowMeshRevision?: number
   /** Fired once after the first rendered frame (loading overlay fade). */
   onFirstFrame?: () => void
-  /** Demo Agent assembly / adoption overlays (P2/P3). */
-  assemblyJobs?: import('./DemoAssemblyLayer.tsx').AssemblyJob[]
 }
 
 export default function DecayScene({
@@ -194,7 +180,6 @@ export default function DecayScene({
   debugEnabled = false,
   rowMeshRevision = 0,
   onFirstFrame,
-  assemblyJobs = [],
 }: DecaySceneProps) {
   const graphKey = [
     graphReset,
@@ -218,11 +203,8 @@ export default function DecayScene({
     <Canvas
       className="viewport-canvas"
       gl={{ antialias: true }}
-      dpr={[1, DECAY_MAX_PIXEL_RATIO]}
+      dpr={[1, 1.75]}
       shadows
-      onCreated={({ gl }) => {
-        gl.setPixelRatio(Math.min(window.devicePixelRatio, DECAY_MAX_PIXEL_RATIO))
-      }}
     >
       <IllustrationCamera active={!!view.illustrationView} jumpIn={jumpIn} />
       <color
@@ -273,7 +255,6 @@ export default function DecayScene({
         terrain={terrain}
         fogDensity={view.fogDensity}
         illustration={illustration}
-        timelineT={timelineT}
       />
       <RoadNetwork
         key={graphKey}
@@ -314,9 +295,6 @@ export default function DecayScene({
         rowMeshRevision={rowMeshRevision}
         debugEnabled={debugEnabled}
       />
-      {assemblyJobs.length > 0 ? (
-        <DemoAssemblyLayer jobs={assemblyJobs} />
-      ) : null}
       <OrbitControls
         makeDefault
         enabled={!jumpIn}
