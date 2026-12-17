@@ -147,7 +147,7 @@ const SAMPLE_STEP_ILL = 6.5
 const SMOOTH_PASSES = 4
 const SMOOTH_PASSES_ILL = 8
 /** Thin curb strip width outside the road half-width (world units ≈ 1 px at illustration framing). */
-const ILL_CURB = 0.12
+const ILL_CURB = 0.32
 const LIFT = ORBIT_ROAD_LIFT
 const WALK_LIFT = ORBIT_WALK_LIFT
 const PLOT_LIFT = 0.48
@@ -197,7 +197,17 @@ const RGB_ILL_PLOT = hexRgb(ILLUSTRATION_PLOT.plot)
 const RGB_ILL_OPEN = hexRgb(ILLUSTRATION_PLOT.open)
 const RGB_ILL_CORNER = hexRgb(ILLUSTRATION_PLOT.corner)
 const RGB_ILL_ROAD = hexRgb(ILLUSTRATION_ROAD)
-const RGB_ILL_CURB = hexRgb(ILLUSTRATION_ROAD_EDGE)
+// Curb = road colour nudged toward the edge tone (soft, so a sub-pixel curb never
+// flashes as a bright crawling line when orbiting).
+const RGB_ILL_CURB: Rgb = (() => {
+  const road = hexRgb(ILLUSTRATION_ROAD)
+  const edge = hexRgb(ILLUSTRATION_ROAD_EDGE)
+  return [
+    road[0]! + (edge[0]! - road[0]!) * 0.45,
+    road[1]! + (edge[1]! - road[1]!) * 0.45,
+    road[2]! + (edge[2]! - road[2]!) * 0.45,
+  ] as Rgb
+})()
 
 function sampleEdge(
   a: { x: number; z: number },
@@ -365,35 +375,56 @@ function buildRoadMesh(
   const nrm: number[] = []
   const col: number[] = []
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
-  const step = illustration ? SAMPLE_STEP_ILL : SAMPLE_STEP
-  const passes = illustration ? SMOOTH_PASSES_ILL : SMOOTH_PASSES
+  const step = illustration || flush ? SAMPLE_STEP_ILL : SAMPLE_STEP
+  const passes = illustration || flush ? SMOOTH_PASSES_ILL : SMOOTH_PASSES
+  const deg = new Map<number, number>()
+  const widest = new Map<number, number>() // widest incident half-width per node
+  for (const n of graph.nodes) deg.set(n.id, 0)
+  for (const e of graph.edges) {
+    deg.set(e.nodeA, (deg.get(e.nodeA) ?? 0) + 1)
+    deg.set(e.nodeB, (deg.get(e.nodeB) ?? 0) + 1)
+    const hw = edgeHalfWidth(e, roads)
+    widest.set(e.nodeA, Math.max(widest.get(e.nodeA) ?? 0, hw))
+    widest.set(e.nodeB, Math.max(widest.get(e.nodeB) ?? 0, hw))
+  }
   for (const e of graph.edges) {
     const a = byId.get(e.nodeA)
     const b = byId.get(e.nodeB)
     if (!a || !b) continue
     const half = edgeHalfWidth(e, roads)
-    const samples = sampleEdge(a, b, heightAt, roadLift, !flush, step, passes)
-    const rgb = illustration ? RGB_ILL_ROAD : tierRgb(e.tier)
+    const samples = sampleEdge(a, b, heightAt, roadLift, true, step, passes)
+    // Illustration + Jump In (flush): one asphalt colour for every tier so crossings
+    // read as continuous pavement instead of overlapping per-tier slabs.
+    const rgb = illustration || flush ? RGB_ILL_ROAD : tierRgb(e.tier)
     pushRoadStrip(pos, nrm, col, samples, half, rgb)
     if (illustration) {
-      // Lighter curb line outside each side (same samples, no new attrs).
-      pushBand(pos, nrm, col, samples, half, half + ILL_CURB, RGB_ILL_CURB, 0.02)
+      // Curb line outside each side, pulled back from junctions so it never
+      // cuts across the crossing road (that made the choppy white flecks).
+      const len = Math.hypot(b.x - a.x, b.z - a.z)
+      if (len > 1e-3) {
+        const ux = (b.x - a.x) / len
+        const uz = (b.z - a.z) / len
+        const clear = (id: number) =>
+          (deg.get(id) ?? 0) >= 3 ? (widest.get(id) ?? half) * 1.15 + ILL_CURB + 0.4 : 0
+        const tA = clear(e.nodeA)
+        const tB = clear(e.nodeB)
+        if (len - tA - tB > 2) {
+          const a2 = { ...a, x: a.x + ux * tA, z: a.z + uz * tA }
+          const b2 = { ...b, x: b.x - ux * tB, z: b.z - uz * tB }
+          const cs = sampleEdge(a2, b2, heightAt, roadLift, true, step, passes)
+          pushBand(pos, nrm, col, cs, half, half + ILL_CURB, RGB_ILL_CURB, 0.02)
+        }
+      }
     }
   }
   // Corner fillets at junctions (degree ≥ 3)
-  const deg = new Map<number, number>()
-  for (const n of graph.nodes) deg.set(n.id, 0)
-  for (const e of graph.edges) {
-    deg.set(e.nodeA, (deg.get(e.nodeA) ?? 0) + 1)
-    deg.set(e.nodeB, (deg.get(e.nodeB) ?? 0) + 1)
-  }
   const r = Math.max(0, roads.cornerRadius)
   if (r > 0.05) {
     const segs = illustration ? 8 : 10
     for (const n of graph.nodes) {
       if ((deg.get(n.id) ?? 0) < 3) continue
       const y = heightAt(n.x, n.z) + roadLift + 0.01
-      const rgb = illustration ? RGB_ILL_ROAD : RGB_MAIN
+      const rgb = illustration || flush ? RGB_ILL_ROAD : RGB_MAIN
       for (let i = 0; i < segs; i++) {
         const a0 = (i / segs) * Math.PI * 2
         const a1 = ((i + 1) / segs) * Math.PI * 2
@@ -423,6 +454,7 @@ function buildSidewalkMesh(
   roads: RoadNetworkParams,
   walkLift = WALK_LIFT,
   flush = false,
+  illustration = false,
 ) {
   const pos: number[] = []
   const nrm: number[] = []
@@ -430,15 +462,42 @@ function buildSidewalkMesh(
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const walk = Math.max(0, roads.sidewalkWidth)
   if (walk < 0.05) return new BufferGeometry()
+  // Junction clearance: a sidewalk stops at the edge of the crossing road instead of
+  // running across its pavement (at Jump In the walk sits 0.15 above the road, so the
+  // overrun showed as staggered slabs lying across intersections).
+  const deg = new Map<number, number>()
+  const widest = new Map<number, number>()
   for (const e of graph.edges) {
-    const a = byId.get(e.nodeA)
-    const b = byId.get(e.nodeB)
-    if (!a || !b) continue
-    const half = edgeHalfWidth(e, roads)
-    const samples = sampleEdge(a, b, heightAt, walkLift, !flush).map((s) => ({
-      ...s,
-      y: heightAt(s.x, s.z) + walkLift,
-    }))
+    deg.set(e.nodeA, (deg.get(e.nodeA) ?? 0) + 1)
+    deg.set(e.nodeB, (deg.get(e.nodeB) ?? 0) + 1)
+    const hw = edgeHalfWidth(e, roads)
+    widest.set(e.nodeA, Math.max(widest.get(e.nodeA) ?? 0, hw))
+    widest.set(e.nodeB, Math.max(widest.get(e.nodeB) ?? 0, hw))
+  }
+  for (const e0 of graph.edges) {
+    const a0 = byId.get(e0.nodeA)
+    const b0 = byId.get(e0.nodeB)
+    if (!a0 || !b0) continue
+    const half = edgeHalfWidth(e0, roads)
+    const len = Math.hypot(b0.x - a0.x, b0.z - a0.z)
+    if (len < 1e-3) continue
+    const ux = (b0.x - a0.x) / len
+    const uz = (b0.z - a0.z) / len
+    const clear = (id: number) => ((deg.get(id) ?? 0) >= 3 ? (widest.get(id) ?? half) + 0.02 : 0)
+    const tA = clear(e0.nodeA)
+    const tB = clear(e0.nodeB)
+    if (len - tA - tB < 0.5) continue
+    const a = { ...a0, x: a0.x + ux * tA, z: a0.z + uz * tA }
+    const b = { ...b0, x: b0.x - ux * tB, z: b0.z - uz * tB }
+    // Illustration: sample + smooth exactly like the road ribbon so the sidewalk
+    // follows the same surface (raw terrain here poked through the road edge in
+    // ragged teeth). Other views keep the original raw-terrain behaviour.
+    const samples = illustration || flush
+      ? sampleEdge(a, b, heightAt, walkLift, true, SAMPLE_STEP_ILL, SMOOTH_PASSES_ILL)
+      : sampleEdge(a, b, heightAt, walkLift, !flush).map((s) => ({
+          ...s,
+          y: heightAt(s.x, s.z) + walkLift,
+        }))
     pushBand(pos, nrm, col, samples, half, half + walk, RGB_WALK, 0)
   }
   const geo = new BufferGeometry()
@@ -1427,7 +1486,7 @@ export function RoadNetwork({
     ],
   )
   const walkGeo = useMemo(
-    () => buildSidewalkMesh(graph, heightAt, roads, surfaceWalkLift, jumpIn),
+    () => buildSidewalkMesh(graph, heightAt, roads, surfaceWalkLift, jumpIn, illustration),
     [
       graph,
       heightAt,
@@ -1437,6 +1496,7 @@ export function RoadNetwork({
       roads.sidewalkWidth,
       surfaceWalkLift,
       jumpIn,
+      illustration,
     ],
   )
   const plotBuilt = useMemo(
