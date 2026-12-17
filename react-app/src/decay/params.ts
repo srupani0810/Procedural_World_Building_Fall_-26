@@ -155,9 +155,6 @@ export type DecayViewParams = {
   weightYard: number
 }
 
-/** Cap device pixel ratio — Illustration lag killer on retina displays. */
-export const DECAY_MAX_PIXEL_RATIO = 1.5
-
 export const defaultDecayView: DecayViewParams = {
   fogDensity: 0.045,
   editTool: 'edit',

@@ -1,0 +1,46 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs and local env / secrets (never push)
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.local
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output (Three.js / Vite app)
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.tsbuildinfo
+.vite/
+.cache/
+.turbo/
+
+# Editors
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Obsidian: keep vault settings, not this machine's open-file layout
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/cache/
+.trash/
+
+# Accidental npm run at the vault root (no package.json here)
+/package-lock.json
+
+# Nested duplicate from an earlier Vite scaffold — do not push
+/react-app/react-app/

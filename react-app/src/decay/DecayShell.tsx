@@ -38,9 +38,6 @@ import {
   LAND_USE_RULE_TEXT,
   type LandUseViewMode,
 } from './landUse.ts'
-import { JUMP_IN_ENABLED } from './jumpInFlags.ts'
-import type { DemoAgentSpeed } from './demoAgent.ts'
-import { DEMO_AGENT_ENABLED } from './demoAgentFlags.ts'
 import type {
   BuildingParams,
   DecayLogFilter,
@@ -251,11 +248,6 @@ export function DecayShell({
   onClaimMode,
   onClaimByRule,
   claimStats,
-  demoAgent = false,
-  demoAgentSpeed = 1,
-  demoAgentStep = 0,
-  onDemoAgent,
-  onDemoAgentSpeed,
   tutorialOpen = false,
   tutorialEpoch = 0,
   tutorialFlow = 'guided' as TutorialFlow,
@@ -320,11 +312,6 @@ export function DecayShell({
   onClaimMode?: (on: boolean) => void
   onClaimByRule?: () => void
   claimStats?: ClaimStats
-  demoAgent?: boolean
-  demoAgentSpeed?: DemoAgentSpeed
-  demoAgentStep?: number
-  onDemoAgent?: (on: boolean) => void
-  onDemoAgentSpeed?: (s: DemoAgentSpeed) => void
   tutorialOpen?: boolean
   /** Remount key so each Enter / Replay starts at step 1. */
   tutorialEpoch?: number
@@ -348,21 +335,7 @@ export function DecayShell({
 }) {
   const [tutorialSeen, setTutorialSeen] = useState(false)
   const [logFilter, setLogFilter] = useState<DecayLogFilter>('all')
-  // Throttle Process Log + Lots-by-stage UI to ≤4 Hz (avoid re-render every frame).
-  const [uiLog, setUiLog] = useState(roadLog)
-  const [uiStageCounts, setUiStageCounts] = useState(stageCounts)
-  const [uiStageSeries, setUiStageSeries] = useState(stageSeries)
-  const [uiTimelineT, setUiTimelineT] = useState(timelineT)
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setUiLog(roadLog)
-      setUiStageCounts(stageCounts)
-      setUiStageSeries(stageSeries)
-      setUiTimelineT(timelineT)
-    }, 250)
-    return () => window.clearInterval(id)
-  }, [roadLog, stageCounts, stageSeries, timelineT])
-  const filteredLog = useMemo(() => filterLog(uiLog, logFilter), [uiLog, logFilter])
+  const filteredLog = useMemo(() => filterLog(roadLog, logFilter), [roadLog, logFilter])
   const fieldTab = buildings.activeField
   const [labMenuOpen, setLabMenuOpen] = useState(false)
   const labMenuRef = useRef<HTMLDivElement>(null)
@@ -472,17 +445,15 @@ export function DecayShell({
             </button>
           </div>
           <div className="decay-tab-group" role="group" aria-label="Mode">
-            {JUMP_IN_ENABLED ? (
-              <button
-                type="button"
-                role="tab"
-                className={viewTab === 'jump' ? 'is-active' : undefined}
-                aria-selected={viewTab === 'jump'}
-                onClick={() => onViewTab('jump')}
-              >
-                Jump in
-              </button>
-            ) : null}
+            <button
+              type="button"
+              role="tab"
+              className={viewTab === 'jump' ? 'is-active' : undefined}
+              aria-selected={viewTab === 'jump'}
+              onClick={() => onViewTab('jump')}
+            >
+              Jump in
+            </button>
             {screen === 'phase1' || screen === 'phase2' ? (
               <>
                 <button
@@ -504,48 +475,6 @@ export function DecayShell({
                 >
                   Claim by rule
                 </button>
-                {DEMO_AGENT_ENABLED ? (
-                  <>
-                    <button
-                      type="button"
-                      role="tab"
-                      data-tour="demo-agent"
-                      className={demoAgent ? 'is-active' : undefined}
-                      aria-selected={!!demoAgent}
-                      onClick={() => onDemoAgent?.(!demoAgent)}
-                      title="Demo agent — auto claim / adopt (AGENT_PICK_LOT)"
-                    >
-                      Demo agent
-                    </button>
-                    {demoAgent ? (
-                      <>
-                        <button
-                          type="button"
-                          role="tab"
-                          onClick={() => onDemoAgent?.(false)}
-                        >
-                          Stop
-                        </button>
-                        {([1, 2, 4] as DemoAgentSpeed[]).map((s) => (
-                          <button
-                            key={s}
-                            type="button"
-                            role="tab"
-                            className={
-                              demoAgentSpeed === s ? 'is-active' : undefined
-                            }
-                            onClick={() => onDemoAgentSpeed?.(s)}
-                          >
-                            {s}x
-                          </button>
-                        ))}
-                        <span className="decay-demo-step" aria-live="polite">
-                          {demoAgentStep}/18
-                        </span>
-                      </>
-                    ) : null}
-                  </>
-                ) : null}
               </>
             ) : null}
           </div>
@@ -605,9 +534,7 @@ export function DecayShell({
               </div>
             ) : null}
           </div>
-          {claimStats &&
-          (screen === 'phase1' || screen === 'phase2') &&
-          !demoAgent ? (
+          {claimStats && (screen === 'phase1' || screen === 'phase2') ? (
             <span className="decay-toolbar-status" aria-live="polite">
               claimed {claimStats.claimed} · uses {claimStats.stacks} · open{' '}
               {claimStats.abandonedUnclaimed}
@@ -618,11 +545,12 @@ export function DecayShell({
 
       {screen !== 'entry' && viewTab === 'jump' ? (
         <p className="decay-jump-hint" role="status">
-          Arrows/WASD walk+turn · Q/E strafe · Shift run · drag look · Esc exit
+          Arrows/WASD walk+turn · Q/E strafe · Shift run · drag look · Esc exit · sidewalks
+          solid
         </p>
       ) : null}
 
-      {screen !== 'entry' && viewTab === 'jump' && jumpDebugLine && debugEnabled ? (
+      {screen !== 'entry' && viewTab === 'jump' && jumpDebugLine ? (
         <p className="decay-jump-debug" role="status">
           {jumpDebugLine}
         </p>
@@ -817,20 +745,20 @@ export function DecayShell({
                 <p className="decay-chart-title">Lots by stage over time</p>
                 <div className="decay-chart-counts" aria-label="Stage counts">
                   <span>
-                    <i className="decay-swatch is-new" /> new {uiStageCounts.new}
+                    <i className="decay-swatch is-new" /> new {stageCounts.new}
                   </span>
                   <span>
-                    <i className="decay-swatch is-settled" /> settled {uiStageCounts.settled}
+                    <i className="decay-swatch is-settled" /> settled {stageCounts.settled}
                   </span>
                   <span>
-                    <i className="decay-swatch is-abandoned" /> abandoned {uiStageCounts.abandoned}
+                    <i className="decay-swatch is-abandoned" /> abandoned {stageCounts.abandoned}
                   </span>
                   <span>
-                    <i className="decay-swatch is-reclaimed" /> reclaimed {uiStageCounts.reclaimed}
+                    <i className="decay-swatch is-reclaimed" /> reclaimed {stageCounts.reclaimed}
                   </span>
                 </div>
               </div>
-              <StageTimeChart series={uiStageSeries} timelineT={uiTimelineT} />
+              <StageTimeChart series={stageSeries} timelineT={timelineT} />
               <div className="decay-chart-foot">
                 <span>0s</span>
                 <span>{INTRO_DURATION}s</span>
@@ -902,11 +830,9 @@ export function DecayShell({
                 <span>Town decay</span>
                 <span>n/a</span>
               </p>
-              {!demoAgent ? (
-                <p className="decay-na">
-                  Not available — height-weighted town decay % next.
-                </p>
-              ) : null}
+              <p className="decay-na">
+                Not available — height-weighted town decay % next.
+              </p>
               <p className="decay-hint">Add only. Nothing can be cleared or restored.</p>
             </Fold>
             <button type="button" className="decay-btn" onClick={() => onScreen('roads')}>
@@ -930,11 +856,9 @@ export function DecayShell({
             <div className="decay-chart" data-tour="stage-chart">
               <p className="decay-chart-title">Lots by stage</p>
               <StageLegend />
-              {!demoAgent ? (
-                <p className="decay-na" style={{ marginBottom: 0 }}>
-                  Not available — live dock counts next.
-                </p>
-              ) : null}
+              <p className="decay-na" style={{ marginBottom: 0 }}>
+                Not available — live dock counts next.
+              </p>
             </div>
           </div>
           {buildingHover.info ? (

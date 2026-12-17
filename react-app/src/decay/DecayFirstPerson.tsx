@@ -32,7 +32,6 @@ import {
   JUMP_WALK_RECENTER,
   nearestWalkable,
   sampleWalk,
-  WALK_OPEN,
   WALK_SIDEWALK,
   walkSpeedMult,
   type WalkableMap,
@@ -204,12 +203,8 @@ function tryMove(
     }
   }
 
-  // Slope gate — refuse the step if rise/run or destination slope exceeds the limit.
-  // Only on open land: streets/sidewalks are built surfaces (smoothed ribbons), and the
-  // raw terrain under them is bumpy enough that this gate rejected EVERY step there,
-  // so walking never worked.
-  const gateSlope = !walkMap || sampleWalk(walkMap, x, z) === WALK_OPEN
-  if (gateSlope && !slopeAllowed(heightAt, x0, z0, x, z, slopeLimit)) {
+  // Slope gate — refuse the step if rise/run or destination slope exceeds the road limit.
+  if (!slopeAllowed(heightAt, x0, z0, x, z, slopeLimit)) {
     const ax = slopeAllowed(heightAt, x0, z0, x, z0, slopeLimit)
     const az = slopeAllowed(heightAt, x0, z0, x0, z, slopeLimit)
     if (ax && !az) z = z0

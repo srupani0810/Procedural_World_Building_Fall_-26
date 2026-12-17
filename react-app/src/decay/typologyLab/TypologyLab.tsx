@@ -5,7 +5,7 @@
 
 import { Canvas, useThree } from '@react-three/fiber'
 import { Html, OrthographicCamera } from '@react-three/drei'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Line, LineBasicMaterial } from 'three'
 import {
   BUILDING_TYPE_DEFAULTS,
@@ -15,11 +15,6 @@ import {
   createLabBuildingWearMaterial,
   syncWearUniforms,
 } from '../buildingWearMaterial.ts'
-import {
-  getEndPaletteGrungy,
-  setEndPaletteGrungy,
-  subscribeEndPaletteGrungy,
-} from '../grungePalette.ts'
 import {
   createDefaultMateriality,
   materialityForCompare,
@@ -32,8 +27,6 @@ import {
   TYPOLOGY_FORMS,
   TYPOLOGY_VARIANT_COUNT,
 } from './formNearGeo.ts'
-import { LabStagesStrip } from './LabStagesStrip.tsx'
-import { LabVariationGrid } from './LabVariationGrid.tsx'
 import {
   LAB_PLOT_SIZE,
   LAB_STORY_HEIGHT,
@@ -41,11 +34,6 @@ import {
   labStoriesForVariant,
   maxPlotSpan,
 } from './plotSizes.ts'
-import {
-  WEATHERING_YEARS_MAX,
-  wearFromYears,
-  yearsFromWear,
-} from '../weatheringYears.ts'
 import './TypologyLab.css'
 
 export type TypologyFamily = 'all' | 'housing' | 'commerce' | 'industry' | 'civic'
@@ -71,46 +59,9 @@ const FAMILY_ORDER: Array<'housing' | 'commerce' | 'industry' | 'civic'> = [
 const GRID_COLS = 4
 const GRID_ROWS = 3
 
-export function formsForFamily(family: TypologyFamily): BuildingFormId[] {
+function formsForFamily(family: TypologyFamily): BuildingFormId[] {
   if (family === 'all') return TYPOLOGY_FORMS
   return TYPOLOGY_FORMS.filter((id) => BUILDING_TYPE_DEFAULTS[id].family === family)
-}
-
-function downloadDataUrl(filename: string, dataUrl: string) {
-  const a = document.createElement('a')
-  a.href = dataUrl
-  a.download = filename
-  a.rel = 'noopener'
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-}
-
-/** Capture Stages + Variation canvases for the current lab form. */
-export function captureLabContactCanvases(form: BuildingFormId): {
-  stages: string | null
-  variation: string | null
-} {
-  const lab = document.querySelector('[data-typology-lab="1"]')
-  if (!lab) return { stages: null, variation: null }
-  const stagesRoot = lab.querySelector('[data-testid="typology-stages"]')
-  const varRoot = lab.querySelector('[data-testid="typology-variation-grid"]')
-  const stagesCanvas = stagesRoot?.querySelector('canvas') as HTMLCanvasElement | null
-  const varCanvas = varRoot?.querySelector('canvas') as HTMLCanvasElement | null
-  let stages: string | null = null
-  let variation: string | null = null
-  try {
-    if (stagesCanvas) stages = stagesCanvas.toDataURL('image/png')
-  } catch {
-    stages = null
-  }
-  try {
-    if (varCanvas) variation = varCanvas.toDataURL('image/png')
-  } catch {
-    variation = null
-  }
-  void form
-  return { stages, variation }
 }
 
 function PlotFootprint({ w, d }: { w: number; d: number }) {
@@ -252,7 +203,6 @@ function LabScene({
   wear,
   viewMode,
   showLabels,
-  grunge,
   selectedIndex,
   onSelect,
 }: {
@@ -261,7 +211,6 @@ function LabScene({
   wear: number
   viewMode: TypologyViewMode
   showLabels: boolean
-  grunge: boolean
   selectedIndex: number
   onSelect: (i: number) => void
 }) {
@@ -277,10 +226,10 @@ function LabScene({
   const bundle = useMemo(() => createLabBuildingWearMaterial(matLive), [matLive])
 
   useEffect(() => {
-    syncWearUniforms(bundle.uniforms, matLive, 'normal', false, grunge)
+    syncWearUniforms(bundle.uniforms, matLive, 'normal')
     bundle.uniforms.uUseVertexBase.value = 1
     bundle.material.needsUpdate = true
-  }, [bundle, matLive, wear, grunge])
+  }, [bundle, matLive, wear])
 
   useEffect(() => () => bundle.material.dispose(), [bundle])
 
@@ -395,27 +344,10 @@ export function TypologyLab({
   const [seed, setSeed] = useState(initialSeed)
   const [seedDraft, setSeedDraft] = useState(String(initialSeed))
   const [wear, setWear] = useState(initialWear)
-  const [years, setYears] = useState(() => yearsFromWear(initialWear))
   const [viewMode, setViewMode] = useState<TypologyViewMode>('threeQuarter')
   const [showLabels, setShowLabels] = useState(false)
-  const [grunge, setGrunge] = useState(() => getEndPaletteGrungy())
   const [selectedIndex, setSelectedIndex] = useState(0)
-
-  useEffect(() => subscribeEndPaletteGrungy(() => setGrunge(getEndPaletteGrungy())), [])
   const [labFps, setLabFps] = useState(0)
-  const [contactBusy, setContactBusy] = useState(false)
-  const contactCancel = useRef(false)
-
-  const setWearSynced = (w: number) => {
-    const ww = Math.max(0, Math.min(3, w))
-    setWear(ww)
-    setYears(yearsFromWear(ww))
-  }
-  const setYearsSynced = (y: number) => {
-    const yy = Math.max(0, Math.min(WEATHERING_YEARS_MAX, y))
-    setYears(yy)
-    setWear(wearFromYears(yy))
-  }
 
   useEffect(() => {
     onLabOpenChange?.(open)
@@ -429,7 +361,7 @@ export function TypologyLab({
     setForm(forms[0] ?? 'row')
     setSeed(initialSeed)
     setSeedDraft(String(initialSeed))
-    setWearSynced(initialWear)
+    setWear(initialWear)
     setViewMode('threeQuarter')
     setShowLabels(false)
     setSelectedIndex(0)
@@ -464,60 +396,6 @@ export function TypologyLab({
     () => recipeAndTraceForFormVariant(form, seed, selectedIndex),
     [form, seed, selectedIndex],
   )
-
-  const runContactSheet = useCallback(async () => {
-    if (contactBusy) return
-    setContactBusy(true)
-    contactCancel.current = false
-    const prevFamily = family
-    const prevForm = form
-    const saved: string[] = []
-    try {
-      for (const fam of FAMILY_ORDER) {
-        const forms = formsForFamily(fam)
-        setFamily(fam)
-        for (const f of forms) {
-          if (contactCancel.current) break
-          setForm(f)
-          setSelectedIndex(0)
-          // Allow Stages + Variation to remount for the new form.
-          await new Promise((r) => setTimeout(r, 900))
-          const { stages, variation } = captureLabContactCanvases(f)
-          if (stages) {
-            const name = `contact-${fam}-${f}-stages.png`
-            downloadDataUrl(name, stages)
-            saved.push(name)
-          }
-          if (variation) {
-            const name = `contact-${fam}-${f}-variation.png`
-            downloadDataUrl(name, variation)
-            saved.push(name)
-          }
-          await new Promise((r) => setTimeout(r, 200))
-        }
-      }
-    } finally {
-      setFamily(prevFamily)
-      setForm(prevForm)
-      setContactBusy(false)
-      ;(
-        window as unknown as { __decayContactSheetLast?: string[] }
-      ).__decayContactSheetLast = saved
-    }
-  }, [contactBusy, family, form])
-
-  useEffect(() => {
-    ;(
-      window as unknown as {
-        __decayRunContactSheet?: () => Promise<void>
-      }
-    ).__decayRunContactSheet = () => runContactSheet()
-    return () => {
-      delete (
-        window as unknown as { __decayRunContactSheet?: unknown }
-      ).__decayRunContactSheet
-    }
-  }, [runContactSheet])
 
   if (!open) return null
 
@@ -596,27 +474,14 @@ export function TypologyLab({
             <button
               key={s}
               type="button"
-              className={Math.round(wear) === s ? 'is-on' : undefined}
-              onClick={() => setWearSynced(s)}
+              className={wear === s ? 'is-on' : undefined}
+              onClick={() => setWear(s)}
               data-testid={`typology-wear-${s}`}
             >
               {s}
             </button>
           ))}
         </span>
-
-        <label className="typology-lab-years" data-testid="typology-years">
-          Years
-          <input
-            type="range"
-            min={0}
-            max={WEATHERING_YEARS_MAX}
-            step={0.5}
-            value={years}
-            onChange={(e) => setYearsSynced(Number(e.target.value))}
-          />
-          <span>{years.toFixed(0)}</span>
-        </label>
 
         <span className="typology-lab-stage" aria-label="View">
           <button
@@ -655,35 +520,9 @@ export function TypologyLab({
           Labels
         </label>
 
-        <label
-          className="typology-lab-check"
-          title="End palette: grungy dark tones vs current ramps"
-        >
-          <input
-            type="checkbox"
-            checked={grunge}
-            onChange={(e) => {
-              setEndPaletteGrungy(e.target.checked)
-              setGrunge(e.target.checked)
-            }}
-            data-testid="typology-end-palette-grunge"
-          />
-          End palette: {grunge ? 'grungy' : 'current'}
-        </label>
-
         <span className="typology-lab-fps" data-testid="typology-fps">
           {labFps > 0 ? `${labFps} fps` : '— fps'}
         </span>
-
-        <button
-          type="button"
-          data-testid="typology-contact-sheet"
-          disabled={contactBusy}
-          onClick={() => void runContactSheet()}
-          title="Render Stages + Variation for every form and download PNGs"
-        >
-          {contactBusy ? 'Contact…' : 'Contact sheet'}
-        </button>
 
         <button type="button" className="is-primary" onClick={onClose}>
           Close
@@ -700,12 +539,7 @@ export function TypologyLab({
 
       <div className="typology-lab-canvas">
         <Canvas
-          gl={{
-            antialias: true,
-            alpha: false,
-            powerPreference: 'high-performance',
-            preserveDrawingBuffer: true,
-          }}
+          gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
           dpr={[1, 1.5]}
           frameloop="always"
         >
@@ -716,15 +550,11 @@ export function TypologyLab({
             wear={wear}
             viewMode={viewMode}
             showLabels={showLabels}
-            grunge={grunge}
             selectedIndex={selectedIndex}
             onSelect={setSelectedIndex}
           />
         </Canvas>
       </div>
-
-      <LabStagesStrip form={form} seed={seed} />
-      <LabVariationGrid form={form} seed={seed} wear={Math.max(wear, 2)} />
     </div>
   )
 }

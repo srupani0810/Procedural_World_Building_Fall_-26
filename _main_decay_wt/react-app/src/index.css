@@ -1,0 +1,52 @@
+:root {
+  --void: #050505;
+  --panel: #0c0c0c;
+  --inset: #141414;
+  --track: #1a1a1a;
+  --rule: #2a2a2a;
+  --text: #e8e8e8;
+  --text-dim: #a0a0a0;
+  --text-mute: #6a6a6a;
+  --highlight: #ff1a1a;
+  --highlight-dim: #ff1a1a55;
+  --highlight-deep: #b30000;
+
+  --font: 'Martian Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --fs-micro: 9px;
+  --fs-ui: 10px;
+  --fs-section: 11px;
+  --fs-title: 13px;
+  --space: 4px;
+  --radius: 2px;
+  --rule-w: 1px;
+
+  font-family: var(--font);
+  font-weight: 400;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color-scheme: dark;
+  background: var(--void);
+  color: var(--text);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--void);
+}
+
+body {
+  overflow: hidden;
+  font-family: var(--font);
+}

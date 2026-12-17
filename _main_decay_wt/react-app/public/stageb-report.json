@@ -1,0 +1,82 @@
+{
+  "stage": "B2",
+  "seed": 42,
+  "buildingCountBefore": 3208,
+  "buildingCountAfter": 3236,
+  "buildingCountOk": true,
+  "builtUseChanged": 1012,
+  "changedPlots": 1264,
+  "emptiedToBuilt": 44,
+  "baselineBuiltPlots": 3192,
+  "targetsCountPct": {
+    "housing": [55, 60],
+    "park": 7,
+    "farm": 7,
+    "backYard": 2,
+    "commerce": 10,
+    "industry": 12,
+    "civic": 2.5,
+    "yard": 1.5
+  },
+  "sharesCountPct": {
+    "park": 7.01,
+    "farm": 7.01,
+    "housing": 58.21,
+    "commerce": 9.99,
+    "industry": 11.96,
+    "civic": 2.31,
+    "yard": 1.51,
+    "backYard": 2.0
+  },
+  "sharesAreaPct": {
+    "park": 3.2,
+    "farm": 7.1,
+    "housing": 60.9,
+    "commerce": 10.13,
+    "industry": 12.3,
+    "civic": 2.72,
+    "yard": 1.74,
+    "backYard": 1.92
+  },
+  "deltaFromTargetAreaPp": {
+    "park": -3.8,
+    "farm": 0.1,
+    "housing": 3.4,
+    "commerce": 0.13,
+    "industry": 0.3,
+    "civic": 0.22,
+    "yard": 0.24,
+    "backYard": -0.08
+  },
+  "clusterMeasure": "connectedGroups",
+  "clusterBefore": {
+    "housing": { "groups": 3, "avgSize": 751.3, "largest": 2251, "plots": 2254 },
+    "commerce": { "groups": 1, "avgSize": 322, "largest": 322, "plots": 322 },
+    "industry": { "groups": 19, "avgSize": 24.3, "largest": 299, "plots": 462 },
+    "civic": { "groups": 80, "avgSize": 1.2, "largest": 3, "plots": 96 },
+    "park": { "groups": 180, "avgSize": 1.5, "largest": 12, "plots": 270 },
+    "farm": { "groups": 11, "avgSize": 24.5, "largest": 74, "plots": 270 },
+    "yard": { "groups": 4, "avgSize": 14.5, "largest": 20, "plots": 58 },
+    "backYard": { "groups": 113, "avgSize": 1.07, "largest": 3, "plots": 121 }
+  },
+  "clusterAfter": {
+    "housing": { "groups": 3, "avgSize": 747.7, "largest": 2232, "plots": 2243 },
+    "commerce": { "groups": 21, "avgSize": 18.3, "largest": 327, "plots": 385 },
+    "industry": { "groups": 41, "avgSize": 11.2, "largest": 229, "plots": 461 },
+    "civic": { "groups": 89, "avgSize": 1.0, "largest": 1, "plots": 89 },
+    "park": { "groups": 241, "avgSize": 1.12, "largest": 6, "plots": 270 },
+    "farm": { "groups": 12, "avgSize": 22.5, "largest": 77, "plots": 270 },
+    "yard": { "groups": 33, "avgSize": 1.76, "largest": 5, "plots": 58 },
+    "backYard": { "groups": 45, "avgSize": 1.71, "largest": 5, "plots": 77 }
+  },
+  "determinism": {
+    "seed42Hash": 1128860741,
+    "rebuildMatch": true,
+    "method": "variationSeed 42 → 77 → 42; inventory+landUse FNV hash"
+  },
+  "screenshots": [
+    "stageb2-landuse-seed42.png",
+    "stageb2-landuse-seed99.png"
+  ],
+  "note": "Add-only = every baseline-built plot keeps a building; may switch among housing/commerce/industry/civic/yard and re-pick form. Park/farm filled first from empty (~7% count each). Housing is remainder (~58%). Fit never drops main shells."
+}

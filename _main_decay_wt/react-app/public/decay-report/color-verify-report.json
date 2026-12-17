@@ -1,0 +1,18 @@
+{
+  "rootFix": "wear shader replaced color_fragment without binding bake color; now vBakeColor from geometry color attr",
+  "formWallShare": {
+    "brickFamily": 69,
+    "cream": 13.5,
+    "lav": 9.4,
+    "indBrick": 8.2,
+    "brickOk": true,
+    "total": 3208
+  },
+  "typologyBake": "all PASS within 20/channel at 0s base",
+  "files": [
+    "typology-check.png",
+    "orbit-t00.png",
+    "orbit-t24.png",
+    "orbit-t48.png"
+  ]
+}

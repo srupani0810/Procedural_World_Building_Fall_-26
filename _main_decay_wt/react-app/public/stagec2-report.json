@@ -1,0 +1,83 @@
+{
+  "stage": "C2",
+  "seeds": [42, 99],
+  "buildingCount": { "seed42": 3208, "seed99": 3208, "ok": true },
+  "audit": {
+    "capLowersSeed42_preFix": {
+      "row": { "n": 1328, "lowered": 358, "avgDrop": 1.0 },
+      "walkup": { "n": 442, "lowered": 125, "avgDrop": 1.0 },
+      "tenement": { "n": 442, "lowered": 243, "avgDrop": 1.0 },
+      "downtownBlock": { "n": 42, "lowered": 41, "avgDrop": 1.22 },
+      "officeTower": { "n": 4, "lowered": 4, "avgDrop": 1.75 },
+      "mainBlock": { "n": 76, "lowered": 2, "avgDrop": 1.0 },
+      "civic": { "n": 83, "lowered": 3, "avgDrop": 1.0 },
+      "cornerShop_factory_warehouse_heavy_rail": { "lowered": 0 }
+    },
+    "why3NearlyEmpty_5to7Absent": "Primarily the 2.2×narrow/storyHeight floor-cap, not noise. Math.round could produce 3 and 5–7 inside form ranges, but typical shafts (≈2–5 m) yield max stories floor(2.2×narrow/3.1) ∈ {1…4}. Walkup/tenement/downtown mins sit at 4, so 5–7 never survive. Towers forced storyMin 8 even when the shaft only allowed ~3 (needles). Field noise was secondary.",
+    "downtownBefore_all42at4_towersAll8": true
+  },
+  "fix": {
+    "equalWidthStoryBins": "storiesFromField uses floor(t×span) instead of round(lerp)",
+    "shaftCap": "aspect on massed main volume (not plot); ratio 2.2 default, 4 for downtownBlock/officeTower; re-applied after fit",
+    "downtownPeak": "fieldWithDowntownPeak + downtown storyMax 8; larger-area gates for downtown/tower assignment",
+    "rowShaft": "row houses cap on lot depth (party-wall width is not the slender axis)"
+  },
+  "storyHistogram": {
+    "before": {
+      "seed42": { "1": 673, "2": 1512, "3": 93, "4": 926, "8": 4 },
+      "seed99": { "1": 652, "2": 1489, "3": 115, "4": 948, "8": 4 }
+    },
+    "after": {
+      "seed42": { "1": 720, "2": 1518, "3": 74, "4": 893, "5": 3 },
+      "seed99": { "1": 691, "2": 1522, "3": 79, "4": 912, "5": 2, "6": 1, "7": 1 }
+    }
+  },
+  "downtownAfter": {
+    "seed42": {
+      "n": 27,
+      "storyHist": { "1": 5, "2": 6, "3": 5, "4": 9, "5": 2 },
+      "tooSmallForMin4": 16
+    },
+    "seed99": {
+      "n": 22,
+      "storyHist": { "1": 5, "2": 6, "3": 5, "4": 2, "5": 2, "6": 1, "7": 1 },
+      "tooSmallForMin4": 16
+    }
+  },
+  "towersAfter": {
+    "seed42": {
+      "n": 4,
+      "heights": [
+        { "plotId": 2130, "stories": 5, "narrow": 4.86 },
+        { "plotId": 2238, "stories": 3, "narrow": 2.92 },
+        { "plotId": 2240, "stories": 3, "narrow": 2.87 },
+        { "plotId": 2250, "stories": 1, "narrow": 1.35 }
+      ],
+      "tooSmallForMin8": 4
+    },
+    "seed99": {
+      "n": 1,
+      "heights": [{ "plotId": 779, "stories": 3, "narrow": 2.46 }],
+      "tooSmallForMin8": 1
+    }
+  },
+  "tooSmallProposal": {
+    "count": {
+      "seed42": { "downtownBlock": 16, "officeTower": 4 },
+      "seed99": { "downtownBlock": 16, "officeTower": 1 }
+    },
+    "note": "No plots merged. After fit, most assigned downtown/tower shafts are under the ratio-4 size needed for storyMin (4 downtown / 8 tower).",
+    "proposalWithoutDoing": "Combine 2–4 edge-adjacent downtownBlock/officeTower candidates (same block, shared frontage) into a single tower lot before massing: union building-lines, keep the highest-centrality plotId as the shell owner, retire the absorbed plots as open/yard or mark them non-building so count stays ≥3208 via other add-only shells. Target combined narrow ≥ 6.2 m (8 stories @ ratio 4) for towers and ≥ 3.9 m for downtown 5+."
+  },
+  "perfStreetOrbit": {
+    "drawCalls": 129,
+    "triangles": 2199858,
+    "frameAvgMs": 4.53,
+    "frameWorstMs": 5.9,
+    "budgetOk": true
+  },
+  "screenshots": [
+    "stagec2-skyline-seed42.png",
+    "stagec2-street-seed42.png"
+  ]
+}
