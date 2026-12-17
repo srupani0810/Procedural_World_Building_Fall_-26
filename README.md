@@ -1,9 +1,5 @@
 <p align="center">
-  <img src="assets/banner-centered.svg" width="900" alt="DECAY: what stays standing after the upkeep stops." />
-</p>
-
-<p align="center">
-  <strong>What deindustrialization leaves standing.</strong>
+  <img src="assets/banner-decay.svg" width="900" alt="DECAY: what deindustrialization leaves standing." />
 </p>
 
 <p align="center">
