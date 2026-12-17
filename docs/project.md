@@ -4,6 +4,14 @@
   <img src="images/banners/project.svg" width="900" alt="The Project" />
 </p>
 
+> **At a glance**
+>
+> **This page:** The brief behind the project: what DECAY argues, the three rules, and the no-randomness principle.
+>
+> **The key idea:** Decay here means abandonment under deindustrialization. It happens through absence of upkeep, never through disaster.
+>
+> **Read next:** [How the city is generated](generation.md)
+
 # The project
 
 The premise, the three rules, and how the system is organised.

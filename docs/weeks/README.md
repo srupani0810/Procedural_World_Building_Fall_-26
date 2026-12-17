@@ -4,6 +4,14 @@
   <img src="../images/banners/weeks.svg" width="900" alt="Weekly Progress" />
 </p>
 
+> **At a glance**
+>
+> **This page:** A class-by-class build log from Class 01 to Class 05.
+>
+> **The key idea:** It shows how each class topic (noise, voxels, shaders) fed into the final project.
+>
+> **Read next:** [Learning journey](../journey.md)
+
 # Weekly progress
 
 Build log by class, from Class 01 to Class 05.

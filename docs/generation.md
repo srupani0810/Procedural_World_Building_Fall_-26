@@ -4,6 +4,14 @@
   <img src="images/banners/generation.svg" width="900" alt="Generation" />
 </p>
 
+> **At a glance**
+>
+> **This page:** How the town is built from rules, step by step, with the key parameters and what each one changes.
+>
+> **The key idea:** Terrain, roads, plots, city fields, land use and building types are each derived from the layer below, and every step is deterministic.
+>
+> **Read next:** [How decay works](decay.md)
+
 # How the city is generated
 
 Terrain, roads, plots, fields, land use and the typology grammar, with the key parameters at every step.

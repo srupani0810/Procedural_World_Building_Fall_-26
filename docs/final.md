@@ -4,6 +4,14 @@
   <img src="images/banners/final.svg" width="900" alt="Final Demo" />
 </p>
 
+> **At a glance**
+>
+> **This page:** The end-of-semester demo of DECAY: Phase 1 stills from 0 to 48 seconds and the video link.
+>
+> **The key idea:** Watch the town age, then see how Phase 2 adds to it.
+>
+> **Read next:** [Run it live](run-it.md)
+
 # Final demo
 
 The end-of-semester demo of DECAY: Phase 1 (48 s of decay) followed by Phase 2 (adoption).

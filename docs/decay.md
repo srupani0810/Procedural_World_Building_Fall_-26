@@ -4,6 +4,14 @@
   <img src="images/banners/decay.svg" width="900" alt="How Decay Works" />
 </p>
 
+> **At a glance**
+>
+> **This page:** How the town ages: the 48-second clock, the four stages, surface wear, and how Phase 2 adds to what is left.
+>
+> **The key idea:** Each building has its own clock. Stages arrive at ages 8, 20 and 40, with hard caps so the whole town has aged by 48 seconds.
+>
+> **Read next:** [Rendering](rendering.md)
+
 # How decay works
 
 The absence clock, the four stages, wear, texture versus geometry, and Phase 2 adoption.

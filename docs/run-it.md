@@ -4,6 +4,14 @@
   <img src="images/banners/run-it.svg" width="900" alt="Run It" />
 </p>
 
+> **At a glance**
+>
+> **This page:** How to install and run DECAY, the controls, and a map of the repository.
+>
+> **The key idea:** You need Node 24 and npm. Run `npm install` then `npm run dev` inside `react-app`, and open the address it prints.
+>
+> **Read next:** [Final demo](final.md)
+
 # Run it
 
 Install, scripts and controls.

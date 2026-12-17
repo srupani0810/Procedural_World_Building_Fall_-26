@@ -4,6 +4,14 @@
   <img src="images/banners/disclosure.svg" width="900" alt="Disclosure" />
 </p>
 
+> **At a glance**
+>
+> **This page:** What was written with AI help, what was downloaded, and what is my own work. This page is not graded.
+>
+> **The key idea:** Code was written with AI assistance in Cursor and Claude, and every library and font is listed.
+>
+> **Read next:** [Run it](run-it.md)
+
 # AI and asset disclosure
 
 What AI wrote, what was downloaded, and what is mine. Not graded.

@@ -4,6 +4,14 @@
   <img src="images/banners/references.svg" width="900" alt="References" />
 </p>
 
+> **At a glance**
+>
+> **This page:** Sources and libraries behind the project.
+>
+> **The key idea:** The main method reference is Chaim Gingold's *Building SimCity*, which treats a city as a stack of grids.
+>
+> **Read next:** [Back to README](../README.md)
+
 # References
 
 - Chaim Gingold, *Building SimCity: How to Put the World in a Machine* (MIT Press, 2024). Method reference for layered fields and the city as a stack of grids.

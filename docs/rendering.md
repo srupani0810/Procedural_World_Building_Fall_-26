@@ -4,6 +4,14 @@
   <img src="images/banners/rendering.svg" width="900" alt="Rendering" />
 </p>
 
+> **At a glance**
+>
+> **This page:** How the city stays readable and fast at every zoom, plus the Illustration view and the street-level walk.
+>
+> **The key idea:** One zoom value picks the level of detail for every building, so detail arrives when you zoom in and never flickers between neighbours.
+>
+> **Read next:** [Debug layers](debug.md)
+
 # Rendering: LOD, shaders, Jump In
 
 Level of detail, the Illustration view, roads, and the street-level walk.

@@ -4,6 +4,14 @@
   <img src="images/banners/journey.svg" width="900" alt="Learning Journey" />
 </p>
 
+> **At a glance**
+>
+> **This page:** My learning journey: where I started, what I learned, what went wrong, and where I ended up.
+>
+> **The key idea:** The project grew from noise and erosion exercises into a full rule-based town, and most of the learning came from what broke.
+>
+> **Read next:** [AI and asset disclosure](disclosure.md)
+
 # Learning journey
 
 Where I started, what I learned, what went wrong, and where I ended up.
