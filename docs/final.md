@@ -109,7 +109,7 @@ Every stage change is written to the process log with the rule behind it:
 [stage] p2911 abandoned→reclaimed · t=48.0s · rule housing+rim+small-plot+lingering+STAGE_CAP_NEW+STAGE_CAP_SETTLED
 ```
 
-The Debug panel shows lots per stage over time, and a monotonicity test confirms stages only move forward. See [Debug layers](debug.md). The full clock and its parameters are on [How the city is built and how it decays](how-it-works.md#part-2-letting-it-decay).
+The Debug panel shows lots per stage over time, and a monotonicity test confirms stages only move forward. See [Debug layers](debug.md). The full clock and its parameters are on [The project: how the city is built and how it decays](how-it-works.md#part-3-letting-it-decay).
 
 ## Phase 2: someone returns
 
@@ -166,7 +166,7 @@ The old grime stays under the new light. That is the point: care returns, and th
 | Press **Claim by rule** to claim from the centre outward | Erase a shell |
 | Press **Demo agent** and watch the rules play out | Stop the clock |
 
-Every action is logged with the rule behind it, so you can say why each lot was chosen. The full mechanics are on [How the city is built and how it decays](how-it-works.md#part-2-letting-it-decay).
+Every action is logged with the rule behind it, so you can say why each lot was chosen. The full mechanics are on [The project: how the city is built and how it decays](how-it-works.md#part-3-letting-it-decay).
 
 **Video:** _Sarah: add the link to the demo video here._
 

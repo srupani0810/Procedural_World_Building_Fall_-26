@@ -10,7 +10,7 @@
 >
 > **The key idea:** The work leaves, the buildings stay, and the only thing you can do is add care.
 >
-> **Read next:** [How the city is built and how it decays](how-it-works.md#part-2-letting-it-decay)
+> **Read next:** [The project: how the city is built and how it decays](how-it-works.md#part-3-letting-it-decay)
 
 # The story of DECAY
 
@@ -117,4 +117,4 @@ Every action is also explained. The process log names the rule behind each stage
 - **Care is the only intervention.** The one thing you can do is add care, and even that ages in turn.
 - **Nothing is cleaned away.** The reclaimed town is not healed land. It is a town in which the past is still standing, and the new work has to live with it.
 
-*Source brief: [Planning/DECAY.md](../Planning/DECAY.md). Mechanics and parameters: [How the city is built and how it decays](how-it-works.md#part-2-letting-it-decay).*
+*Source brief: [Planning/DECAY.md](../Planning/DECAY.md). Mechanics and parameters: [The project: how the city is built and how it decays](how-it-works.md#part-3-letting-it-decay).*

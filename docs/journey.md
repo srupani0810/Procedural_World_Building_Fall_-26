@@ -29,7 +29,7 @@ Classes 01 and 02 were tooling: Git and GitHub, then a React and Three.js app wi
 - **Noise and erosion (Class 03).** A heightfield is just a function. Layering noise and adding a hydraulic erosion pass gave believable ground, which became the terrain.
 - **Voxels and marching cubes (Class 04).** I learned to turn a field into a surface. I did not use voxels in the final city, but thinking in fields stayed with me and became the city fields.
 - **Shaders (Class 05).** The GPU can do the work. That became the wear shader, where decay is painted onto a building instead of modelled into it.
-- **A city is a stack of layers.** Gingold's idea of layered grids gave the project its shape: terrain, roads, access, land use, each derived from the one below. See the [build-and-decay page](how-it-works.md#part-1-building-the-town).
+- **A city is a stack of layers.** Gingold's idea of layered grids gave the project its shape: terrain, roads, access, land use, each derived from the one below. See the [project page](how-it-works.md#part-2-building-the-town).
 - **Determinism is a design tool.** Replacing randomness with hashed ids and seeded noise made every bug reproducible, so I could fix it.
 
 ### The journey in screenshots

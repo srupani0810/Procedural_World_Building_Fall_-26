@@ -6,21 +6,45 @@
 
 > **At a glance**
 >
-> **This page:** The whole engine in two parts: how the town is built from rules (terrain to buildings), then how it ages (the 48-second clock, stages, wear and Phase 2).
+> **This page:** The whole project in three parts: the idea and the three rules, how the town is built from rules (terrain to buildings), and how it ages (the 48-second clock, stages, wear and Phase 2).
 >
-> **The key idea:** The town is a stack of layers, each derived from the one below, and then every building runs its own clock. Every step is deterministic.
+> **The key idea:** Absence, not disaster. The town is a stack of layers, each derived from the one below, and then every building runs its own clock. Every step is deterministic.
 >
 > **Read next:** [Rendering](rendering.md)
 
-# How the city is built and how it decays
+# The project: how the city is built and how it decays
 
-*A town is built the way it would grow, from the ground up. Then the care stops, and the same rules let it age.*
+*Why this town exists, the rules it lives by, how it is built from the ground up, and how it ages when the care stops.*
 
-**On this page:** [Part 1: Building the town](#part-1-building-the-town) · [Part 2: Letting it decay](#part-2-letting-it-decay)
+**On this page:** [Part 1: The idea and the rules](#part-1-the-idea-and-the-rules) · [Part 2: Building the town](#part-2-building-the-town) · [Part 3: Letting it decay](#part-3-letting-it-decay)
 
 ---
 
-## Part 1: Building the town
+## Part 1: The idea and the rules
+
+### The idea
+
+Picture a town where the factories still stand, but the people have been needed less and less. Robots, machine learning and smart manufacturing make each worker so productive that most of the town's labor becomes surplus. Nobody is fired on one dramatic day. Buildings are vacated gradually, one lot at a time, and the upkeep that came with the work leaves with it.
+
+DECAY is that **future** condition, built as a simulation. It is not a remembered Rust Belt. The full position paper is [Planning/DECAY.md](../Planning/DECAY.md), and [the story](story.md) tells it from the town's side.
+
+### Three rules
+
+Every choice in the project comes back to three rules.
+
+| Rule | In the story | How the code enforces it |
+| :-: | :--- | :--- |
+| **01 · Absence, not disaster** | Upkeep stops, one lot at a time. Nothing explodes. | Wear is surface and material first (stain, chalk, rust). Structural failure is late and sparse. |
+| **02 · Never fully discarded** | The shells stay readable. Late stages stain, open and mark them. | Reclaimed means pressure and absorption on the shell, never deletion. Shader voids are capped and local. |
+| **03 · You only add** | You can claim empty lots and stack stories. You cannot clear or restore anything. | `claims.ts` and the Demo Agent only append. |
+
+### The rule underneath
+
+A fourth, unwritten rule runs under all three: **no random numbers**. Anything that looks like variation comes from a hash of a stable id (for example `vacateNoise01(plotId)` in `timeline.ts`) or from seeded value noise. The same seed always gives the same town, which is what lets every result be explained.
+
+---
+
+## Part 2: Building the town
 
 <div align="center">
 <img src="images/stagec-topdown-seed99.png" width="46%" alt="Top-down morphology, seed 99" />
@@ -112,7 +136,7 @@ The forms are row, walk-up, tenement, corner shop, main block, downtown block, o
 
 ---
 
-## Part 2: Letting it decay
+## Part 3: Letting it decay
 
 <p align="center">
   <img src="images/banners/decay.svg" width="900" alt="How decay works" />
