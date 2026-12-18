@@ -22,11 +22,23 @@ What finally gave the idea somewhere to stand was writing it down as rules. Deca
 
 ## What did I learn?
 
+Above all, I learned what it means to **create procedurally**. Making one good-looking thing is not the same as writing the rules that make a thousand of them, and then being able to explain each one.
+
+Every week's lesson was a stepping tool. None of them was the project, but each one became something I could use, and by the end I was using them together as a **creative director** for my final project: deciding what the town should say, then choosing which tool could say it.
+
 - **Noise and erosion (Class 03).** A heightfield is just a function. Layering noise and adding a hydraulic erosion pass gave believable ground, which became the terrain.
 - **Voxels and marching cubes (Class 04).** I learned to turn a field into a surface. I did not use voxels in the final city, but thinking in fields stayed with me and became the city fields.
 - **Shaders (Class 05).** The GPU can do the work. That became the wear shader, where decay is painted onto a building instead of modelled into it.
 - **A city is a stack of layers.** Gingold's idea of layered grids gave the project its shape: terrain, roads, access, land use, each derived from the one below. See the [project page](how-it-works.md#part-2-building-the-town).
 - **Determinism is a design tool.** Replacing randomness with hashed ids and seeded noise made every bug reproducible, so I could fix it.
+
+### Creating with purpose, not just creating
+
+The biggest lesson was not a technique. The goal is not only to create. It is to create **with purpose**, and to have an answer to *why* I made something the way I did.
+
+For this project, that meant being able to say why one street empties before the next, why a lot is housing and not industry, and why a building looks stained and not broken. Every one of those answers comes from a rule I can point to, and the debug layers exist so I can show the reason. If I could not answer "why", the thing did not belong in the project.
+
+It also meant **not giving up entire control to my AI**. AI helped write much of the code (see the [disclosure](disclosure.md)), and it could produce something that looked right very quickly. But the idea, the three rules and the decisions about what the town should do and what the viewer may do had to be mine. When something looked good but I could not explain it, I treated that as a sign to slow down, not to accept it. The AI was a tool in my hands, in the same way noise, voxels and shaders were.
 
 ### The journey in screenshots
 
