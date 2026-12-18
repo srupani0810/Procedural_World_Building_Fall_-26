@@ -10,11 +10,7 @@
 
 ---
 
-## Try it online
-
-No install needed: open the live site at [https://f26-procedural-world-building.web.app](https://f26-procedural-world-building.web.app).
-
-## Or run it yourself
+## Set up
 
 You need **Node.js 24+** (see `react-app/.nvmrc`) and **npm**.
 
