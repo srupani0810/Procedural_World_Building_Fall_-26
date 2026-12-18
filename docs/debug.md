@@ -14,7 +14,9 @@
 
 Press the backtick key (`` ` ``) to toggle the Debug panel. When it is off, it costs nothing. Every layer below exists to prove the simulation is doing what the rules say.
 
-## First: is the ground plan right?
+## Terrain
+
+The ground plan: is the land, the street grid and the lot layout right?
 
 | Layer | What it shows | What I checked with it |
 | :-- | :-- | :-- |
@@ -22,28 +24,36 @@ Press the backtick key (`` ` ``) to toggle the Debug panel. When it is off, it c
 | **District readout** | Spacing factor and angle offset under the cursor (e.g. `×1.10 · Δ+3.0°`). | Street variation is seeded and bounded. |
 | **Plot cutter** | Active cutter, plots, buildings, corners, failed plots. | Every plot gets a building or is reported as failed. |
 
-## Second: why is this building like this?
+## Building typologies
+
+Why is this building the way it is?
 
 | Layer | What it shows | What I checked with it |
 | :-- | :-- | :-- |
 | **Hover plot** | Plot id, land use, stage and the rule that put it there. | Tracing a surprising building back to its rule. |
-| **Process log** | Stage flips, graph build, block repair, Lab apply and Jump In events, tagged `[graph]`, `[variation]`, `[district]`, `[block]`. | Reading what the generator did, in order, for any seed. |
-| **Building Lab** | One archetype at a time, with Architecture and Materiality pages and a wear strip (0 to 3). | Judging wear on a single building. |
+| **Building Lab** | One archetype at a time, with Architecture and Materiality pages and a wear strip (0 to 3). | Judging form and wear on a single building. |
 
-## Third: does the clock behave?
+## Timeline
+
+Does the absence clock behave?
 
 | Layer | What it shows | What I checked with it |
 | :-- | :-- | :-- |
 | **Timeline counts** | Lots per stage (New, Settled, Abandoned, Reclaimed) at the current time. | Stages only move forward, and the caps hold at 20 s and 38 s. |
+| **Process log** | Stage flips, graph build, block repair, Lab apply and Jump In events, tagged `[graph]`, `[variation]`, `[district]`, `[block]`. | Reading what the generator did, in order, for any seed. |
 
-## Fourth: is it fast and stable?
+## Responsiveness
+
+Is it fast and stable?
 
 | Layer | What it shows | What I checked with it |
 | :-- | :-- | :-- |
 | **Perf probe** | FPS, draw calls, triangles, geometries, textures. | The budgets: at least 60 fps and under 250 draw calls. |
 | **LOD trace** (`?lodtrace=1`) | Per-cell band assignment, double-drawn and dropped cells. | No cell is drawn twice or skipped when bands change. |
 
-## Fifth: why can't I walk?
+## Jump In
+
+Why can't I walk?
 
 | Layer | What it shows | What I checked with it |
 | :-- | :-- | :-- |
@@ -52,5 +62,3 @@ Press the backtick key (`` ` ``) to toggle the Debug panel. When it is off, it c
 ## Repeatable runs
 
 The URL flags `?clean=1`, `?demo=1`, `?autostart=1` and `?lodtrace=1` start the app in a known state, so a screenshot or a test can be reproduced exactly.
-
-**Next:** the story of how I got here is in the [learning journey](journey.md).
