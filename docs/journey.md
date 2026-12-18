@@ -4,21 +4,11 @@
   <img src="images/banners/journey.svg" width="900" alt="Learning Journey" />
 </p>
 
-> **At a glance**
->
-> **This page:** My learning journey: where I started, what I learned, what went wrong, and where I ended up.
->
-> **The key idea:** The project grew from noise and erosion exercises into a full rule-based town, and most of the learning came from what broke.
->
-> **Read next:** [AI and asset disclosure](disclosure.md)
-
 # Learning journey
 
 *How a semester of exercises turned into a town.*
 
 ---
-
-> **Draft by Claude from the repo history. Sarah: please edit this in your own words, especially the "felt like" parts.**
 
 ## Where did I start?
 
@@ -57,5 +47,3 @@ Pulled from my own screenshots over the semester, in order.
 ## Where did I end up?
 
 A deterministic town that ages from the outside in over 48 seconds, keeps every shell standing, and can be added to but never cleared, with a debug system that lets me explain any building's stage and land use from its rule trace.
-
-**Next:** what was written with AI help is in [AI and asset disclosure](disclosure.md).
