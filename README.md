@@ -10,6 +10,8 @@
 <p align="center">
   <a href="docs/final.md"><strong>Final Demo</strong></a>
   ·
+  <a href="https://f26-procedural-world-building.web.app"><strong>Live Site</strong></a>
+  ·
   <a href="docs/run-it.md"><strong>Run It</strong></a>
   ·
   <a href="docs/weeks/README.md"><strong>Weekly Progress</strong></a>

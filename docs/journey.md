@@ -40,6 +40,17 @@ For this project, that meant being able to say why one street empties before the
 
 It also meant **not giving up entire control to my AI**. AI helped write much of the code (see the [disclosure](disclosure.md)), and it could produce something that looked right very quickly. But the idea, the three rules and the decisions about what the town should do and what the viewer may do had to be mine. When something looked good but I could not explain it, I treated that as a sign to slow down, not to accept it. The AI was a tool in my hands, in the same way noise, voxels and shaders were.
 
+### Asking the AI questions and writing it down
+
+I learned to use my AI as someone to question, not just something to give orders to. I kept asking it things I did not understand, and I kept picking at its answers until I could explain them myself.
+
+I also learned to turn those conversations into **markdown files**, so what I learned did not disappear into a chat. I asked my AI to write tutorials and planning pages for me, and then I linked them to the project so they stay with the work:
+
+- **Tutorials, written to teach me each tool:** [Git and GitHub](../Tutorials/Git%20%2B%20GitHub%20101.md), [React](../Tutorials/React%20101.md), [Three.js and React resources](../Tutorials/Three.js%20%2B%20React%20resources.md), [Noise](../Tutorials/Noise.md), [Voxels](../Tutorials/Voxels.md), [Shaders](../Tutorials/Shaders.md), [UI and UX terms](../Tutorials/UI-UX%20terms.md), [Firebase](../Tutorials/firebase.md), and [decay: texture versus geometry](../Tutorials/decay_texture_vs_geometry.md).
+- **Planning pages, written to decide what to build:** [Planning](../Planning/Planning.md), [City Morphology](../Planning/City%20Morphology.md), [Controls](../Planning/Controls.md), [Planning Voxel](../Planning/Planning%20Voxel.md), and a [prompt log](../Planning/Prompts.md) of what I asked and why.
+
+The most important one is the [DECAY brief](../Planning/DECAY.md). I asked my AI to have a **conversation with me** to build it, instead of asking it to write the brief for me. Its questions made me say what I actually meant, and the answers became the document. That is how I learned what I wanted my concept and my narrative to be. The brief is the reason every rule in the project can be traced back to a decision of mine.
+
 ### The journey in screenshots
 
 Pulled from my own screenshots over the semester, in order.
