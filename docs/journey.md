@@ -55,12 +55,23 @@ Pulled from my own screenshots over the semester, in order.
 
 ## What went wrong?
 
+### The tool and the rabbit hole
+
+I built most of the project in Cursor. Along the way I learned from my peers that Cursor was probably not the best choice for the graphics. Most of them switched to Claude, and I wish I had done the same.
+
+The cost showed up in the look and the narrative. I had a clear picture of how the town should look and what it should say, and I could not get there in a few steps. A small detail, such as how a wall should stain or how a street should read, could send me into a **prompting rabbit hole** with my AI for hours. The smallest change cost the most time, and the time came out of the parts of the project that mattered more.
+
+### Specific problems along the way
+
 - **Walls warped.** Early weathering bent walls into lattices. I reversed it: mass stays mass, and wear is surface and rust only. Fire-escape geometry and brick coursing read as stray diagonal lines, so I paused both.
 - **Detail flickered.** Thresholds sat right at the default zoom, and fine window patterns aliased. I moved them so the default view is calm and detail arrives only when you zoom in.
 - **Reclaimed looked like fog.** It first read pale and grey instead of overtaken. Fog distance and the palette were both wrong, so I darkened the palette and pushed the fog out.
 - **Roads looked choppy.** Each road was sampled coarsely and curbs overlapped at junctions. Smoothing passes and junction trimming fixed it.
 - **Jump In did not work.** A slope check blocked every step on a road, and the ground poked through the street. Both are fixed, but street-level detail is still the weakest part of the project.
-- **Phase 2 is unfinished.** Some panels still say "Not available" where features were planned but not built.
+
+### The scope was bigger than I imagined
+
+The scope of the project turned out to be bigger than I first imagined. Phase 2, where the town is added to, works, but there is more I want it to do, and some panels in the app still say "Not available" where I planned features. I expect to see this project carried forward in future work, because it has real potential: the rules, the debug layers and the add-only idea are all there to build on.
 
 ## Where did I end up?
 
