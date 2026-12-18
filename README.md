@@ -43,8 +43,7 @@ DECAY is a procedural city that builds an industrial town from rules, lets it em
 | [Final](docs/final.md) | End-of-semester demo: Phase 1 timeline stills and the video link |
 | [The story](docs/story.md) | The narrative of DECAY: the premise, Phase 1 (the town empties), Phase 2 (you add), and how you interact with the town |
 | [The project](docs/project.md) | The brief, the three rules, and the no-randomness principle |
-| [How the city is generated](docs/generation.md) | Terrain, road lattice, plots, city fields, land-use quotas, typology grammar, with key parameters |
-| [How decay works](docs/decay.md) | The 48 s absence clock, four stages, wear, texture vs geometry, Phase 2 adoption and the Demo Agent |
+| [How the city is built and how it decays](docs/how-it-works.md) | Part 1: terrain, road lattice, plots, city fields, land-use quotas, typology grammar, with key parameters. Part 2: the 48 s absence clock, four stages, wear, texture vs geometry, Phase 2 adoption and the Demo Agent |
 | [Rendering](docs/rendering.md) | Level of detail, Illustration view, road smoothing, Jump In street walk |
 | [Debug layers](docs/debug.md) | Every overlay and readout used to check the simulations |
 | [Learning journey](docs/journey.md) | Where I started, what I learned, what went wrong, where I ended up, with screenshots |

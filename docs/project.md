@@ -10,7 +10,7 @@
 >
 > **The key idea:** Decay here means abandonment under deindustrialization. It happens through absence of upkeep, never through disaster.
 >
-> **Read next:** [How the city is generated](generation.md)
+> **Read next:** [How the city is built and how it decays](how-it-works.md#part-1-building-the-town)
 
 # The project
 
@@ -38,4 +38,4 @@ Every choice in the project comes back to three rules.
 
 A fourth, unwritten rule runs under all three: **no random numbers**. Anything that looks like variation comes from a hash of a stable id (for example `vacateNoise01(plotId)` in `timeline.ts`) or from seeded value noise. The same seed always gives the same town, which is what lets every result be explained.
 
-**Next:** see how the town is built in [How the city is generated](generation.md).
+**Next:** see how the town is built in [How the city is built and how it decays](how-it-works.md#part-1-building-the-town).
