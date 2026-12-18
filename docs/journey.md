@@ -75,4 +75,20 @@ The scope of the project turned out to be bigger than I first imagined. Phase 2,
 
 ## Where did I end up?
 
-A deterministic town that ages from the outside in over 48 seconds, keeps every shell standing, and can be added to but never cleared, with a debug system that lets me explain any building's stage and land use from its rule trace.
+### What exists now
+
+A deterministic town that ages from the outside in over 48 seconds, keeps every shell standing, and can be added to but never cleared. A debug system lets me explain any building's stage and land use from its rule trace.
+
+### The start of a larger concept
+
+I am at the start of something bigger, not the end of it. The system works and the rules hold, but the scope of the idea is larger than one semester. The project needs more future work to reach what I imagine, and I would like to see it carried forward.
+
+### What the audience takes away
+
+I want someone who watches or plays DECAY to leave with one idea: **care is the only intervention.** Loss here is specific. What left was industrial work and the upkeep that came with it, and the shells are what that withdrawal left behind. Nothing is cleaned away, and even the care you add will age. The town is not healed. It is a place where the past is still standing and the new work has to live with it. The full argument is on [the story page](story.md).
+
+### Where I go next
+
+**Tie Phase 1 and Phase 2 together.** The biggest piece of future work is the narrative. Right now the town empties, and then you add to it. They work, but they read as two parts. The next push is to make them one story, so that what you do in Phase 2 is an answer to what happened in Phase 1. Which shells get adopted, and why, should come from how and when they emptied. The viewer should feel the connection between loss and return, without having to be told.
+
+**Move from Cursor to Claude.** Most of my challenges were about reaching the look and the story I wanted, and about the hours lost in prompting rabbit holes. I want to carry the project forward in Claude, to see whether it helps me overcome several of them, especially the graphics. I will keep the lesson from this semester: I decide what the town should say and why, and the AI works for that idea.
