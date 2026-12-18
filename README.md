@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="assets/banner-decay.svg" width="900" alt="DECAY: what deindustrialization leaves standing." />
+  <img src="assets/banner.svg" width="900" alt="DECAY: what stays standing after the upkeep stops." />
+</p>
+
+<p align="center">
+  <strong>When the work leaves, the buildings stay.</strong>
 </p>
 
 <p align="center">
@@ -19,9 +23,7 @@
 
 <p align="center"><strong>About</strong></p>
 
-<p align="center">
-DECAY is a procedural city that builds an industrial town from rules, lets it empty out unevenly over 48 seconds, then invites you, or a rule-driven agent, to add new lots to what remains. Every result follows from a seed and a set of named parameters.
-</p>
+DECAY is a procedural city that grows a working industrial town from rules, lets it empty out unevenly over 48 seconds, then lets you (or a rule-driven agent) add new lots into what remains. Every output is a deterministic function of a seed and named parameters. There is no `Math.random` in the city.
 
 > How might a town change if the upkeep stopped one lot at a time, and what would we still be able to add to what is left?
 
@@ -30,9 +32,13 @@ DECAY is a procedural city that builds an industrial town from rules, lets it em
 </p>
 
 <p align="center">
-  <img src="docs/images/title-card-v2.jpg" width="900" alt="The DECAY title card from the simulation" />
-  <br /><sub>Title card of DECAY.</sub>
+  <img src="docs/images/skyline-ill-0s.jpg" width="48%" alt="Illustration view at 0 s: a new town" />
+  <img src="docs/images/skyline-ill-48s.jpg" width="48%" alt="Illustration view at 48 s: the same town after decay" />
+  <br /><sub>The same seed at 0 s and 48 s.</sub>
 </p>
+
+> [!CAUTION]
+> Nothing explodes. Nothing is erased. You only add.
 
 ---
 
@@ -41,8 +47,9 @@ DECAY is a procedural city that builds an industrial town from rules, lets it em
 | Section | What’s inside |
 | --- | --- |
 | [Final](docs/final.md) | End-of-semester demo: Phase 1 timeline stills and the video link |
-| [The story](docs/story.md) | The narrative of DECAY: the premise, Phase 1 (the town empties), Phase 2 (you add), and how you interact with the town |
-| [The Project](docs/how-it-works.md) | The brief and rules, how the city is generated, and how it decays |
+| [The project](docs/project.md) | The brief, the three rules, and the no-randomness principle |
+| [How the city is generated](docs/generation.md) | Terrain, road lattice, plots, city fields, land-use quotas, typology grammar, with key parameters |
+| [How decay works](docs/decay.md) | The 48 s absence clock, four stages, wear, texture vs geometry, Phase 2 adoption and the Demo Agent |
 | [Rendering](docs/rendering.md) | Level of detail, Illustration view, road smoothing, Jump In street walk |
 | [Debug layers](docs/debug.md) | Every overlay and readout used to check the simulations |
 | [Learning journey](docs/journey.md) | Where I started, what I learned, what went wrong, where I ended up, with screenshots |

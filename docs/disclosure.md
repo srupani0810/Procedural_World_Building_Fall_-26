@@ -1,14 +1,12 @@
 <p align="center"><a href="../README.md">← Back to README</a></p>
 
-<p align="center">
-  <img src="images/banners/disclosure.svg" width="900" alt="Disclosure" />
-</p>
-
 # AI and asset disclosure
 
-*Honest accounting of who and what built this town. This page is not graded.*
+What AI wrote, what was downloaded, and what is mine. Not graded.
 
 ---
+
+This section is for transparency and is not graded.
 
 **AI-generated or AI-assisted.**
 - **Code.** Most of the TypeScript, GLSL and tooling was written with AI assistance: Cursor for the main build (as noted at the foot of this page), and Claude for the final graphics pass (LOD thresholds, fog, road and sidewalk smoothing, Jump In fixes) and this README.

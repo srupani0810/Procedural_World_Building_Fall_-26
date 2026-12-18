@@ -1,76 +1,15 @@
 <p align="center"><a href="../README.md">← Back to README</a></p>
 
-<p align="center">
-  <img src="images/banners/rendering.svg" width="900" alt="Rendering" />
-</p>
+# Rendering: LOD, shaders, Jump In
 
-# Rendering: how the town stays readable
-
-*The same town has to look right from high above and from the sidewalk, without flicker and without slowing down.*
+Level of detail, the Illustration view, roads, and the street-level walk.
 
 ---
 
-## The problem
+**Level of detail (`detailLod.ts`, `LodArchetypeMesh.tsx`).** Each archetype has far, mid and near geometry, drawn as instanced meshes. In the Illustration view a single global zoom value `zoomT` (0–1, from the orthographic camera zoom) picks one band for every building (`ZOOM_T_MID 0.62`, `ZOOM_T_NEAR 0.85`), so detail cannot flicker between neighbours. In 3D, bands are chosen per 8 × 8 cell from projected pixel size, with hysteresis, smoothing and instance caps (near 900, mid 420). Shader detail gates (`midGate`, `nearGate`) are driven from the same value so geometry and surface detail change together.
 
-The town has hundreds of buildings. If every one is drawn in full detail all the time, the computer crawls. If detail switches on and off carelessly, the town shimmers every time you move the camera. So the real question is: **how much detail does each building need right now?**
+**Illustration view.** Flat cream sky and stone ground, teal roads, one 2048 px shadow map (`IllustrationShadows.tsx`), and fog tuned so far buildings keep their colour instead of washing out.
 
-## One dial for the whole town
+**Roads (`RoadNetwork.tsx`).** Each edge is a smoothed ribbon sampled every `SAMPLE_STEP_ILL 6.5` units with `SMOOTH_PASSES_ILL 8`. Curbs and sidewalks are trimmed back at junctions so they do not overlap the crossing road.
 
-Every building type is modelled three times: a simple **far** version, a **mid** version and a detailed **near** version. They are drawn as *instances*, which means many copies of one model are drawn in a single call.
-
-In the Illustration view, the app reads one number from the camera, `zoomT`, between 0 (far away) and 1 (up close). That number picks the version for **every building at once**:
-
-| `zoomT` | Version drawn | Threshold |
-| :-: | :-- | :-- |
-| below 0.62 | Far | `ZOOM_T_MID 0.62` |
-| 0.62 to 0.85 | Mid | |
-| above 0.85 | Near | `ZOOM_T_NEAR 0.85` |
-
-Because every building reads the same dial, two neighbours can never disagree. That is what stops the flicker.
-
-In the 3D view the camera tilts, so one dial is not enough. There the ground is split into 8 × 8 cells and each cell gets a version from how big it looks on screen. Three safeguards keep it calm:
-
-- **Hysteresis**: a cell will not flip back and forth at the edge of a threshold.
-- **Smoothing**: changes are eased in.
-- **Caps**: at most 900 near and 420 mid instances at a time.
-
-The paint follows the same dial. Window panes and trim fade in with `midGate` and `nearGate`, so shape and surface detail change together.
-
-*Code: `detailLod.ts`, `LodArchetypeMesh.tsx`.*
-
-## The Illustration view
-
-This is the calm, drawn look. The sky is flat cream, the ground is stone, the roads are teal. One 2048 px shadow map gives the buildings weight. Fog is tuned so that distant buildings keep their colour instead of washing out to grey.
-
-*Code: `IllustrationShadows.tsx`.*
-
-## The roads
-
-Early roads looked choppy, because each road was sampled coarsely and the curbs overlapped where roads crossed. The fix has two parts:
-
-1. Each road is a **smoothed ribbon**: a point every 6.5 units (`SAMPLE_STEP_ILL`), smoothed over 8 passes (`SMOOTH_PASSES_ILL`).
-2. Curbs and sidewalks are **trimmed back at junctions**, so they stop at the crossing road instead of running through it.
-
-*Code: `RoadNetwork.tsx`.*
-
-## Walking in (Jump In)
-
-Last, you can step down into the street.
-
-| Key | Action |
-| :-: | :-- |
-| W A S D or arrows | Walk and turn |
-| Q / E | Strafe |
-| Shift | Run |
-| Drag | Look around |
-| Esc | Leave |
-
-Every step passes three checks, in order:
-
-1. **Solid footprints**: you cannot walk through a building (`jumpSolids.ts`).
-2. **Walkable map**: you can stand on road, crossing, sidewalk or open land (`walkableMap.ts`).
-3. **Slope gate**: on open land only, steep ground blocks you.
-
-Your eye sits 1.6 units above the surface (`JUMP_EYE_HEIGHT`, `jumpSurface.ts`).
-
-This is the roughest part of the project. At street level, buildings still look flatter than they do from above, and I did not find the root cause before the deadline. The [learning journey](journey.md) says more.
+**Jump In.** A first-person walk (`DecayFirstPerson.tsx`): WASD or arrows to walk and turn, Q/E strafe, Shift run, drag to look, Esc to exit. Movement is checked in three layers: solid building footprints (`jumpSolids.ts`), a walkable map of road, crossing, sidewalk and open land (`walkableMap.ts`), then a slope gate on open land only. Eye height is `JUMP_EYE_HEIGHT 1.6` above the walking surface (`jumpSurface.ts`).

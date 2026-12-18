@@ -1,9 +1,5 @@
 <p align="center"><a href="../README.md">← Back to README</a></p>
 
-<p align="center">
-  <img src="images/banners/references.svg" width="900" alt="References" />
-</p>
-
 # References
 
 - Chaim Gingold, *Building SimCity: How to Put the World in a Machine* (MIT Press, 2024). Method reference for layered fields and the city as a stack of grids.

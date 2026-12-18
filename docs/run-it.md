@@ -1,18 +1,12 @@
 <p align="center"><a href="../README.md">← Back to README</a></p>
 
-<p align="center">
-  <img src="images/banners/run-it.svg" width="900" alt="Run It" />
-</p>
-
 # Run it
 
-*Your turn: start the town on your own machine and watch it age.*
+Install, scripts and controls.
 
 ---
 
-## Set up
-
-You need **Node.js 24+** (see `react-app/.nvmrc`) and **npm**.
+**Node.js 24+** (see `react-app/.nvmrc`) and **npm**.
 
 ```bash
 git clone https://github.com/srupani0810/Procedural_World_Building_Fall_-26.git
@@ -23,19 +17,19 @@ npm run build    # → react-app/dist
 npm run preview  # preview the production build
 ```
 
-Open the address Vite prints and choose the **DECAY** tab. The town builds, then Phase 1 starts.
-
-## Move around
+Open the Vite URL and choose the **DECAY** tab.
 
 | Mode | Input |
 | :-- | :-- |
 | **Orbit** | Drag to orbit, scroll to zoom, pan with OrbitControls (off in Jump In) |
-| **Road editing** | Turn editing on, click nodes or roads, drag to move a selected node. Tools: Edit · Connect · Delete |
-| **Jump In** | Arrows or WASD walk and turn · Q/E strafe · Shift run · drag to look · Esc to exit |
+| **Road editing** | Editing on: click nodes or roads, drag to move a selected node. Tools: Edit · Connect · Delete |
+| **Jump In** | Arrows/WASD walk and turn · Q/E strafe · Shift run · drag look · Esc exit |
 | **Debug** | `` ` `` toggles the Debug panel |
 | **Top bar** | 3D · Illustration view · Jump In · Claim mode · Claim by rule · Demo agent · Lab |
 
-## Find your way around the repo
+---
+
+## Repo map
 
 | Path | Contents |
 | :-- | :-- |
@@ -43,6 +37,6 @@ Open the address Vite prints and choose the **DECAY** tab. The town builds, then
 | `Tutorials/` | My notes: Git, React, Three.js, noise, shaders, voxels, Firebase, decay texture vs geometry |
 | `Analysis/` | Analysis notes |
 | `V3-REPORT.md`, `TYPOLOGY-REPORT.md` | Stage-by-stage build reports with rule traces and determinism checks |
-| `docs/images/` | Screenshots used in these pages |
+| `docs/images/` | Screenshots used in this README |
 | `docs/progress/` | Per-class screenshots |
 | `react-app/src/decay/` | The whole DECAY system (generation, decay, LOD, debug, Jump In) |
