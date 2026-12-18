@@ -26,5 +26,4 @@
 - **Reference photos.** The images in the repo root (`refs-industrial-mix-board.jpg` and the hashed `.jpg` and `.jpeg` files) are inspiration photos collected from my [Pinterest reference board](https://pin.it/7LNHVKVsy). They are not used as textures in the app, and they are not my own photos.
 - **Fonts.** Martian Mono and Space Mono, loaded from Google Fonts (open licence).
 - **Noise.** `fastnoise-lite`, installed from npm.
-- **Original `assets/` banner files.** **Sarah: say who made the older banner SVGs in `assets/`, or delete this line.**
 - **Screenshots.** Everything in `docs/images/` and `react-app/decay-ui-shots/` is a screenshot or render of this project.
