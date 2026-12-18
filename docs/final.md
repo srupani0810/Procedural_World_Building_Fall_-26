@@ -20,20 +20,96 @@
 
 ## Phase 1: the town empties
 
-The first still is the town at 0 seconds, every lot held and lit. The last is the same town at 48 seconds: lit, thinning, vacated and reclaimed lots side by side.
+Phase 1 starts with a complete, working town and lets it age on a 48-second timeline (`INTRO_DURATION 48`). There is no disaster and no single cause. Every building has its own clock, the clocks are set by rules about where and what the building is, and the clocks do not agree.
 
 <p align="center">
 <img src="images/skyline-ill-0s.jpg" width="48%" alt="0 s" />
 <img src="images/skyline-ill-48s.jpg" width="48%" alt="48 s" />
+<br /><sub>The Illustration view at 0 s and at 48 s.</sub>
 </p>
-
-Here are the same moments in the 3D view, at 0, 24 and 48 seconds.
 
 <p align="center">
 <img src="images/city-t00.png" width="31%" alt="0 s" />
 <img src="images/city-t24.png" width="31%" alt="24 s" />
 <img src="images/city-t48.png" width="31%" alt="48 s" />
+<br /><sub>The 3D view at 0, 24 and 48 s. Lit and clean at the start, a mix of lit, stained and dark lots by the end.</sub>
 </p>
+
+### At 0 seconds
+
+Every lot is **New**: clean walls, windows lit, no stains. The town is held in place by the work that is still happening in it.
+
+### Who goes first
+
+Each building gets a score for how early its upkeep fails. The highest scores start vacating first. The score is built from what the lot is and where it sits (`buildVacateProfiles` in `timeline.ts`):
+
+| Factor | Effect on the score | In the story |
+| :-- | :-: | :-- |
+| Industry or rail yard | **+0.48** | The work that left first |
+| Commerce or civic | +0.18 | Next to go |
+| Distance from the rim | +0.22 | The outer edge empties before the core |
+| Steep ground | +0.08 | Harder to keep up |
+| Small plot | +0.04 | Less worth keeping up |
+| Hashed noise | +0.05 | A little unevenness, never a dice roll |
+| Housing | **-0.12** | People hold on longest |
+
+Each use also has a built-in lag before it starts vacating: industry 0 s, commerce 3.5 s, other uses 2.5 s, housing 6 s. A lot's start time is its rank in the score order (spread over about 10 seconds) plus that lag.
+
+Rim lots and industry age up to 20% faster than the rest, a rule called **neighbour contagion**: emptiness spreads. The result is that **the town empties from the outside in**, and you can read why one street goes before the next.
+
+### The four stages
+
+Each building's age runs from its own start time:
+
+```
+age = max(0, (t - delay) * rate * decaySpeed)
+```
+
+| Stage | Starts at age | What you see | What it means |
+| :-- | :-: | :-- | :-- |
+| **New** | 0 | Clean walls, windows lit | The work is here, so the care is too. |
+| **Settled** | `settledAt 8` | Chalk, soot, mild staining | Lived in, with upkeep slipping. |
+| **Abandoned** | `abandonedAt 20` | Water stains, rust bleed, missing panes | The enclosure has failed. Weather is entering. |
+| **Reclaimed** | `reclaimedAt 40` | Darkest palette, sparse debris, a few openings | Weather and ground press on the shell. It is still standing. |
+
+The order follows how real vacant buildings fail: roof and windows first, then water, then surface decay. Nothing collapses for effect.
+
+### The deadlines
+
+Two hard caps keep the town on schedule, whatever else the rules say:
+
+- **`STAGE_CAP_NEW 20`**: no lot is still New after 20 seconds.
+- **`STAGE_CAP_SETTLED 38`**: no lot is still Settled after 38 seconds, except the lingering group below.
+
+The aim at 48 seconds is roughly 0 % New, 15 % Settled, 35 % Abandoned and 50 % Reclaimed.
+
+### The holdouts
+
+Not everything goes. About **15 % of the town**, mostly core housing (inside the inner half of the map, picked by a hash), is allowed to stay Settled at 48 seconds. These lots leave New between about 10 and 20 seconds and then age slowly (the log tags them `MAINTENANCE_HISTORY`). They are the story's point that care has not vanished from the world. It has moved somewhere else.
+
+### Wear, underneath
+
+Alongside the stages, every building has a **wear** value from 0 to 3 that rises steadily from the first second (`wearFromBuiltTime`). It is the reason a New building already looks slightly worn, and the reason even a holdout is visibly aged at 48 seconds. The wear a lot reaches at 48 s depends on its use:
+
+| Use | Wear at 48 s |
+| :-- | :-: |
+| Core housing | about 1.05 to 1.35 |
+| Commerce | about 1.6 to 2.1 |
+| Industry | about 2.4 to 3 |
+
+### At 48 seconds
+
+The town is a **mix**: a few lit homes in the core, thinning blocks, vacated lots and dark reclaimed industry at the rim, all side by side. It is not a ruin where everything fell at once.
+
+### Checking it
+
+Every stage change is written to the process log with the rule behind it:
+
+```
+[stage] p2911 abandoned→reclaimed · t=48.0s · rule housing+rim+small-plot+lingering+STAGE_CAP_NEW+STAGE_CAP_SETTLED
+```
+
+The Debug panel shows lots per stage over time, and a monotonicity test confirms stages only move forward. See [Debug layers](debug.md). The full clock and its parameters are on [How decay works](decay.md).
 
 ## Phase 2: someone returns
 
