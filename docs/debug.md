@@ -4,14 +4,6 @@
   <img src="images/banners/debug.svg" width="900" alt="Debug Layers" />
 </p>
 
-> **At a glance**
->
-> **This page:** Every overlay and readout used to check that the simulations do what the rules say.
->
-> **The key idea:** Press the backtick key to open Debug. It has 11 layers, from city fields and stage counts to frame rate and level-of-detail tracing.
->
-> **Read next:** [Learning journey](journey.md)
-
 # Debug layers
 
 *A town built from rules should be able to explain itself. These are the tools I used to ask it why.*

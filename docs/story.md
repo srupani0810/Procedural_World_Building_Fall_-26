@@ -4,14 +4,6 @@
   <img src="images/banners/story.svg" width="900" alt="The Story" />
 </p>
 
-> **At a glance**
->
-> **This page:** The narrative of DECAY: a future town whose industry is automated away, how it empties, and what you are allowed to do in it.
->
-> **The key idea:** The work leaves, the buildings stay, and the only thing you can do is add care.
->
-> **Read next:** [The project: how the city is built and how it decays](how-it-works.md#part-3-letting-it-decay)
-
 # The story of DECAY
 
 *A town after deindustrialization, and what you are allowed to do in it.*

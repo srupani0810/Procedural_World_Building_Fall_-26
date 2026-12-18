@@ -4,14 +4,6 @@
   <img src="images/banners/generation.svg" width="900" alt="How the city is built" />
 </p>
 
-> **At a glance**
->
-> **This page:** The whole project in three parts: the idea and the three rules, how the town is built from rules (terrain to buildings), and how it ages (the 48-second clock, stages, wear and Phase 2).
->
-> **The key idea:** Absence, not disaster. The town is a stack of layers, each derived from the one below, and then every building runs its own clock. Every step is deterministic.
->
-> **Read next:** [Rendering](rendering.md)
-
 # The project: how the city is built and how it decays
 
 *Why this town exists, the rules it lives by, how it is built from the ground up, and how it ages when the care stops.*
