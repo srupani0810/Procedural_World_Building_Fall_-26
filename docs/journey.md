@@ -12,7 +12,13 @@
 
 ## Where did I start?
 
-Classes 01 and 02 were tooling: Git and GitHub, then a React and Three.js app with an orbit camera and a slider-driven object. I had never written GLSL or built a simulation before.
+I started with the tools, not the idea. Classes 01 and 02 were Git and GitHub, then a React and Three.js app with an orbit camera and a slider-driven object. I had never written GLSL or built a simulation before.
+
+My concept was slow to start. I knew I wanted to say something about abandonment, but I struggled to work out how to **showcase an idea procedurally**. A picture of a decayed building is easy to make. A system that *produces* decay from rules, and that someone can read and question, is much harder. I also struggled to **grow the narrative**: what happens to this town, who is in it, and what is the viewer allowed to do?
+
+For the first weeks the project was exercises. In September it was a noise heightfield and an erosion pass, then voxels and marching cubes. The first buildings did not appear until mid-October, and the first weathering pass came at the end of that month. The first real DECAY city arrived on November 1. The [screenshots below](#the-journey-in-screenshots) show that slow start.
+
+What finally gave the idea somewhere to stand was writing it down as rules. Decay would be absence, not disaster. Shells would never be fully discarded. The only thing a person could do was add. Once those were fixed, the questions that had felt too big (what does the town do, what can the viewer do) had answers, and each one could be built as a procedure.
 
 ## What did I learn?
 
